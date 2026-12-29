@@ -63,6 +63,9 @@ pub fn scan() -> Vec<Entry> {
     entries
 }
 pub fn matches(entries: &[Entry], query: &str) -> Vec<usize> {
+    if query.starts_with(['=', '/', '@', '#']) {
+        return vec![];
+    }
     let q = normalize(query);
     let mut results: Vec<_> = entries
         .iter()
@@ -72,6 +75,15 @@ pub fn matches(entries: &[Entry], query: &str) -> Vec<usize> {
         .collect();
     results.sort_by_key(|&i| !entries[i].key.starts_with(&q));
     results
+}
+pub fn filter_files(paths: &[PathBuf], query: &str) -> Vec<usize> {
+    let needle = normalize(query.trim_start_matches('#'));
+    paths
+        .iter()
+        .enumerate()
+        .filter(|(_, path)| normalize(&path.to_string_lossy()).contains(&needle))
+        .map(|(i, _)| i)
+        .collect()
 }
 pub fn launch(entry: &Entry) -> bool {
     let path = HSTRING::from(entry.path.as_os_str());
@@ -86,4 +98,82 @@ fn start_menu_ranking() {
     });
     assert_eq!(matches(&entries, "edit"), vec![1, 0]);
     assert_eq!(matches(&entries, "pro edit"), vec![1]);
+}
+
+pub const COMMANDS: [(&str, usize); 8] = [
+    ("/home", 5),
+    ("/windows", 0),
+    ("/git", 7),
+    ("/terminal", 8),
+    ("/shelf", 6),
+    ("/boards", 4),
+    ("/tray", 9),
+    ("/studio", 10),
+];
+pub fn calculate(input: &str) -> Option<String> {
+    struct Parser<'a>(&'a [u8]);
+    impl Parser<'_> {
+        fn eat(&mut self, c: u8) -> bool {
+            if self.0.first() == Some(&c) {
+                self.0 = &self.0[1..];
+                true
+            } else {
+                false
+            }
+        }
+        fn expression(&mut self) -> Option<f64> {
+            let mut n = self.product()?;
+            loop {
+                if self.eat(b'+') {
+                    n += self.product()?
+                } else if self.eat(b'-') {
+                    n -= self.product()?
+                } else {
+                    return Some(n);
+                }
+            }
+        }
+        fn product(&mut self) -> Option<f64> {
+            let mut n = self.atom()?;
+            loop {
+                if self.eat(b'*') {
+                    n *= self.atom()?
+                } else if self.eat(b'/') {
+                    n /= self.atom()?
+                } else {
+                    return Some(n);
+                }
+            }
+        }
+        fn atom(&mut self) -> Option<f64> {
+            if self.eat(b'-') {
+                return Some(-self.atom()?);
+            }
+            if self.eat(b'(') {
+                let n = self.expression()?;
+                return self.eat(b')').then_some(n);
+            }
+            let len = self
+                .0
+                .iter()
+                .take_while(|c| c.is_ascii_digit() || **c == b'.')
+                .count();
+            let n = std::str::from_utf8(&self.0[..len]).ok()?.parse().ok()?;
+            self.0 = &self.0[len..];
+            Some(n)
+        }
+    }
+    let input = input.strip_prefix('=')?.replace(' ', "").replace(',', ".");
+    if input.len() > 120 {
+        return None;
+    }
+    let mut parser = Parser(input.as_bytes());
+    let result = parser.expression()?;
+    (parser.0.is_empty() && result.is_finite()).then(|| result.to_string())
+}
+#[test]
+fn arithmetic() {
+    assert_eq!(calculate("=(3+2)*-1,5").as_deref(), Some("-7.5"));
+    assert_eq!(calculate("=1/0"), None);
+    assert_eq!(calculate("=10xyz"), None)
 }

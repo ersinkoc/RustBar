@@ -95,7 +95,7 @@ impl Bar {
             .map(|name| self.tr(name).to_owned())
             .unwrap_or_else(|| self.tr("Choose widget").into())
     }
-    fn tile_content(&self, key: &str, i: usize, cx: &mut Context<Self>) -> Div {
+    pub(super) fn tile_content(&self, key: &str, i: usize, cx: &mut Context<Self>) -> Div {
         let (a, b, tint) = self.colors();
         let body = col().flex_1().min_h_0().justify_between();
         match key {
@@ -300,6 +300,9 @@ impl Bar {
                         .child(bold(self.tr("Add task"), 13., a))
                         .on_click(cx.listener(|s, _, _, cx| {
                             s.query.clear();
+                            if s.tab != 4 {
+                                s.open_tab(4)
+                            }
                             s.workspace.edit = Some(Edit::Task);
                             cx.notify()
                         })),
@@ -656,7 +659,18 @@ impl Bar {
                             ),
                     )
                     .child(self.tile_content(key, i, cx));
-                line = line.child(tile);
+                line = if self.prefs.motion {
+                    line.child(
+                        tile.with_animation(
+                            ("appear", self.workspace.index * 6 + i),
+                            Animation::new(std::time::Duration::from_millis(200 + 35 * i as u64))
+                                .with_easing(ease_in_out),
+                            |d, t| d.opacity(0.42 + 0.58 * t),
+                        ),
+                    )
+                } else {
+                    line.child(tile)
+                };
             }
             grid = grid.child(line);
         }

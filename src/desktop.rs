@@ -136,12 +136,12 @@ unsafe extern "system" fn collect(h: HWND, data: LPARAM) -> BOOL {
 }
 
 type AppInfo = (String, String, Option<Arc<RenderImage>>);
-fn app_info(pid: u32) -> AppInfo {
+pub(crate) fn executable(pid: u32) -> Option<String> {
     let mut buf = vec![0u16; 32768];
     let mut len = buf.len() as u32;
     unsafe {
         let Ok(handle) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
-            return ("App".into(), String::new(), None);
+            return None;
         };
         let result = QueryFullProcessImageNameW(
             handle,
@@ -151,9 +151,47 @@ fn app_info(pid: u32) -> AppInfo {
         );
         let _ = CloseHandle(handle);
         if result.is_err() {
-            return ("App".into(), String::new(), None);
+            return None;
         }
         let path = String::from_utf16_lossy(&buf[..len as usize]);
+        Some(path)
+    }
+}
+pub fn shell_host(pid: u32) -> bool {
+    let Some(path) = executable(pid) else {
+        return false;
+    };
+    let Some(windows) = std::env::var_os("SystemRoot") else {
+        return false;
+    };
+    let lower = path.to_ascii_lowercase();
+    let path = Path::new(&lower);
+    let Ok(relative) = path.strip_prefix(windows.to_ascii_lowercase()) else {
+        return false;
+    };
+    let file = relative
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_ascii_lowercase();
+    let folder = relative
+        .parent()
+        .unwrap_or_else(|| Path::new(""))
+        .to_string_lossy()
+        .to_ascii_lowercase();
+    (folder.starts_with(r"systemapps\")
+        && matches!(
+            file.as_str(),
+            "shellexperiencehost.exe" | "shellhost.exe" | "shellexperiencehostbroker.exe"
+        ))
+        || (folder == "system32" && file == "shellhost.exe")
+}
+fn app_info(pid: u32) -> AppInfo {
+    let Some(path) = executable(pid) else {
+        return ("App".into(), String::new(), None);
+    };
+    let buf = path.encode_utf16().chain([0]).collect::<Vec<_>>();
+    {
         let name = Path::new(&path)
             .file_stem()
             .unwrap_or_default()
@@ -278,9 +316,10 @@ pub fn screens() -> Vec<Screen> {
 pub fn geometry(expanded: bool, top: bool, screen: Screen) -> (i32, i32, i32, i32, f32) {
     let r = screen.work;
     let scale = screen.scale;
-    let w = ((1080. * scale).round() as i32).min(r.right - r.left - 16);
+    let w = (((if expanded { 1220. } else { 1080. }) * scale).round() as i32)
+        .min(r.right - r.left - 16);
     let h =
-        (((if expanded { 548. } else { 68. }) * scale).round() as i32).min(r.bottom - r.top - 20);
+        (((if expanded { 650. } else { 68. }) * scale).round() as i32).min(r.bottom - r.top - 20);
     (
         (r.left + r.right - w) / 2,
         if top { r.top + 10 } else { r.bottom - h - 10 },
@@ -322,7 +361,7 @@ pub fn place(id: isize, expanded: bool, top: bool, screen: Screen) {
         let scale = screens()[0].scale;
         let h = r.bottom - r.top
             + if expanded {
-                (480. * scale).round() as i32
+                (582. * scale).round() as i32
             } else {
                 0
             };
@@ -465,7 +504,7 @@ mod tests {
             primary: false,
         };
         let (x, y, w, h, _) = geometry(true, false, screen);
-        assert_eq!((x, y, w, h), (-2090, 568, 1620, 822));
+        assert_eq!((x, y, w, h), (-2195, 415, 1830, 975));
         let (_, top, _, small, _) = geometry(false, true, screen);
         assert_eq!((top, small), (10, 102));
     }

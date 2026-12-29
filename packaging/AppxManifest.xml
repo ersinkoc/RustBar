@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+ xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+ xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+ xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+ IgnorableNamespaces="uap uap3 rescap">
+ <Identity Name="RustBar.Desktop" Publisher="CN=RustBar" Version="0.3.1.0" ProcessorArchitecture="x64"/>
+ <Properties><DisplayName>RustBar</DisplayName><PublisherDisplayName>RustBar</PublisherDisplayName><Logo>Assets\StoreLogo.png</Logo></Properties>
+ <Dependencies><TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0" MaxVersionTested="10.0.26100.0"/></Dependencies>
+ <Resources><Resource Language="en-US"/><Resource Language="tr-TR"/></Resources>
+ <Applications><Application Id="RustBar" Executable="rustbar.exe" EntryPoint="Windows.FullTrustApplication">
+  <uap:VisualElements DisplayName="RustBar" Description="RustBar desktop dashboard" BackgroundColor="#10121b" Square150x150Logo="Assets\Tile.png" Square44x44Logo="Assets\Icon.png"/>
+ </Application></Applications>
+ <Capabilities><rescap:Capability Name="runFullTrust"/><uap3:Capability Name="userNotificationListener"/></Capabilities>
+</Package>

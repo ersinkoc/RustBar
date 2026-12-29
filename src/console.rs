@@ -1,0 +1,280 @@
+use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
+use std::{
+    io::{Read, Write},
+    num::NonZeroU16,
+    path::Path,
+    sync::{Arc, Mutex},
+};
+
+pub struct Console {
+    pub title: String,
+    child: Box<dyn Child + Send + Sync>,
+    writer: Arc<Mutex<Box<dyn Write + Send>>>,
+    _master: Box<dyn MasterPty + Send>,
+    screen: Arc<Mutex<vt100::Parser>>,
+}
+impl Console {
+    pub fn start(program: &str, dir: &Path) -> Result<Self, String> {
+        Self::start_args(program, dir, &[])
+    }
+    fn start_args(program: &str, dir: &Path, args: &[&str]) -> Result<Self, String> {
+        let pair = native_pty_system()
+            .openpty(PtySize {
+                rows: 23,
+                cols: 94,
+                pixel_width: 0,
+                pixel_height: 0,
+            })
+            .map_err(|e| e.to_string())?;
+        let mut command = CommandBuilder::new(program);
+        if program == "powershell.exe" {
+            command.args(["-NoLogo", "-NoProfile"])
+        }
+        if program == "cmd.exe" {
+            command.arg("/d")
+        }
+        command.args(args.iter().copied());
+        command.cwd(dir);
+        let mut reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
+        let writer = pair.master.take_writer().map_err(|e| e.to_string())?;
+        let child = pair
+            .slave
+            .spawn_command(command)
+            .map_err(|e| e.to_string())?;
+        let screen = Arc::new(Mutex::new(vt100::Parser::new(
+            NonZeroU16::new(23).unwrap(),
+            NonZeroU16::new(94).unwrap(),
+            1500,
+        )));
+        let output = screen.clone();
+        let writer = Arc::new(Mutex::new(writer));
+        let response = writer.clone();
+        std::thread::spawn(move || {
+            let mut chunk = [0; 8192];
+            let mut tail = Vec::new();
+            while let Ok(n) = reader.read(&mut chunk) {
+                if n == 0 {
+                    break;
+                }
+                if let Ok(mut parser) = output.lock() {
+                    parser.process(&chunk[..n]);
+                    tail.extend_from_slice(&chunk[..n]);
+                    if tail.windows(4).any(|s| s == b"\x1b[6n")
+                        && let Ok(mut w) = response.lock()
+                    {
+                        let (r, c) = parser.screen().cursor_position();
+                        let _ = w.write_all(format!("\x1b[{};{}R", r + 1, c + 1).as_bytes());
+                        let _ = w.flush();
+                    }
+                    if chunk[..n].windows(3).any(|s| s == b"\x1b[c")
+                        && let Ok(mut w) = response.lock()
+                    {
+                        let _ = w.write_all(b"\x1b[?1;2c");
+                        let _ = w.flush();
+                    }
+                    tail.drain(..tail.len().saturating_sub(3));
+                }
+            }
+        });
+        Ok(Self {
+            title: program.to_owned(),
+            child,
+            writer,
+            _master: pair.master,
+            screen,
+        })
+    }
+    pub fn input(&mut self, bytes: &[u8]) {
+        if let Ok(mut p) = self.screen.lock() {
+            p.screen_mut().set_scrollback(0)
+        }
+        if let Ok(mut writer) = self.writer.lock() {
+            let _ = writer.write_all(bytes);
+            let _ = writer.flush();
+        }
+    }
+    pub fn scroll(&self, delta: isize) {
+        if let Ok(mut p) = self.screen.lock() {
+            let offset = p.screen().scrollback().saturating_add_signed(delta);
+            p.screen_mut().set_scrollback(offset);
+        }
+    }
+    pub fn frame(&self) -> String {
+        let Ok(p) = self.screen.lock() else {
+            return String::new();
+        };
+        let screen = p.screen();
+        let (row, col) = screen.cursor_position();
+        let mut lines = screen.rows(0, 94).collect::<Vec<_>>();
+        if screen.scrollback() == 0
+            && let Some(line) = lines.get_mut(row as usize)
+        {
+            while line.chars().count() < col as usize {
+                line.push(' ')
+            }
+            let offset = line
+                .char_indices()
+                .nth(col as usize)
+                .map(|p| p.0)
+                .unwrap_or(line.len());
+            line.insert(offset, '▏');
+        }
+        lines.join("\n")
+    }
+    pub fn key(&mut self, k: &gpui::Keystroke) {
+        if k.modifiers.control
+            && let Some(c) = k.key.as_bytes().first()
+            && k.key.len() == 1
+            && c.is_ascii_alphabetic()
+        {
+            self.input(&[c.to_ascii_uppercase() - 64]);
+            return;
+        }
+        let text = match k.key.as_str() {
+            "enter" => "\r",
+            "backspace" => "\x7f",
+            "space" => " ",
+            "tab" => "\t",
+            "escape" => "\x1b",
+            "left" => "\x1b[D",
+            "right" => "\x1b[C",
+            "up" => "\x1b[A",
+            "down" => "\x1b[B",
+            "home" => "\x1b[H",
+            "end" => "\x1b[F",
+            "delete" => "\x1b[3~",
+            "pageup" => return self.scroll(18),
+            "pagedown" => return self.scroll(-18),
+            _ => k
+                .key_char
+                .as_deref()
+                .unwrap_or(if k.key.chars().count() == 1 {
+                    &k.key
+                } else {
+                    ""
+                }),
+        };
+        self.input(text.as_bytes());
+    }
+}
+impl Drop for Console {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+    }
+}
+#[test]
+fn conpty_round_trip() {
+    let mut t = Console::start("cmd.exe", &std::env::current_dir().unwrap()).unwrap();
+    std::thread::sleep(std::time::Duration::from_secs(1));
+    t.input(b"echo result=%PROCESSOR_ARCHITECTURE%\r");
+    for _ in 0..60 {
+        if t.frame().contains("result=AMD64") {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100))
+    }
+    panic!("Console did not render response {:?}", t.frame());
+}
+
+#[test]
+fn powershell_round_trip() {
+    let mut t = Console::start("powershell.exe", &std::env::current_dir().unwrap()).unwrap();
+    for _ in 0..80 {
+        if t.frame().contains("PS ") {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100))
+    }
+    t.input(b"Write-Output (173 * 59)\r");
+    for _ in 0..80 {
+        if t.frame().contains("10207") {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100))
+    }
+    panic!("PowerShell response missing")
+}
+
+#[cfg(test)]
+mod live_agents {
+    use super::*;
+    fn probe(name: &str, args: &[&str]) {
+        let dir =
+            std::env::temp_dir().join(format!("RustBar-agent-{}-{}", name, std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut t = Console::start_args(name, &dir, args).expect("Agent launcher");
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(90);
+        let mut seen = false;
+        while std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            let frame = t.frame();
+            seen |= frame.contains("RUSTBAR-8177");
+            if let Some(exit) = t.child.try_wait().unwrap() {
+                std::thread::sleep(std::time::Duration::from_millis(250));
+                let frame = t.frame();
+                seen |= frame.contains("RUSTBAR-8177");
+                eprintln!("{name}: success={}, response={seen}", exit.success());
+                assert!(exit.success() && seen);
+                return;
+            }
+        }
+        panic!("No response from {name}")
+    }
+    #[test]
+    #[ignore = "Starts real interactive agent UIs, with no user input or trust changes"]
+    fn interactive_startup() {
+        for name in ["codex.exe", "claude.exe"] {
+            let mut agent =
+                Console::start(name, &std::env::current_dir().unwrap()).expect("Interactive agent");
+            let mut ready = false;
+            for _ in 0..160 {
+                std::thread::sleep(std::time::Duration::from_millis(125));
+                let frame = agent.frame().to_lowercase();
+                if frame.contains(name.trim_end_matches(".exe"))
+                    || frame.contains("trust this")
+                    || frame.contains("workspace trust")
+                {
+                    std::thread::sleep(std::time::Duration::from_millis(600));
+                    ready = agent.child.try_wait().unwrap().is_none();
+                    break;
+                }
+            }
+            eprintln!("{name}: rendered interactive UI = {ready}");
+            assert!(ready);
+        }
+    }
+    const CHECK: &str = "Terminal transport smoke test. Do not use any tools, files or network. Your entire response should be the word RUSTBAR, then a hyphen, then the numerical result of 61 times 134 plus 3. No spaces.";
+    #[test]
+    #[ignore = "Uses a real signed-in Codex session and model quota"]
+    fn codex() {
+        probe(
+            "codex.exe",
+            &[
+                "exec",
+                "--ephemeral",
+                "--ignore-user-config",
+                "--skip-git-repo-check",
+                "--sandbox",
+                "read-only",
+                CHECK,
+            ],
+        )
+    }
+    #[test]
+    #[ignore = "Uses a real signed-in Claude session and model quota"]
+    fn claude() {
+        probe(
+            "claude.exe",
+            &[
+                "--print",
+                "--no-session-persistence",
+                "--strict-mcp-config",
+                "--tools",
+                "",
+                "--output-format",
+                "text",
+                CHECK,
+            ],
+        )
+    }
+}

@@ -172,3 +172,73 @@ pub fn trace(history: [u8; 40], color: u32) -> impl IntoElement {
     .w_full()
     .h(px(58.))
 }
+
+/// A sky layer rendered only while the bundled landscape is on screen.
+pub fn sky() -> impl IntoElement {
+    div().absolute().inset_0().with_animation(
+        "twilight-sky",
+        Animation::new(std::time::Duration::from_secs(16)).repeat(),
+        |layer, t| {
+            layer.child(
+                canvas(
+                    |_, _, _| (),
+                    move |bounds, _, window, _| {
+                        let pos = |x: f32, y: f32| {
+                            point(
+                                bounds.origin.x + bounds.size.width * x,
+                                bounds.origin.y + bounds.size.height * y,
+                            )
+                        };
+                        for i in 0..47 {
+                            let x = 0.22 + ((i * 37) % 101) as f32 * 0.0074;
+                            let y = 0.04 + ((i * i + 17 * i) % 83) as f32 * 0.002;
+                            let phase =
+                                (t * (2 + i % 4) as f32 + i as f32 * 0.37) * std::f32::consts::TAU;
+                            let strength = (0.5 + 0.5 * phase.sin()).powi(3);
+                            let center = pos(x, y);
+                            for (radius, alpha) in [(2.8, 28.), (0.9, 204.)] {
+                                window.paint_quad(
+                                    fill(
+                                        Bounds::new(
+                                            center - point(px(radius), px(radius)),
+                                            size(px(2. * radius), px(2. * radius)),
+                                        ),
+                                        rgba(0xd7e9ff00 | (alpha * strength) as u32),
+                                    )
+                                    .corner_radii(px(radius)),
+                                );
+                            }
+                        }
+                        for (start, x, y) in [(0.01, 0.64, 0.035), (0.52, 0.87, 0.07)] {
+                            let u = (t - start) / 0.105;
+                            if !(0.0..1.0).contains(&u) {
+                                continue;
+                            }
+                            let f = (std::f32::consts::PI * u).sin();
+                            for j in 0..22 {
+                                let v = j as f32 / 22.;
+                                let d = u - v * 0.31 * f;
+                                if d < 0. {
+                                    break;
+                                }
+                                let mut line = PathBuilder::stroke(px(1.45 - v));
+                                line.move_to(pos(x - d * 0.24, y + d * 0.22));
+                                line.line_to(pos(
+                                    x - (d + 0.015 * f) * 0.24,
+                                    y + (d + 0.015 * f) * 0.22,
+                                ));
+                                if let Ok(p) = line.build() {
+                                    window.paint_path(
+                                        p,
+                                        rgba(0xffeddb00 | ((1. - v) * f * 215.) as u32),
+                                    )
+                                }
+                            }
+                        }
+                    },
+                )
+                .size_full(),
+            )
+        },
+    )
+}

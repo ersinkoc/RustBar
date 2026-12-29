@@ -1,0 +1,6 @@
+{
+  "title": "GitHub Status",
+  "url": "https://www.githubstatus.com/api/v2/status.json",
+  "value": "/status/indicator",
+  "detail": "/status/description"
+}

@@ -43,3 +43,18 @@ The folder is `%LOCALAPPDATA%\RustBar\plugins`. Use a stable filename ending in 
 | action | string | Optional, one of overview, launcher, activity or focus. Focus toggles the timer. |
 
 Unknown fields, unsupported versions and out-of-range values are rejected. The picker shows a count of invalid documents. Text is displayed as supplied. Keep secrets and private information out of files that can appear on the desktop.
+
+## Optional connected services
+
+Open **Studio → Open services folder**. Copy either file from `examples/services` to `%LOCALAPPDATA%\RustBar\services`. Inspect the URL, then choose **Enable HTTPS**. Open a card picker in Boards and select the connected service. **Refresh** fetches updates manually. Automatic refresh runs about every five minutes. Disable HTTPS to stop future requests.
+
+```json
+{
+  "title": "GitHub Status",
+  "url": "https://www.githubstatus.com/api/v2/status.json",
+  "value": "/status/indicator",
+  "detail": "/status/description"
+}
+```
+
+Each file supplies a title, an HTTPS endpoint and a JSON Pointer for the value. Optional detail and progress fields are also JSON Pointers. Strings, numbers and booleans are supported. Progress is an unsigned percentage. The reader processes up to eight entries with 8 KiB configurations, a six-second timeout and a 1 MiB response limit. Requests use the Windows system curl executable without a user curl configuration. Redirects and custom authorization headers are unsupported. Use public endpoints without secrets in the URL. The examples request GitHub service status and the latest public Rust release. Nothing is installed automatically.

@@ -7,6 +7,7 @@ use windows::Win32::{
 
 static EVENT: AtomicU8 = AtomicU8::new(0);
 const REPOSITION: u32 = WM_APP + 212;
+pub const RESTORE: u32 = WM_APP + 213;
 const MESSAGE: u32 = WM_APP + 211;
 pub fn event() -> u8 {
     EVENT.swap(0, Ordering::Relaxed)
@@ -20,6 +21,10 @@ unsafe extern "system" fn callback(
     _: usize,
     _: usize,
 ) -> LRESULT {
+    if m == RESTORE {
+        EVENT.store(3, Ordering::Relaxed);
+        return LRESULT(0);
+    }
     if m == REPOSITION {
         let screens = crate::desktop::screens();
         let screen = screens[w.0 % screens.len()];
@@ -109,6 +114,7 @@ pub struct Preview {
     handle: isize,
     source: isize,
     rect: RECT,
+    crop: Option<RECT>,
 }
 impl Preview {
     pub fn clear(&mut self) {
@@ -119,9 +125,20 @@ impl Preview {
         }
         self.handle = 0;
         self.source = 0;
-        self.rect = RECT::default()
+        self.rect = RECT::default();
+        self.crop = None
     }
     pub fn draw(&mut self, dest: isize, source: isize, b: gpui::Bounds<gpui::Pixels>, scale: f32) {
+        self.draw_region(dest, source, b, scale, None)
+    }
+    pub fn draw_region(
+        &mut self,
+        dest: isize,
+        source: isize,
+        b: gpui::Bounds<gpui::Pixels>,
+        scale: f32,
+        crop: Option<RECT>,
+    ) {
         let px = |v: gpui::Pixels| (f32::from(v) * scale).round() as i32;
         let (x, y, w, h) = (
             px(b.origin.x),
@@ -138,10 +155,14 @@ impl Preview {
                 self.source = source;
                 self.handle = handle;
             }
-            let Ok(size) = DwmQueryThumbnailSourceSize(self.handle) else {
+            let Ok(mut size) = DwmQueryThumbnailSourceSize(self.handle) else {
                 self.clear();
                 return;
             };
+            if let Some(r) = crop {
+                size.cx = r.right - r.left;
+                size.cy = r.bottom - r.top
+            }
             if size.cx <= 0 || size.cy <= 0 {
                 return;
             }
@@ -158,17 +179,26 @@ impl Preview {
                 right: left + a,
                 bottom: top + b,
             };
-            if rect == self.rect {
+            if rect == self.rect && self.crop == crop {
                 return;
             }
             let props = DWM_THUMBNAIL_PROPERTIES {
-                dwFlags: DWM_TNP_RECTDESTINATION | DWM_TNP_VISIBLE | DWM_TNP_OPACITY,
+                dwFlags: DWM_TNP_RECTDESTINATION
+                    | DWM_TNP_VISIBLE
+                    | DWM_TNP_OPACITY
+                    | if crop.is_some() {
+                        DWM_TNP_RECTSOURCE
+                    } else {
+                        0
+                    },
+                rcSource: crop.unwrap_or_default(),
                 rcDestination: rect,
                 fVisible: true.into(),
                 opacity: 255,
                 ..Default::default()
             };
             if DwmUpdateThumbnailProperties(self.handle, &props).is_ok() {
+                self.crop = crop;
                 self.rect = rect
             } else {
                 self.clear()

@@ -1,0 +1,446 @@
+use crate::{
+    Bar,
+    boards::Catalog,
+    console::Console,
+    integrations::{self, Notice},
+};
+use gpui::{Context, ExternalPaths, RenderImage};
+use std::{
+    os::windows::process::CommandExt,
+    path::{Path, PathBuf},
+    process::Command,
+    sync::Arc,
+};
+
+#[derive(Default)]
+pub struct Tools {
+    pub clips: Vec<String>,
+    pub notices: Vec<Notice>,
+    pub trays: Vec<crate::surfaces::Item>,
+    pub tray_pending: bool,
+    pub tray_page: usize,
+    pub tray_tiles: Vec<std::rc::Rc<std::cell::RefCell<crate::shell::Preview>>>,
+    pub targets: Vec<crate::surfaces::Target>,
+    pub reply: Option<Reply>,
+    pub sending: bool,
+    pub scanning: bool,
+    pub sessions: Vec<Console>,
+    pub active: usize,
+    pub status: String,
+    pub git: String,
+    pub branch: String,
+    pub commits: String,
+    pub feeds: Catalog,
+    pub failures: usize,
+    pub loading: bool,
+    pub launched: usize,
+    pub project: PathBuf,
+    pub hero: Option<Arc<RenderImage>>,
+    pub clip_epoch: u64,
+}
+
+pub struct Reply {
+    pub target: crate::surfaces::Target,
+    pub draft: String,
+}
+pub fn picture(data: &[u8]) -> Option<Arc<RenderImage>> {
+    if data.len() > 12 * 1024 * 1024 {
+        return None;
+    }
+    let mut reader = image::ImageReader::new(std::io::Cursor::new(data))
+        .with_guessed_format()
+        .ok()?;
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(6000);
+    limits.max_image_height = Some(6000);
+    limits.max_alloc = Some(128 * 1024 * 1024);
+    reader.limits(limits);
+    let mut img = reader.decode().ok()?.thumbnail(2160, 1080).into_rgba8();
+    for p in img.pixels_mut() {
+        p.0.swap(0, 2)
+    }
+    Some(Arc::new(RenderImage::new([image::Frame::new(img)])))
+}
+pub fn wallpaper(path: Option<&Path>) -> Option<Arc<RenderImage>> {
+    path.filter(|p| p.metadata().is_ok_and(|m| m.len() <= 12 * 1024 * 1024))
+        .and_then(|p| std::fs::read(p).ok())
+        .and_then(|b| picture(&b))
+        .or_else(|| picture(include_bytes!("../assets/twilight.png")))
+}
+fn git(path: &Path, args: &[&str]) -> Option<String> {
+    let out = Command::new("git.exe")
+        .args([
+            "--no-optional-locks",
+            "-c",
+            "core.fsmonitor=false",
+            "-c",
+            "color.ui=false",
+            "-C",
+        ])
+        .arg(path)
+        .args(args)
+        .creation_flags(0x08000000)
+        .output()
+        .ok()?;
+    out.status.success().then(|| {
+        String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .take(80)
+            .collect::<Vec<_>>()
+            .join("\n")
+    })
+}
+impl Bar {
+    pub fn inspect(&mut self, cx: &mut Context<Self>) {
+        let dir = self.tools.project.clone();
+        cx.spawn(async move |this, cx| {
+            let (dir, branch, files, log) = cx
+                .background_executor()
+                .spawn(async move {
+                    let b = git(&dir, &["branch", "--show-current"]).unwrap_or_default();
+                    let files = git(&dir, &["status", "--short", "-uno"]);
+                    let log = git(&dir, &["log", "-10", "--format=%h  %s"]).unwrap_or_default();
+                    (dir, b, files, log)
+                })
+                .await;
+            let _ = this.update(cx, |s, cx| {
+                if dir == s.tools.project {
+                    s.tools.branch = branch;
+                    s.tools.commits = log;
+                    s.tools.git = match files {
+                        Some(t) if t.is_empty() => s.tr("No tracked changes").into(),
+                        Some(t) => t,
+                        None => s.tr("No repository").into(),
+                    };
+                    cx.notify()
+                }
+            });
+        })
+        .detach();
+    }
+    pub fn start_console(&mut self, program: &str) {
+        if self.tools.sessions.len() >= 4 {
+            self.note(self.tr("Close a session first").into());
+            return;
+        }
+        match Console::start(program, &self.tools.project) {
+            Ok(t) => {
+                self.tools.sessions.push(t);
+                self.tools.active = self.tools.sessions.len() - 1;
+                self.open_tab(8)
+            }
+            Err(e) => self.note(e),
+        }
+    }
+    pub fn load_clips(&mut self, cx: &mut Context<Self>) {
+        let epoch = self.tools.clip_epoch;
+        cx.spawn(async move |this, cx| {
+            let list = cx
+                .background_executor()
+                .spawn(async { integrations::history() })
+                .await;
+            let _ = this.update(cx, |s, cx| {
+                if s.tab == 6 && s.expanded && s.tools.clip_epoch == epoch {
+                    s.tools.clips = list.unwrap_or_default();
+                    if s.tools.clips.is_empty() {
+                        s.note(s.tr("No history available").into())
+                    }
+                    cx.notify()
+                }
+            });
+        })
+        .detach();
+    }
+    pub fn sync_notices(&mut self, dismiss: Option<u32>, cx: &mut Context<Self>) {
+        use windows::UI::Notifications::Management::{
+            UserNotificationListener as Listener, UserNotificationListenerAccessStatus as Access,
+        };
+        let Ok(listener) = Listener::Current() else {
+            self.tools.status = self.tr("Requires notification access").into();
+            cx.notify();
+            return;
+        };
+        let access = if listener.GetAccessStatus().ok() == Some(Access::Allowed) {
+            None
+        } else {
+            listener.RequestAccessAsync().ok()
+        };
+        self.tools.status = self.tr("Loading").into();
+        cx.spawn(async move |this, cx| {
+            let list = cx
+                .background_executor()
+                .spawn(async move {
+                    if let Some(op) = access {
+                        let _ = op.join();
+                    }
+                    integrations::notices(dismiss)
+                })
+                .await;
+            let _ = this.update(cx, |s, cx| {
+                if s.tab == 1 && s.expanded {
+                    s.tools.status = if list.is_err() {
+                        s.tr("Requires notification access").into()
+                    } else {
+                        format!(
+                            "{} · {}",
+                            s.tr("Notifications"),
+                            list.as_ref().map(Vec::len).unwrap_or_default()
+                        )
+                    };
+                    s.tools.notices = list.unwrap_or_default();
+                    cx.notify()
+                }
+            });
+        })
+        .detach();
+    }
+    pub fn read_tray(
+        &mut self,
+        action: Option<(crate::surfaces::Identity, bool)>,
+        cx: &mut Context<Self>,
+    ) {
+        let invoke = action.is_some();
+        if !invoke && self.tools.tray_pending {
+            return;
+        }
+        if !invoke {
+            self.tools.tray_pending = true
+        }
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move { crate::surfaces::tray(action) })
+                .await;
+            let _ = this.update(cx, |s, cx| {
+                if !invoke {
+                    s.tools.tray_pending = false;
+                    if let Ok(mut items) = result {
+                        items.sort_by_key(|item| {
+                            s.prefs
+                                .favorites
+                                .iter()
+                                .position(|k| k == &item.label())
+                                .unwrap_or(usize::MAX)
+                        });
+                        s.tools.trays = items;
+                        s.tools.tray_page = s
+                            .tools
+                            .tray_page
+                            .min(s.tools.trays.len().saturating_sub(1) / 12);
+                    }
+                } else if result.is_err() {
+                    s.note(s.tr("Tray action unavailable").into())
+                }
+                cx.notify()
+            });
+        })
+        .detach();
+    }
+    pub fn refresh_services(&mut self, cx: &mut Context<Self>) {
+        if self.tools.loading || !self.prefs.services {
+            return;
+        }
+        let Some(dir) =
+            crate::boards::folder().and_then(|p| p.parent().map(|p| p.join("services")))
+        else {
+            return;
+        };
+        self.tools.loading = true;
+        cx.spawn(async move |this, cx| {
+            let (items, failures) = cx
+                .background_executor()
+                .spawn(async move { crate::services::refresh(&dir) })
+                .await;
+            let _ = this.update(cx, |s, cx| {
+                if s.prefs.services {
+                    s.tools.feeds = items;
+                    s.tools.failures = failures;
+                }
+                s.tools.loading = false;
+                cx.notify()
+            });
+        })
+        .detach();
+    }
+    pub fn drop_paths(&mut self, paths: &ExternalPaths, cx: &mut Context<Self>) {
+        if self.tab == 7
+            && let Some(path) = paths.paths().iter().find(|p| p.is_dir())
+        {
+            self.tools.project = path.clone();
+            self.prefs.project = Some(path.clone());
+            self.inspect(cx)
+        } else if self.tab == 10
+            && let Some(path) = paths.paths().first()
+        {
+            if path.metadata().is_ok_and(|m| m.len() <= 12 * 1024 * 1024)
+                && let Some(pic) = std::fs::read(path).ok().and_then(|data| picture(&data))
+            {
+                self.prefs.wallpaper = Some(path.clone());
+                self.tools.hero = Some(pic)
+            } else {
+                self.note(self.tr("Choose a PNG or JPEG").into())
+            }
+        } else {
+            for p in paths.paths().iter().take(40) {
+                self.prefs.shelf.retain(|v| v != p);
+                self.prefs.shelf.insert(0, p.clone());
+            }
+            self.prefs.shelf.truncate(40);
+            self.open_tab(6)
+        }
+        self.save();
+        cx.notify()
+    }
+}
+#[test]
+fn bundled_image_decodes() {
+    assert!(wallpaper(None).is_some());
+    assert!(picture(&[0, 1, 2]).is_none())
+}
+
+impl Bar {
+    pub fn prepare_reply(&mut self, dest: crate::surfaces::Target, cx: &mut Context<Self>) {
+        if self.tools.sending || self.tools.scanning {
+            return;
+        }
+        self.tools.scanning = true;
+        self.tools.status = self.tr("Looking for reply fields").into();
+        let epoch = self.tools.clip_epoch;
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move { crate::surfaces::prepare(&dest) })
+                .await;
+            let _ = this.update(cx, |s, cx| {
+                s.tools.scanning = false;
+                if epoch != s.tools.clip_epoch {
+                    return;
+                }
+                if let Ok(target) = result {
+                    s.tools.reply = Some(Reply {
+                        target,
+                        draft: String::new(),
+                    });
+                    s.tools.status = s.tr("Ready to reply").into()
+                } else {
+                    s.tools.status = s.tr("No open reply fields").into()
+                }
+                cx.notify()
+            });
+        })
+        .detach()
+    }
+    pub fn read_replies(&mut self, cx: &mut Context<Self>) {
+        if self.tools.scanning || self.tools.sending {
+            return;
+        }
+        self.tools.scanning = true;
+        let epoch = self.tools.clip_epoch;
+        self.tools.status = self.tr("Looking for reply fields").into();
+        self.tools.targets.clear();
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let targets = cx
+                .background_executor()
+                .spawn(async { crate::surfaces::replies() })
+                .await
+                .unwrap_or_default();
+            let _ = this.update(cx, |s, cx| {
+                s.tools.scanning = false;
+                if s.tab != 1 || !s.expanded || s.tools.clip_epoch != epoch {
+                    return;
+                }
+                s.tools.status = if targets.is_empty() {
+                    s.tr("No open reply fields").into()
+                } else {
+                    s.tr("Select a notification to check reply support").into()
+                };
+                s.tools.targets = targets;
+                cx.notify()
+            });
+        })
+        .detach()
+    }
+    pub fn reply_key(&mut self, key: &gpui::Keystroke, cx: &mut Context<Self>) {
+        if self.tools.sending {
+            return;
+        }
+        if key.key == "escape" {
+            self.tools.reply = None;
+            cx.notify();
+            return;
+        }
+        let Some(reply) = self.tools.reply.as_mut() else {
+            return;
+        };
+        if key.key == "backspace" {
+            reply.draft.pop();
+        } else if key.modifiers.control && key.key == "v" {
+            if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+                reply.draft.extend(
+                    text.chars()
+                        .filter(|c| !c.is_control())
+                        .take(1000 - reply.draft.chars().count()),
+                );
+            }
+        } else if !key.modifiers.control
+            && !key.modifiers.platform
+            && reply.draft.chars().count() < 1000
+        {
+            let value = if key.key == "space" {
+                " "
+            } else {
+                key.key_char.as_deref().unwrap_or(&key.key)
+            };
+            if value.chars().count() == 1 && !value.contains(char::is_control) {
+                reply.draft.push_str(value)
+            }
+        }
+        cx.notify()
+    }
+    pub fn submit_reply(&mut self, cx: &mut Context<Self>) {
+        let Some(reply) = self.tools.reply.as_ref() else {
+            return;
+        };
+        if self.tools.sending || reply.draft.trim().is_empty() {
+            return;
+        }
+        self.tools.sending = true;
+        let target = reply.target.clone();
+        let body = reply.draft.clone();
+        let epoch = self.tools.clip_epoch;
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let ok = cx
+                .background_executor()
+                .spawn(async move { crate::surfaces::send(&target, &body).is_ok() })
+                .await;
+            let _ = this.update(cx, |s, cx| {
+                s.tools.sending = false;
+                if epoch == s.tools.clip_epoch {
+                    if ok {
+                        s.tools.reply = None;
+                        s.tools.targets.clear()
+                    }
+                    s.tools.status = s
+                        .tr(if ok {
+                            "Send invoked"
+                        } else {
+                            "Target changed or unavailable"
+                        })
+                        .into();
+                }
+                cx.notify()
+            });
+        })
+        .detach()
+    }
+}
+pub fn landscape(path: Option<&Path>, aurora: bool) -> Option<Arc<RenderImage>> {
+    if path.is_none() && aurora {
+        picture(include_bytes!("../assets/aurora.png"))
+    } else {
+        wallpaper(path)
+    }
+}
