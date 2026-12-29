@@ -363,9 +363,151 @@ pub fn activate(id: &Identity, path: &str, title: &str, context: bool) -> bool {
     }
     crate::surfaces::overflow_action(&names, &ids, context).is_ok()
 }
+/// Point-in-time comparison. A title hint never confers ownership.
+pub struct Report {
+    pub visible: usize,
+    pub mapped: usize,
+    pub entries: Vec<Check>,
+}
+pub struct Check {
+    pub title: String,
+    pub status: &'static str,
+    pub mapped: bool,
+    pub guid: bool,
+    pub picture: Option<std::sync::Arc<gpui::RenderImage>>,
+}
+fn verdict(
+    window_count: usize,
+    guid: bool,
+    ids: usize,
+    location: bool,
+    hints: usize,
+) -> &'static str {
+    if ids > 1 {
+        return "Multiple registrations";
+    }
+    if location {
+        return "Location verified";
+    }
+    if ids == 1 {
+        return "Location unresolved";
+    }
+    if hints == 1 {
+        return "Label only";
+    }
+    if hints > 1 {
+        return "Ambiguous label";
+    }
+    if guid {
+        return "Unresolved GUID";
+    }
+    if window_count == 0 {
+        return "No owner window";
+    }
+    "No matching ID"
+}
+pub fn inspect() -> windows::core::Result<Report> {
+    let closed = scan(true);
+    crate::surfaces::inspect_overflow(|items| {
+        let index = WindowIndex::read(true);
+        let mut rows = Vec::new();
+        let mut hits = HashMap::<Identity, usize>::new();
+        for saved in closed {
+            let Some(path) = saved.snapshot.as_ref() else {
+                continue;
+            };
+            let Some(key) = record(&saved.key, path) else {
+                continue;
+            };
+            let ws = index
+                .by_path
+                .get(path)
+                .map(Vec::as_slice)
+                .unwrap_or_default();
+            let guid = key.string(w!("IconGuid")).is_some();
+            let ids = identifiers(&key, ws);
+            let found = if ids.len() == 1 {
+                crate::surfaces::located_icon(items, &ids[0]).ok().flatten()
+            } else {
+                None
+            };
+            let tip = key.string(w!("InitialTooltip")).unwrap_or_default();
+            let hints = items
+                .iter()
+                .filter(|v| {
+                    v.overflow
+                        && v.crop.right > 0
+                        && (v.name.eq_ignore_ascii_case(&saved.name)
+                            || (!tip.is_empty() && v.name.eq_ignore_ascii_case(&tip)))
+                })
+                .count();
+            if let Some(id) = &found {
+                *hits.entry(id.clone()).or_default() += 1
+            }
+            let status = verdict(ws.len(), guid, ids.len(), found.is_some(), hints);
+            rows.push((
+                found,
+                Check {
+                    title: saved.name,
+                    status,
+                    mapped: false,
+                    guid,
+                    picture: saved.picture,
+                },
+            ));
+        }
+        let mut entries: Vec<_> = rows
+            .into_iter()
+            .map(|(found, mut row)| {
+                if let Some(id) = found {
+                    row.mapped = hits.get(&id) == Some(&1);
+                    if !row.mapped {
+                        row.status = "Multiple registrations"
+                    }
+                }
+                row
+            })
+            .collect();
+        entries.sort_by_key(|row| (row.mapped, row.title.to_lowercase()));
+        let visible = items
+            .iter()
+            .filter(|v| v.overflow && v.crop.right > 0)
+            .count();
+        let mapped = entries.iter().filter(|row| row.mapped).count();
+        Report {
+            visible,
+            mapped,
+            entries,
+        }
+    })
+}
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn unverified_records_stay_separate() {
+        assert_eq!(verdict(2, false, 0, false, 0), "No matching ID");
+        assert_eq!(verdict(2, false, 0, false, 1), "Label only");
+        assert_eq!(verdict(2, true, 0, false, 0), "Unresolved GUID");
+        assert_eq!(verdict(0, false, 0, false, 0), "No owner window");
+        assert_eq!(verdict(1, false, 1, true, 1), "Location verified");
+        assert_eq!(verdict(1, false, 2, false, 1), "Multiple registrations");
+    }
+    #[test]
+    #[ignore = "Inspects visible overflow controls without invoking applications"]
+    fn verify_remaining() {
+        let report = inspect().unwrap();
+        assert!(report.mapped <= report.visible);
+        for row in report.entries.iter().filter(|r| !r.mapped) {
+            eprintln!("{}: {}", row.title, row.status);
+        }
+        eprintln!(
+            "Unmatched={}, visible overflow={}, mapped={}",
+            report.entries.len() - report.mapped,
+            report.visible,
+            report.mapped
+        );
+    }
     #[test]
     fn accepts_canonical_nonzero_guids() {
         assert_eq!(

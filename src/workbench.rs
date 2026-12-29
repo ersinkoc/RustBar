@@ -24,6 +24,11 @@ pub struct Tools {
     pub trays: Vec<crate::surfaces::Item>,
     pub catalog: crate::tray_catalog::Catalog,
     pub tray_page: usize,
+    pub inspecting: bool,
+    pub inspection: Option<crate::overflow::Report>,
+    pub inspected_at: String,
+    pub audit_visible: bool,
+    pub checked_only: bool,
     pub agenda: bool,
     pub music: bool,
     pub notice_id: usize,
@@ -209,6 +214,61 @@ impl Bar {
         })
         .detach();
     }
+    pub fn visible_icon(&self, item: &crate::surfaces::Item) -> bool {
+        !self.auto_tray || item.snapshot.is_none() || item.confirmed
+    }
+    pub fn on_dock(&self, item: &crate::surfaces::Item) -> bool {
+        self.visible_icon(item)
+            && if item.native {
+                !item.overflow
+            } else {
+                !self.prefs.hidden_from_dock.contains(&item.label())
+            }
+    }
+    pub fn live_count(&self) -> usize {
+        self.tools
+            .trays
+            .iter()
+            .filter(|v| self.visible_icon(v))
+            .count()
+    }
+    pub fn inspect_hidden(&mut self, cx: &mut Context<Self>) {
+        if self.tools.inspecting
+            || self.tools.opening_menu
+            || !self.external_tray()
+            || !self.auto_tray
+        {
+            return;
+        }
+        self.tools.inspecting = true;
+        self.tools.audit_visible = true;
+        self.tools.checked_only = false;
+        self.query.clear();
+        let generation = self.tools.catalog.generation;
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let report = cx
+                .background_executor()
+                .spawn(async { crate::overflow::inspect().ok() })
+                .await;
+            let _ = this.update(cx, |bar, cx| {
+                bar.tools.inspecting = false;
+                if generation == bar.tools.catalog.generation {
+                    if let Some(old) = bar.tools.inspection.take() {
+                        for picture in old.entries.into_iter().filter_map(|row| row.picture) {
+                            cx.drop_image(picture, None)
+                        }
+                    }
+                    bar.tools.inspection = report;
+                    bar.tools.inspected_at = bar.state.time.clone();
+                    bar.tools.catalog.next_scan = None;
+                    bar.read_tray(None, cx);
+                }
+                cx.notify()
+            });
+        })
+        .detach()
+    }
     pub fn filtered_tray(&self) -> Vec<&crate::surfaces::Item> {
         let q = crate::model::normalize(&self.query);
         self.tools
@@ -218,10 +278,10 @@ impl Bar {
                 let source = match self.tools.tray_filter {
                     1 => item.native,
                     2 => !item.native && (item.snapshot.is_none() || item.confirmed),
-                    4 => item.overflow,
+                    4 => item.overflow && self.visible_icon(item),
                     5 => item.snapshot.is_some() && !item.confirmed,
                     3 => self.prefs.favorites.contains(&item.label()),
-                    _ => true,
+                    _ => self.visible_icon(item),
                 };
                 source && (q.is_empty() || crate::model::normalize(&item.name).contains(&q))
             })
@@ -298,7 +358,10 @@ impl Bar {
         self.reconcile_tray(cx);
         cx.notify();
         {
-            if (!self.auto_tray && !self.local_icons) || self.tools.catalog.scanning {
+            if self.tools.inspecting
+                || (!self.auto_tray && !self.local_icons)
+                || self.tools.catalog.scanning
+            {
                 return;
             }
             let live = self.auto_tray && self.external_tray();

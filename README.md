@@ -14,6 +14,7 @@ Extract the portable archive and open `rustbar.exe`. Select the RustBar mark on 
 .\rustbar.exe --agenda
 .\rustbar.exe --media
 .\rustbar.exe --quick-tray
+.\rustbar.exe --verify-tray
 .\rustbar.exe --auto --tray
 .\rustbar.exe --standalone --tray
 .\rustbar.exe --orbit --panel
@@ -100,6 +101,12 @@ The tray header identifies the current host and separates native entries, live E
 
 Applications can move an existing icon they own from Windows to RustBar with the [registration client](client/registration.rs). The [handoff example](examples/handoff.rs) registers a Windows icon, follows the RustBar host and restores the Windows icon on return. Run examples\handoff.exe while RustBar and Explorer are both open. The example uses its own temporary icon for 14 seconds. See [the ownership and recovery guide](TRAY.md#cooperative-handoff) for details. Other applications keep their registrations and remain available through Automatic mode where Windows exposes them.
 
+## Tray inspector
+
+Open System tray and select **Verify hidden** in Automatic mode, or run --verify-tray. The inspector temporarily opens the Windows overflow surface if needed. It waits for the same set of controls twice and checks each candidate against the current Windows icon location. It never clicks an application icon. The radar counts unique matches among the visible overflow controls. **Unmatched** explains why a saved record could not be tied to a control. Select **Check again** to refresh or Escape to go back.
+
+In Automatic mode the **Live** and **Overflow** views and the dock omit unverified cache entries. **Cached** keeps them accessible. Local mode keeps its offline shortcuts. Use the arrow on a live Explorer entry to exclude its label from this dock or bring it back. Pinning restores a hidden label. This preference is local to RustBar and can affect multiple icons sharing the label. Windows tray settings remain unchanged.
+
 ## Automatic tray
 
 With Explorer running, **Automatic** combines existing Windows controls with direct registrations by default, even while the dashboard is closed. Switching modes retains direct clients. RustBar displays live DWM crops of the primary notification area and any open overflow surface. Windows UI Automation provides the control identities and actions. Open **System tray** from the navigation rail or the dock chevron. Click to invoke, right-click for the context menu and use the pin to prioritize an item. The panel pages through available controls in groups of twelve. Filter by source or pinned status, type to search tooltips and press Escape to clear. Left and Right change pages. A floating dock prioritizes favorites and fills spare slots with live controls, up to five on wide displays. Taskbar mode shows up to 32 entries depending on available width. Pin labels are saved locally.
@@ -136,7 +143,7 @@ Use **Activity → Test chats** with an incoming notification containing the exa
 
 Open **Customize** to choose Violet, Lagoon, Ember, Metro, Beacon or Orbit, switch between Mica, Acrylic and Solid, disable motion, change the display or edge and toggle individual widgets. Display cycles through connected monitors. One dock is active at a time. Windows from every monitor appear in the same list.
 
-English is the default. Turkish is available in **Customize → Language**. Preferences, pins, board definitions, checklist text, project and wallpaper paths, shelf references and layout paths and rectangles are stored in `%LOCALAPPDATA%\RustBar\settings.json`. Activity, window titles, previews and focus sessions are not persisted by RustBar. Close the app before editing the file.
+English is the default. Turkish is available in **Customize → Language**. Preferences, pins, locally hidden tray labels, board definitions, checklist text, project and wallpaper paths, shelf references and layout paths and rectangles are stored in `%LOCALAPPDATA%\RustBar\settings.json`. Activity, window titles, previews and focus sessions are not persisted by RustBar. Close the app before editing the file.
 
 ## Build and test
 
@@ -164,6 +171,7 @@ Run the following separately in an interactive Windows desktop session. Ordinary
 
 ```powershell
 cargo test --release --locked explorer_menu_fixture -- --ignored --nocapture
+cargo test --release --locked verify_remaining -- --ignored --nocapture
 cargo test --release --locked closed_inventory -- --ignored --nocapture
 cargo test --release --locked real_explorer_merge -- --ignored --nocapture
 cargo test --release --locked tray_inventory -- --ignored --nocapture
@@ -192,6 +200,7 @@ The native tray test creates a disposable Windows desktop, leaves the current de
 | src/meter.rs | Windows output peak sampling and decay |
 | src/view/motion.rs | Media visualizer and animated notification surface |
 | src/view/launch.rs | Keyboard selection, result grid and shortcut previews |
+| src/view/inspector.rs | Overflow coverage, matched controls and unresolved records |
 | src/view/pocket.rs | Compact tray grid, source filters and quick controls |
 | src/view/glance.rs | Compact media, focus, calendar, task and audio controls |
 | src/overflow.rs | Read-only overflow images and running executable matching |

@@ -481,25 +481,29 @@ pub fn test_chats(targets: Vec<Target>) -> Vec<Target> {
     }
     result
 }
+fn unique_card(api: &IUIAutomation, card: &Card) -> Result<Option<Selection>> {
+    let mut matches = cards(api)?.into_iter().filter(|v| v.card == *card);
+    let first = matches.next();
+    if matches.next().is_some() {
+        return Err(missing());
+    }
+    Ok(first)
+}
 fn select(api: &IUIAutomation, card: &Card) -> Result<Selection> {
-    // The calendar and the notification list load independently. A duplicated
-    // target is ambiguous even if one of the copies disappears later.
-    for attempt in 0..5 {
+    for attempt in 0..8 {
         if attempt > 0 {
-            std::thread::sleep(std::time::Duration::from_millis(160))
+            std::thread::sleep(std::time::Duration::from_millis(170))
         }
-        let mut matches = cards(api)?.into_iter().filter(|v| v.card == *card);
-        if let Some(item) = matches.next() {
-            if matches.next().is_some() {
-                return Err(missing());
-            }
+        if let Some(item) = unique_card(api, card)? {
             return Ok(item);
         }
     }
+    #[cfg(test)]
+    eprintln!("No unique card after waiting for Notification Center");
     Err(missing())
 }
 fn resolve(api: &IUIAutomation, card: &Card) -> Result<Target> {
-    let selection = select(api, card)?;
+    let mut selection = select(api, card)?;
     if let Some(toggle) = &selection.expand {
         unsafe {
             toggle
@@ -508,16 +512,25 @@ fn resolve(api: &IUIAutomation, card: &Card) -> Result<Target> {
         }
         std::thread::sleep(std::time::Duration::from_millis(300))
     }
-    // A card can rebuild its controls while expanding. Only repeat read-only
-    // queries against the same selection, never an invoke or a text change.
-    for attempt in 0..5 {
+    // A card can rebuild its UIA subtree on expansion. Reacquire only when the
+    // full card identity still matches. Never repeat the expansion or submit.
+    for attempt in 0..7 {
         if attempt > 0 {
-            std::thread::sleep(std::time::Duration::from_millis(145))
+            std::thread::sleep(std::time::Duration::from_millis(160));
+            let Some(current) = unique_card(api, card)? else {
+                continue;
+            };
+            if current.host != selection.host {
+                return Err(missing());
+            }
+            selection = current;
         }
         if let Ok(target) = reply_control(api, &selection, card) {
             return Ok(target);
         }
     }
+    #[cfg(test)]
+    eprintln!("The matched card has no usable reply control");
     Err(missing())
 }
 fn reply_control(api: &IUIAutomation, selection: &Selection, card: &Card) -> Result<Target> {
@@ -627,7 +640,7 @@ fn deliver(api: &IUIAutomation, h: HWND, target: &Target, message: &str) -> Resu
         c.input.SetValue(&BSTR::from(message))?;
         for _ in 0..10 {
             std::thread::sleep(std::time::Duration::from_millis(45));
-            let c = lookup()?;
+            let Ok(c) = lookup() else { continue };
             if c.submit.CurrentIsEnabled()?.as_bool()
                 && String::from_utf16_lossy(&c.input.CurrentValue()?) == message
             {
@@ -703,7 +716,8 @@ impl Center {
                     })
             })
         };
-        if check().is_some() {
+        // Avoid toggling away an already open panel when its calendar is collapsed.
+        if check().is_some() || !cards(api)?.is_empty() {
             return Ok(Self(None));
         }
         toggle_center()?;
@@ -839,7 +853,11 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(800));
             send(&confirmed, "RustBar yan\u{131}t testi")
         };
-        let invoked = result().is_ok();
+        let outcome = result();
+        if let Err(e) = &outcome {
+            eprintln!("Reply check error {e:?}");
+        }
+        let invoked = outcome.is_ok();
         let received = rx.recv_timeout(std::time::Duration::from_secs(3)).ok();
         let _ = sender.Hide(&toast);
         let _ = toast.RemoveActivated(token);
@@ -981,6 +999,44 @@ fn overflow_visible() -> bool {
     .iter()
     .any(|name| unsafe { FindWindowW(*name, None).is_ok_and(|h| IsWindowVisible(h).as_bool()) })
 }
+/// Open only the overflow surface and leave application controls untouched.
+pub fn inspect_overflow<T>(inspect: impl FnOnce(&[Item]) -> T) -> Result<T> {
+    let _apt = Apartment::enter()?;
+    let api = automation()?;
+    let opened = !overflow_visible();
+    if opened {
+        unsafe { chevron(&api)?.Invoke()? }
+    }
+    let result = (|| {
+        let mut previous = Vec::new();
+        for _ in 0..10 {
+            std::thread::sleep(std::time::Duration::from_millis(140));
+            if !overflow_visible() {
+                continue;
+            }
+            let items = tray(None)?;
+            let visible: Vec<_> = items
+                .iter()
+                .filter(|v| v.overflow && v.crop.right > 0)
+                .map(|v| v.key.clone())
+                .collect();
+            if !visible.is_empty() && visible == previous {
+                return Ok(inspect(&items));
+            }
+            previous = visible;
+        }
+        Err(missing())
+    })();
+    if opened
+        && overflow_visible()
+        && let Ok(button) = chevron(&api)
+    {
+        unsafe {
+            let _ = button.Invoke();
+        }
+    }
+    result
+}
 fn matching_icon(items: &[Item], names: &[String]) -> Result<Option<Identity>> {
     let mut hits = items.iter().filter(|v| {
         v.overflow
@@ -1025,7 +1081,7 @@ fn match_location(items: &[Item], origin: RECT, bounds: RECT) -> Result<Option<I
     }
     Ok(hit)
 }
-fn located_icon(
+pub(crate) fn located_icon(
     items: &[Item],
     identifier: &windows::Win32::UI::Shell::NOTIFYICONIDENTIFIER,
 ) -> Result<Option<Identity>> {

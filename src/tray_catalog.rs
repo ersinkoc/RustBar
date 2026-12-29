@@ -21,7 +21,7 @@ impl Mode {
             .fold(saved, |mode, arg| match arg.as_str() {
                 "--standalone" => Self::Direct,
                 "--local-tray" => Self::Local,
-                "--auto" | "--bridge" => Self::Automatic,
+                "--auto" | "--bridge" | "--verify-tray" => Self::Automatic,
                 _ => mode,
             })
     }

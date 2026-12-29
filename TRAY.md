@@ -30,6 +30,14 @@ RustBar deduplicates Explorer controls by runtime identity. A unique nonempty to
 
 Only running executable paths with an unpromoted record and a bounded PNG snapshot qualify. Automatic mode retains separate registrations when Windows resolves distinct identities. Unverified records are limited to one shortcut per executable path and are suppressed when the same path has a verified registration. The image is historical and can outlast an actual registration. Clicking a cached entry rechecks the process path and window owner before focusing an existing task. A background-only process may have no window. The image carries no callback address and RustBar never synthesizes one. Switching providers drops cached icons and invalidates pending scans. Use **Direct** to disable snapshot discovery.
 
+### Verifying coverage
+
+The on-demand inspector compares a fresh set of candidate records with visible controls on the Windows overflow surface. It waits for two consecutive matching control inventories. If Windows does not expose a stable surface the check reports unavailable. An identifier must resolve to a rectangle wholly inside the surface. The rectangle center must identify exactly one control, and that control must match exactly one record. App names and tooltips are hints only. The comparison never invokes the icons. When the check opened the overflow it attempts to close it afterwards.
+
+The denominator counts visible, accessible overflow controls at inspection time. It excludes historical cache entries, the primary bar, and controls that Windows does not expose. An unresolved ID or GUID is inconclusive. A background process can keep running after removing its icon. A cached image cannot establish ownership, activation support or current presence. Running the test process can itself make a historical test-client record eligible for inspection.
+
+The report stays in memory. The command-line integration check prints executable stems and reason labels for unmatched records, without full paths, tooltips or messages.
+
 ### Original application menus
 
 Automatic mode reads GUIDs or window/ID pairs and checks them with [Shell_NotifyIconGetRect](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-shell_notifyicongetrect). For window-based icons, only windows of a process with the matching executable path are candidates. A location can be unavailable or shared while the flyout is closed. RustBar does not click a screen coordinate. It opens the overflow if necessary, resolves the rectangle inside the visible surface, checks for a unique matching accessibility control twice and invokes the control by runtime identity. Ambiguous results are rejected.
@@ -79,6 +87,7 @@ A successful request returns 1. Keep the owner window alive and process callback
 
 ```powershell
 cargo test --release --locked explorer_menu_fixture -- --ignored --nocapture
+cargo test --release --locked verify_remaining -- --ignored --nocapture
 cargo test --release --locked closed_inventory -- --ignored --nocapture
 cargo test --release --locked native_shell_cycle -- --ignored --nocapture
 cargo build --release --locked --example direct_client

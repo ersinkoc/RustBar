@@ -17,6 +17,7 @@ pub struct Settings {
     pub standalone: bool,
     pub local_icons: bool,
     pub favorites: Vec<String>,
+    pub hidden_from_dock: Vec<String>,
     pub wallpaper: Option<PathBuf>,
     pub project: Option<PathBuf>,
     pub shelf: Vec<PathBuf>,
@@ -59,6 +60,7 @@ impl Default for Settings {
             standalone: false,
             local_icons: false,
             favorites: vec![],
+            hidden_from_dock: vec![],
             screen: 0,
             material: 0,
             theme: 5,
@@ -73,6 +75,13 @@ fn file() -> io::Result<PathBuf> {
     Ok(PathBuf::from(home).join("RustBar").join("settings.json"))
 }
 impl Settings {
+    pub fn set_dock_hidden(&mut self, label: &str, hidden: bool) {
+        self.hidden_from_dock.retain(|v| v != label);
+        if hidden {
+            self.favorites.retain(|v| v != label);
+            self.hidden_from_dock.push(label.to_owned());
+        }
+    }
     pub fn scene(&self) -> usize {
         if self.orbit {
             5
@@ -140,6 +149,19 @@ fn older_settings_keep_defaults() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn hidden_dock_labels_are_local_and_reversible() {
+        let mut prefs = Settings::default();
+        prefs.favorites.push("Sync".into());
+        prefs.set_dock_hidden("Sync", true);
+        prefs.set_dock_hidden("Sync", true);
+        assert!(prefs.favorites.is_empty());
+        assert_eq!(prefs.hidden_from_dock, ["Sync"]);
+        let mut saved: Settings =
+            serde_json::from_str(&serde_json::to_string(&prefs).unwrap()).unwrap();
+        saved.set_dock_hidden("Sync", false);
+        assert!(saved.hidden_from_dock.is_empty());
+    }
     #[test]
     fn scene_defaults_keep_existing_preferences() {
         assert_eq!(Settings::default().scene(), 5);

@@ -333,7 +333,7 @@ impl Bar {
             (0, "Windows", "\u{e737}", self.state.tasks.len()),
             (4, "Boards", "\u{e80a}", self.prefs.boards.len()),
             (6, "Shelf", "\u{e8b7}", self.prefs.shelf.len()),
-            (9, "System tray", "\u{e74c}", self.tools.trays.len()),
+            (9, "System tray", "\u{e74c}", self.live_count()),
             (8, "Terminal", "\u{e756}", self.tools.sessions.len()),
         ] {
             let hue = match i {

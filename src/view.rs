@@ -1,5 +1,6 @@
 mod board;
 mod glance;
+mod inspector;
 mod launch;
 mod motion;
 mod pocket;
@@ -113,13 +114,7 @@ impl Bar {
             } else {
                 capacity
             };
-        capacity.min(
-            self.tools
-                .trays
-                .iter()
-                .filter(|v| !(v.native && v.overflow))
-                .count(),
-        )
+        capacity.min(self.tools.trays.iter().filter(|v| self.on_dock(v)).count())
     }
     fn dock(&self, width: f32, cx: &mut Context<Self>) -> Div {
         let (a, b, tint) = self.colors();
@@ -1311,7 +1306,7 @@ fn card() -> Div {
 impl Render for Bar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let width = f32::from(window.viewport_size().width);
-        let visible = if self.expanded && matches!(self.tab, 9 | 12) {
+        let visible = if self.expanded && matches!(self.tab, 9 | 12) && !self.tools.audit_visible {
             self.filtered_tray()
                 .len()
                 .saturating_sub(self.tools.tray_page * 12)

@@ -81,7 +81,7 @@ impl Bar {
         );
         let mut filters = row().h(px(34.)).gap(px(6.));
         for (i, key, code) in [
-            (0, "All", "\u{e80a}"),
+            (0, if self.auto_tray { "Live" } else { "All" }, "\u{e80a}"),
             (3, "Pinned", "\u{e718}"),
             (4, "Overflow", "\u{e70e}"),
         ] {

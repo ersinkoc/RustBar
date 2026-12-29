@@ -173,7 +173,7 @@ impl Bar {
             .tools
             .trays
             .iter()
-            .filter(|v| !(v.native && v.overflow))
+            .filter(|v| self.on_dock(v))
             .take(n)
             .enumerate()
         {
@@ -319,6 +319,9 @@ impl Bar {
 
     pub(super) fn tray_panel(&self, cx: &mut Context<Self>) -> Div {
         let (a, b, tint) = self.colors();
+        if self.tools.audit_visible {
+            return self.tray_inspector(cx);
+        }
         let filtered = self.filtered_tray();
         let n = filtered.len();
         let all = &self.tools.trays;
@@ -362,7 +365,10 @@ impl Bar {
             .count();
         let mut filters = row().h(px(36.)).flex_shrink_0().gap(px(6.));
         for (i, (name, count)) in [
-            ("All", all.len()),
+            (
+                if self.auto_tray { "Live" } else { "All" },
+                self.live_count(),
+            ),
             ("Direct clients", direct),
             (
                 "Explorer",
@@ -371,7 +377,13 @@ impl Bar {
                     .count(),
             ),
             ("Pinned", pinned),
-            ("Overflow", all.iter().filter(|i| i.overflow).count()),
+            (
+                "Overflow",
+                all.iter()
+                    .filter(|i| i.overflow && self.visible_icon(i))
+                    .count(),
+            ),
+            ("Cached", cached),
         ]
         .into_iter()
         .enumerate()
@@ -381,7 +393,7 @@ impl Bar {
                 button(("source", i))
                     .px(px(12.))
                     .h_full()
-                    .gap(px(8.))
+                    .gap(px(6.))
                     .bg(rgb(if selected { a } else { CARD }))
                     .child(bold(self.tr(name), 13., if selected { BG } else { TEXT }))
                     .child(label(
@@ -463,7 +475,9 @@ impl Bar {
                 "{} {}   ·   {} {}",
                 pinned,
                 self.tr("Pinned"),
-                all.iter().filter(|v| v.overflow).count(),
+                all.iter()
+                    .filter(|v| v.overflow && self.visible_icon(v))
+                    .count(),
                 self.tr("Overflow")
             )
         };
@@ -523,7 +537,7 @@ impl Bar {
                                         .justify_center()
                                         .size(px(58.))
                                         .child(crate::art::source_ring(counts, colors))
-                                        .child(bold(all.len().to_string(), 18., TEXT)),
+                                        .child(bold(self.live_count().to_string(), 18., TEXT)),
                                 )
                                 .child(labels),
                         ),
@@ -548,6 +562,18 @@ impl Bar {
                             })),
                     )
                     .child(modes)
+                    .when(self.auto_tray && self.external_tray(), |d| {
+                        d.child(
+                            button("inspect-overflow")
+                                .h_full()
+                                .gap(px(7.))
+                                .px(px(12.))
+                                .bg(rgb(CARD))
+                                .child(glyph("\u{e9d9}").text_color(rgb(b)))
+                                .child(bold(self.tr("Verify hidden"), 13., TEXT))
+                                .on_click(cx.listener(|s, _, _, cx| s.inspect_hidden(cx))),
+                        )
+                    })
                     .child(
                         button("tray-toggle")
                             .px(px(13.))
@@ -621,8 +647,11 @@ impl Bar {
                 };
                 let title = item.label();
                 let icon_key = item.key.clone();
-                let hidden = item.overflow;
+                let native = item.native;
+                let hidden = !self.on_dock(item);
+                let dock_label = title.clone();
                 let pinned = self.prefs.favorites.contains(&title);
+                let pin_key = item.key.clone();
                 let color = if item.confirmed {
                     0x98caff
                 } else if item.snapshot.is_some() {
@@ -724,7 +753,7 @@ impl Bar {
                                         ),
                                 ),
                         )
-                        .when(item.native, |r| {
+                        .when(self.visible_icon(item), |r| {
                             r.child(
                                 button(("move-tray", slot))
                                     .size(px(30.))
@@ -733,12 +762,15 @@ impl Bar {
                                             .text_color(rgb(if hidden { a } else { DIM })),
                                     )
                                     .on_click(cx.listener(move |s, _, _, cx| {
-                                        if s.host
-                                            .as_ref()
-                                            .is_some_and(|h| h.set_overflow(&icon_key, !hidden))
-                                        {
-                                            s.reconcile_tray(cx)
+                                        if native {
+                                            if let Some(h) = &s.host {
+                                                h.set_overflow(&icon_key, !hidden);
+                                            }
+                                        } else {
+                                            s.prefs.set_dock_hidden(&dock_label, !hidden);
+                                            s.save()
                                         }
+                                        s.reconcile_tray(cx);
                                         cx.notify()
                                     })),
                             )
@@ -753,6 +785,13 @@ impl Bar {
                                 .on_click(cx.listener(move |s, _, _, cx| {
                                     s.prefs.favorites.retain(|v| *v != title);
                                     if !pinned {
+                                        if native {
+                                            if let Some(h) = &s.host {
+                                                h.set_overflow(&pin_key, false);
+                                            }
+                                        } else {
+                                            s.prefs.set_dock_hidden(&title, false)
+                                        }
                                         s.prefs.favorites.insert(0, title.clone());
                                         s.prefs.favorites.truncate(12)
                                     }
@@ -785,7 +824,7 @@ impl Bar {
             )
         }
         body.child(label(
-            self.tr(if mode==0 && all.iter().any(|v|v.snapshot.is_some()){"Windows verified icons use the original action · Right-click for menu · Arrows move direct icons"}else if cached > 0 {
+            self.tr(if mode==0{"Arrows hide or restore icons on this dock · Windows settings stay unchanged"}else if cached > 0 {
                 "Cached icons focus open windows only · Right-click menus require a live icon"
             } else {
                 "Right-click for menu · Arrows move direct icons to or from overflow · Pin for dock priority"

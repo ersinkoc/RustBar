@@ -182,6 +182,7 @@ impl Bar {
                             .as_mut()
                             .is_some_and(|host| host.refresh(Instant::now()));
                         if changed {
+                            bar.tools.audit_visible = false;
                             bar.tools.catalog.invalidate();
                             for tile in &bar.tools.tray_tiles {
                                 tile.borrow_mut().clear()
@@ -271,6 +272,19 @@ impl Bar {
                 let _ = this.update(cx, |bar, cx| {
                     bar.change_mode();
                     cx.notify()
+                });
+            })
+            .detach();
+        }
+        if std::env::args().any(|a| a == "--verify-tray") {
+            cx.spawn(async move |this, cx| {
+                cx.background_executor()
+                    .timer(Duration::from_millis(1100))
+                    .await;
+                let _ = this.update(cx, |bar, cx| {
+                    if bar.expanded && bar.tab == 9 {
+                        bar.inspect_hidden(cx)
+                    }
                 });
             })
             .detach();
@@ -434,10 +448,54 @@ impl Bar {
                     return;
                 }
                 cx.background_executor().timer(Duration::from_secs(3)).await;
+                if std::env::args().any(|a| a == "--audit-reel") {
+                    use std::io::Write;
+                    let mut output = std::io::BufWriter::new(
+                        std::fs::File::create("target/audit.rgba").unwrap(),
+                    );
+                    for frame in 0..144usize {
+                        let ok = this.update_in(cx, |s, w, cx| {
+                            if s.tab != 9
+                                || !s.expanded
+                                || !s.tools.audit_visible
+                                || s.tools.checked_only
+                                || s.tools.inspection.is_none()
+                            {
+                                return false;
+                            }
+                            cx.notify();
+                            let pixels = w.render_to_image().expect("Render verification panel");
+                            let h = pixels
+                                .height()
+                                .saturating_sub((w.scale_factor() * 68.) as u32);
+                            if frame == 0 {
+                                std::fs::write(
+                                    "target/audit-size.txt",
+                                    format!("{}x{h}", pixels.width()),
+                                )
+                                .unwrap()
+                            }
+                            output
+                                .write_all(
+                                    &pixels.as_raw()[..pixels.width() as usize * h as usize * 4],
+                                )
+                                .unwrap();
+                            true
+                        });
+                        if !matches!(ok, Ok(true)) {
+                            break;
+                        }
+                        cx.background_executor()
+                            .timer(Duration::from_millis(40))
+                            .await;
+                    }
+                    output.flush().unwrap();
+                }
                 let _ = this.update_in(cx, |s, w, cx| {
                     if (!s.expanded && !s.auto_tray && !s.local_icons)
                         || s.expanded
-                            && (s.tab == 11
+                            && ((s.tab == 9 && s.tools.audit_visible)
+                                || s.tab == 11
                                 || (s.tab == 3 && s.query == "/")
                                 || s.tab == 5
                                 || (matches!(s.tab, 9 | 12) && !s.auto_tray && !s.local_icons))
@@ -469,6 +527,8 @@ impl Bar {
                                 }
                             } else if s.tab == 3 {
                                 "target/commands-preview.png"
+                            } else if s.tab == 9 && s.tools.audit_visible {
+                                "target/inspector-preview.png"
                             } else if s.tab == 9 {
                                 "target/standalone-preview.png"
                             } else {
@@ -518,7 +578,7 @@ impl Bar {
                 12
             } else if desktop::GLANCE.get() {
                 11
-            } else if std::env::args().any(|a| a == "--tray") {
+            } else if std::env::args().any(|a| matches!(a.as_str(), "--tray" | "--verify-tray")) {
                 9
             } else if std::env::args().any(|a| a == "--boards") {
                 4
@@ -643,6 +703,13 @@ impl Bar {
             && key.key.chars().count() == 1
         {
             self.open_tab(3)
+        }
+        if self.tab == 9 && self.tools.audit_visible {
+            if key.key == "escape" {
+                self.tools.audit_visible = false;
+                cx.notify()
+            }
+            return;
         }
         if matches!(self.tab, 9 | 12)
             && self.expanded
@@ -788,6 +855,7 @@ impl Bar {
         if resize {
             self.place()
         }
+        self.tools.audit_visible = false;
         self.tools.tray_page = 0;
         self.tools.tray_filter = 0;
         self.page = 0;
@@ -811,6 +879,7 @@ impl Bar {
         self.tools.clips.clear();
         self.tools.notices.clear();
         self.tools.clip_epoch += 1;
+        self.tools.audit_visible = false;
         self.expanded = !self.expanded;
         self.tab = 5;
         self.selected = None;
@@ -833,6 +902,7 @@ impl Bar {
         for tile in &self.tools.tray_tiles {
             tile.borrow_mut().clear()
         }
+        self.tools.audit_visible = false;
         self.tools.tray_page = 0;
         self.tools.tray_filter = 0;
         self.query.clear();
@@ -947,7 +1017,7 @@ fn main() {
             matches!(a.as_str(), "--launcher" | "--commands")
                 || a == "--panel"
                 || a == "--boards"
-                || a == "--tray"
+                || matches!(a.as_str(), "--tray" | "--verify-tray")
         });
     let mut prefs = Settings::load();
     if std::env::args().any(|a| a == "--coast") {
