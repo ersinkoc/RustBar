@@ -1,0 +1,418 @@
+//! Read-only snapshots of unpromoted icons. Never execute a registry path.
+use crate::surfaces::{Identity, Item};
+use std::{
+    collections::{HashMap, HashSet},
+    ptr::{null, null_mut},
+};
+use windows_sys::{
+    Win32::System::{ProcessStatus::K32EnumProcesses, Registry::*},
+    core::w,
+};
+
+struct Key(HKEY);
+impl Drop for Key {
+    fn drop(&mut self) {
+        unsafe {
+            RegCloseKey(self.0);
+        }
+    }
+}
+impl Key {
+    fn open(parent: HKEY, name: *const u16) -> Option<Self> {
+        let mut h = null_mut();
+        (unsafe { RegOpenKeyExW(parent, name, 0, KEY_READ, &mut h) } == 0).then(|| Self(h))
+    }
+    fn value(&self, name: *const u16, kind: u32, limit: u32) -> Option<Vec<u8>> {
+        let mut size = 0;
+        unsafe {
+            if RegGetValueW(
+                self.0,
+                null(),
+                name,
+                kind,
+                null_mut(),
+                null_mut(),
+                &mut size,
+            ) != 0
+                || size == 0
+                || size > limit
+            {
+                return None;
+            }
+            let mut buf = vec![0u8; size as usize];
+            if RegGetValueW(
+                self.0,
+                null(),
+                name,
+                kind,
+                null_mut(),
+                buf.as_mut_ptr().cast(),
+                &mut size,
+            ) != 0
+            {
+                return None;
+            }
+            buf.truncate(size as usize);
+            Some(buf)
+        }
+    }
+    fn string(&self, name: *const u16) -> Option<String> {
+        let buf = self.value(name, RRF_RT_REG_SZ, 65536)?;
+        let words = buf
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|p| u16::from_le_bytes([p[0], p[1]]))
+            .take_while(|v| *v != 0)
+            .collect::<Vec<_>>();
+        String::from_utf16(&words).ok()
+    }
+}
+fn expand(path: &str) -> Option<String> {
+    let (base, tail) = path.split_once('\\')?;
+    let dir = match base.to_ascii_uppercase().as_str() {
+        "{6D809377-6AF0-444B-8957-A3773F02200E}" => std::env::var("ProgramW6432").ok()?,
+        "{7C5A40EF-A0FB-4BFC-874A-C0F2E0B9FA8E}" => std::env::var("ProgramFiles(x86)").ok()?,
+        "{F38BF404-1D43-42F2-9305-67DE0B28FC23}" => std::env::var("SystemRoot").ok()?,
+        "{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}" => {
+            format!("{}\\System32", std::env::var("SystemRoot").ok()?)
+        }
+        _ if base.len() == 2 && base.ends_with(':') => base.to_owned(),
+        _ => return None,
+    };
+    Some(format!("{dir}\\{tail}").to_lowercase())
+}
+
+pub fn scan(live: bool) -> Vec<Item> {
+    let mut list = vec![];
+    let Some(root) = Key::open(HKEY_CURRENT_USER, w!("Control Panel\\NotifyIconSettings")) else {
+        return list;
+    };
+    let running = WindowIndex::read(live);
+    let mut seen = HashSet::new();
+    let mut verified = HashSet::new();
+    let mut paths = HashSet::new();
+    for index in 0..4096 {
+        let mut name = [0u16; 96];
+        let mut len = 95;
+        let result = unsafe {
+            RegEnumKeyExW(
+                root.0,
+                index,
+                name.as_mut_ptr(),
+                &mut len,
+                null(),
+                null_mut(),
+                null_mut(),
+                null_mut(),
+            )
+        };
+        if result == 259 {
+            break;
+        }
+        if result != 0 {
+            continue;
+        }
+        let Some(k) = Key::open(root.0, name.as_ptr()) else {
+            continue;
+        };
+        if k.value(w!("IsPromoted"), RRF_RT_REG_DWORD, 4)
+            .is_some_and(|v| v != [0, 0, 0, 0])
+        {
+            continue;
+        }
+        let Some(path) = k.string(w!("ExecutablePath")).and_then(|p| expand(&p)) else {
+            continue;
+        };
+        let Some(windows) = running.by_path.get(&path) else {
+            continue;
+        };
+        let identities = if live {
+            identifiers(&k, windows)
+        } else {
+            Vec::new()
+        };
+        let confirmed = identities.len() == 1;
+        if confirmed {
+            let id = &identities[0];
+            if !verified.insert((id.hWnd.0 as isize, id.uID, id.guidItem.to_u128())) {
+                continue;
+            }
+        } else if seen.contains(&path) {
+            continue;
+        }
+
+        let Some(icon) = k.value(w!("IconSnapshot"), RRF_RT_REG_BINARY, 262144) else {
+            continue;
+        };
+        if !icon.starts_with(b"\x89PNG\r\n\x1a\n")
+            || icon.len() < 24
+            || [16, 20]
+                .iter()
+                .any(|&i| u32::from_be_bytes(icon[i..i + 4].try_into().unwrap()) > 256)
+        {
+            continue;
+        }
+        let Some(pic) = crate::workbench::picture(&icon) else {
+            continue;
+        };
+        let Some(stem) = std::path::Path::new(&path)
+            .file_stem()
+            .and_then(|s| s.to_str())
+        else {
+            continue;
+        };
+        let mut title = stem.to_owned();
+        if let Some(first) = title.get_mut(..1) {
+            first.make_ascii_uppercase()
+        }
+        if confirmed {
+            paths.insert(path.clone());
+        } else {
+            seen.insert(path.clone());
+        }
+        list.push(Item {
+            confirmed,
+            snapshot: Some(path),
+            native: false,
+            overflow: true,
+            wide: false,
+            name: title,
+            key: Identity {
+                source: 0,
+                runtime: name[..len as usize].iter().map(|&v| v as i32).collect(),
+            },
+            crop: Default::default(),
+            picture: Some(pic),
+            code: "\u{e74c}",
+        });
+        if list.len() == 128 {
+            break;
+        }
+    }
+    list.retain(|i| i.confirmed || i.snapshot.as_ref().is_none_or(|p| !paths.contains(p)));
+    let mut totals = HashMap::new();
+    for item in &list {
+        *totals.entry(item.name.clone()).or_insert(0usize) += 1
+    }
+    let mut ordinals = HashMap::new();
+    for item in &mut list {
+        if totals[&item.name] > 1 {
+            let ordinal = ordinals.entry(item.name.clone()).or_insert(0usize);
+            *ordinal += 1;
+            item.name = format!("{} · {}", item.name, ordinal)
+        }
+    }
+    list
+}
+/// Revalidate the cached record on the worker that also performs the UIA
+/// operation. The cache alone never supplies a window or callback address.
+fn record(id: &Identity, path: &str) -> Option<Key> {
+    if id.source != 0 || id.runtime.is_empty() || id.runtime.len() > 95 {
+        return None;
+    }
+    let mut name = id
+        .runtime
+        .iter()
+        .map(|&v| u16::try_from(v).ok())
+        .collect::<Option<Vec<_>>>()?;
+    if !name.iter().all(|v| matches!(*v, 48..=57)) {
+        return None;
+    }
+    name.push(0);
+    let root = Key::open(HKEY_CURRENT_USER, w!("Control Panel\\NotifyIconSettings"))?;
+    let key = Key::open(root.0, name.as_ptr())?;
+    if expand(&key.string(w!("ExecutablePath"))?)? != path {
+        return None;
+    }
+    Some(key)
+}
+fn icon_guid(text: &str) -> Option<windows::core::GUID> {
+    let s = text.strip_prefix('{')?.strip_suffix('}')?;
+    if s.len() != 36
+        || !s.bytes().enumerate().all(|(i, c)| {
+            if matches!(i, 8 | 13 | 18 | 23) {
+                c == b'-'
+            } else {
+                c.is_ascii_hexdigit()
+            }
+        })
+    {
+        return None;
+    }
+    let n = u128::from_str_radix(&s.replace('-', ""), 16).ok()?;
+    (n != 0).then(|| windows::core::GUID::from_u128(n))
+}
+use windows::Win32::{
+    Foundation::{HWND, LPARAM},
+    UI::{
+        Shell::{NOTIFYICONIDENTIFIER, Shell_NotifyIconGetRect},
+        WindowsAndMessaging::*,
+    },
+};
+#[derive(Default)]
+struct WindowIndex {
+    by_path: HashMap<String, Vec<HWND>>,
+    owners: HashMap<u32, String>,
+}
+unsafe extern "system" fn collect_window(h: HWND, data: LPARAM) -> windows::core::BOOL {
+    let index = unsafe { &mut *(data.0 as *mut WindowIndex) };
+    let mut pid = 0;
+    unsafe { GetWindowThreadProcessId(h, Some(&mut pid)) };
+    if let Some(path) = index.owners.get(&pid)
+        && let Some(windows) = index.by_path.get_mut(path)
+        && windows.len() < 256
+    {
+        windows.push(h);
+    }
+    true.into()
+}
+impl WindowIndex {
+    fn read(live: bool) -> Self {
+        let mut pids = [0u32; 8192];
+        let mut bytes = 0;
+        let mut index = Self::default();
+        if unsafe { K32EnumProcesses(pids.as_mut_ptr(), size_of_val(&pids) as u32, &mut bytes) }
+            == 0
+        {
+            return index;
+        }
+        for &pid in pids.iter().take(bytes as usize / 4) {
+            if let Some(path) = crate::desktop::executable(pid) {
+                let p = path.to_lowercase();
+                index.by_path.entry(p.clone()).or_default();
+                if live {
+                    index.owners.insert(pid, p);
+                }
+            }
+        }
+        if live {
+            unsafe {
+                let data = LPARAM((&raw mut index) as isize);
+                let _ = EnumWindows(Some(collect_window), data);
+                let mut last = None;
+                for _ in 0..2048 {
+                    let Ok(h) = FindWindowExW(Some(HWND_MESSAGE), last, None, None) else {
+                        break;
+                    };
+                    if Some(h) == last {
+                        break;
+                    }
+                    let _ = collect_window(h, data);
+                    last = Some(h);
+                }
+            }
+        }
+        index
+    }
+}
+fn identifiers(key: &Key, windows: &[HWND]) -> Vec<NOTIFYICONIDENTIFIER> {
+    let base = NOTIFYICONIDENTIFIER {
+        cbSize: size_of::<NOTIFYICONIDENTIFIER>() as u32,
+        ..Default::default()
+    };
+    if let Some(text) = key.string(w!("IconGuid")) {
+        return icon_guid(&text)
+            .map(|guid| NOTIFYICONIDENTIFIER {
+                guidItem: guid,
+                ..base
+            })
+            .filter(|id| unsafe { Shell_NotifyIconGetRect(id) }.is_ok())
+            .into_iter()
+            .collect();
+    }
+    let Some(uid) = key
+        .value(w!("UID"), RRF_RT_REG_DWORD, 4)
+        .and_then(|v| v.try_into().ok())
+        .map(u32::from_le_bytes)
+    else {
+        return vec![];
+    };
+    windows
+        .iter()
+        .copied()
+        .filter_map(|h| {
+            let id = NOTIFYICONIDENTIFIER {
+                hWnd: h,
+                uID: uid,
+                ..base
+            };
+            unsafe { Shell_NotifyIconGetRect(&id) }
+                .is_ok()
+                .then_some(id)
+        })
+        .collect()
+}
+pub fn activate(id: &Identity, path: &str, title: &str, context: bool) -> bool {
+    let Some(key) = record(id, path) else {
+        return false;
+    };
+    let index = WindowIndex::read(true);
+    let Some(windows) = index.by_path.get(path) else {
+        return false;
+    };
+    let ids = identifiers(&key, windows);
+    if ids.len() > 1 || (!context && ids.is_empty()) {
+        return false;
+    }
+    let mut names = vec![title.to_owned()];
+    if let Some(tip) = key.string(w!("InitialTooltip"))
+        && !tip.trim().is_empty()
+    {
+        names.push(tip)
+    }
+    crate::surfaces::overflow_action(&names, &ids, context).is_ok()
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn accepts_canonical_nonzero_guids() {
+        assert_eq!(
+            icon_guid("{00112233-4455-6677-8899-aabbccddeeff}"),
+            Some(windows::core::GUID::from_u128(
+                0x00112233445566778899aabbccddeeff
+            ))
+        );
+        assert!(icon_guid("{00000000-0000-0000-0000-000000000000}").is_none());
+        assert!(icon_guid("not an identifier").is_none());
+    }
+    #[test]
+    fn exact_local_paths_only() {
+        assert_eq!(
+            expand("C:\\Apps\\Test.exe").as_deref(),
+            Some("c:\\apps\\test.exe")
+        );
+        assert!(expand("\\\\remote\\share\\app.exe").is_none());
+        assert!(expand("{unknown}\\Test.exe").is_none());
+    }
+    #[test]
+    #[ignore = "Uses the interactive user's local tray metadata"]
+    fn closed_inventory() {
+        let cached = scan(true);
+        eprintln!(
+            "Windows-confirmed overflow records={}",
+            cached.iter().filter(|v| v.confirmed).count()
+        );
+        let live = crate::surfaces::tray(None).unwrap();
+        eprintln!(
+            "Overflow records={}, live overflow={}",
+            cached.len(),
+            live.iter().filter(|v| v.overflow).count()
+        );
+        assert!(
+            cached
+                .iter()
+                .all(|i| i.snapshot.is_some() && i.picture.is_some() && !i.native)
+        );
+        let mut cat = crate::tray_catalog::Catalog::default();
+        cat.finish(0, Some(live));
+        cat.snapshots = cached;
+        let n = cat
+            .merge(vec![], &[])
+            .iter()
+            .filter(|v| v.snapshot.is_some())
+            .count();
+        eprintln!("Additional overflow entries={n}");
+    }
+}

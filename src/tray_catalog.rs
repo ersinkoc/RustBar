@@ -2,9 +2,35 @@
 use crate::surfaces::{Identity, Item};
 use std::collections::{HashMap, HashSet};
 
+#[derive(Debug, PartialEq, Eq)]
+pub enum Mode {
+    Automatic,
+    Local,
+    Direct,
+}
+impl Mode {
+    pub fn resolve(standalone: bool, local: bool, args: impl IntoIterator<Item = String>) -> Self {
+        let saved = if local {
+            Self::Local
+        } else if standalone {
+            Self::Direct
+        } else {
+            Self::Automatic
+        };
+        args.into_iter()
+            .fold(saved, |mode, arg| match arg.as_str() {
+                "--standalone" => Self::Direct,
+                "--local-tray" => Self::Local,
+                "--auto" | "--bridge" => Self::Automatic,
+                _ => mode,
+            })
+    }
+}
 #[derive(Default)]
 pub struct Catalog {
     pub explorer: Vec<Item>,
+    pub snapshots: Vec<Item>,
+    pub next_scan: Option<std::time::Instant>,
     pub generation: u64,
     pub scanning: bool,
     pub failed: bool,
@@ -13,6 +39,8 @@ impl Catalog {
     pub fn invalidate(&mut self) {
         self.generation = self.generation.wrapping_add(1);
         self.explorer.clear();
+        self.snapshots.clear();
+        self.next_scan = None;
         self.scanning = false;
         self.failed = false;
     }
@@ -50,11 +78,25 @@ impl Catalog {
                 })
                 .cloned(),
         );
+        for saved in &self.snapshots {
+            let label = saved.name.to_lowercase();
+            if let Some(live) = direct
+                .iter_mut()
+                .find(|i| i.label().to_lowercase() == label)
+            {
+                if live.overflow && live.crop.right == 0 && live.picture.is_none() {
+                    live.picture = saved.picture.clone()
+                }
+            } else {
+                direct.push(saved.clone())
+            }
+        }
         direct.sort_by_key(|v| {
             (
                 pins.iter()
                     .position(|p| *p == v.label())
                     .unwrap_or(usize::MAX),
+                v.snapshot.is_some(),
                 v.native && v.name == "RustBar",
                 v.wide,
                 v.overflow,
@@ -64,11 +106,61 @@ impl Catalog {
     }
 }
 
+#[cfg(feature = "visual-tests")]
+pub fn preview() -> Vec<Item> {
+    [
+        ("Studio", "\u{e790}"),
+        ("Sync", "\u{e895}"),
+        ("Headset", "\u{e7f6}"),
+        ("Chat", "\u{e8bd}"),
+        ("Capture", "\u{e722}"),
+        ("Cloud", "\u{e753}"),
+        ("Terminal", "\u{e756}"),
+        ("Messages", "\u{e715}"),
+        ("Network", "\u{e774}"),
+        ("Focus", "\u{e916}"),
+        ("Power", "\u{e945}"),
+        ("Audio", "\u{e767}"),
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(i, (name, code))| Item {
+        native: i < 4,
+        confirmed: i == 8 || i == 9,
+        snapshot: (i >= 8).then(String::new),
+        overflow: i >= 4,
+        wide: false,
+        name: name.into(),
+        picture: None,
+        key: Identity {
+            source: 0,
+            runtime: vec![i as i32],
+        },
+        crop: Default::default(),
+        code,
+    })
+    .collect()
+}
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn one_package_defaults_to_automatic_and_respects_overrides() {
+        assert_eq!(Mode::resolve(false, false, []), Mode::Automatic);
+        assert_eq!(Mode::resolve(true, false, []), Mode::Direct);
+        assert_eq!(
+            Mode::resolve(true, true, ["--auto".into()]),
+            Mode::Automatic
+        );
+        assert_eq!(
+            Mode::resolve(false, false, ["--standalone".into(), "--local-tray".into()]),
+            Mode::Local
+        );
+    }
     fn item(name: &str, id: i32, native: bool) -> Item {
         Item {
+            confirmed: false,
+            snapshot: None,
             key: Identity {
                 source: 1,
                 runtime: vec![id],
@@ -102,6 +194,24 @@ mod tests {
         assert_eq!(cat.merge(vec![item("Work", 5, true)], &[]).len(), 4);
     }
     #[test]
+    fn snapshots_yield_to_live_controls_and_survive_bridge_failure() {
+        let mut cat = Catalog::default();
+        let mut cached = item("Music", 7, false);
+        cached.snapshot = Some("music.exe".into());
+        cached.overflow = true;
+        cached.key.source = 0;
+        cat.snapshots.push(cached);
+        cat.finish(0, Some(vec![item("Music", 1, false)]));
+        let list = cat.merge(vec![], &[]);
+        assert_eq!(list.len(), 1);
+        assert!(list[0].snapshot.is_none());
+        cat.finish(0, None);
+        assert!(cat.merge(vec![], &[])[0].snapshot.is_some());
+        assert_eq!(cat.merge(vec![item("Music", 2, true)], &[]).len(), 1);
+        cat.invalidate();
+        assert!(cat.merge(vec![], &[]).is_empty());
+    }
+    #[test]
     fn obsolete_results_do_not_restore_icons() {
         let mut cat = Catalog::default();
         cat.invalidate();
@@ -117,7 +227,7 @@ mod tests {
     #[ignore = "Requires a running Explorer desktop"]
     fn real_explorer_merge() {
         let host = crate::native_tray::Host::start().unwrap();
-        assert!(!host.standard);
+        assert!(host.has_external());
         use windows::Win32::UI::WindowsAndMessaging::{
             CreateWindowExW, DestroyWindow, WS_EX_TOOLWINDOW, WS_POPUP,
         };

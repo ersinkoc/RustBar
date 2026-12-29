@@ -54,7 +54,7 @@ pub fn scan() -> Vec<Entry> {
         .filter_map(std::env::var_os)
     {
         visit(
-            &PathBuf::from(root).join("Microsoft/Windows/Start Menu/Programs"),
+            &PathBuf::from(root).join(r"Microsoft\Windows\Start Menu\Programs"),
             &mut entries,
             8,
         );
@@ -100,7 +100,7 @@ fn start_menu_ranking() {
     assert_eq!(matches(&entries, "pro edit"), vec![1]);
 }
 
-pub const COMMANDS: [(&str, usize); 8] = [
+pub const COMMANDS: [(&str, usize); 12] = [
     ("/home", 5),
     ("/windows", 0),
     ("/git", 7),
@@ -109,6 +109,10 @@ pub const COMMANDS: [(&str, usize); 8] = [
     ("/boards", 4),
     ("/tray", 9),
     ("/studio", 10),
+    ("/activity", 1),
+    ("/settings", 2),
+    ("/glance", 11),
+    ("/quick-tray", 12),
 ];
 pub fn calculate(input: &str) -> Option<String> {
     struct Parser<'a>(&'a [u8]);
@@ -176,4 +180,99 @@ fn arithmetic() {
     assert_eq!(calculate("=(3+2)*-1,5").as_deref(), Some("-7.5"));
     assert_eq!(calculate("=1/0"), None);
     assert_eq!(calculate("=10xyz"), None)
+}
+
+pub const PAGE: usize = 8;
+#[derive(Clone, Copy)]
+pub enum Hit {
+    App(usize),
+    Window(isize),
+    File(usize),
+    Command(&'static str, usize),
+}
+pub fn move_selection(selected: usize, count: usize, key: &str) -> usize {
+    let last = count.saturating_sub(1);
+    let pos = selected.min(last);
+    match key {
+        "left" => pos.saturating_sub(1),
+        "right" => (pos + 1).min(last),
+        "up" => pos.saturating_sub(2),
+        "down" => (pos + 2).min(last),
+        "pageup" => pos.saturating_sub(PAGE),
+        "pagedown" => (pos + PAGE).min(last),
+        "home" => 0,
+        "end" => last,
+        _ => pos,
+    }
+}
+pub fn shortcut_icon(path: &Path) -> Option<std::sync::Arc<gpui::RenderImage>> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::Win32::UI::WindowsAndMessaging::{DestroyIcon, HICON};
+    use windows_sys::Win32::UI::Shell::*;
+    let name = path
+        .as_os_str()
+        .encode_wide()
+        .map(|unit| if unit == 47 { 92 } else { unit })
+        .chain([0])
+        .collect::<Vec<_>>();
+    unsafe {
+        let mut info = SHFILEINFOW::default();
+        let code = SHGetFileInfoW(
+            name.as_ptr(),
+            0,
+            &mut info,
+            size_of::<SHFILEINFOW>() as u32,
+            SHGFI_ICON | SHGFI_LARGEICON | SHGFI_SYSICONINDEX,
+        );
+        if info.hIcon.is_null() {
+            #[cfg(test)]
+            eprintln!(
+                "Shortcut lookup failed. Status={code}, error={}, exists={}, chars={}",
+                windows_sys::Win32::Foundation::GetLastError(),
+                path.exists(),
+                name.len()
+            );
+            return None;
+        }
+        let icon = HICON(info.hIcon);
+        let image = if code != 0 {
+            crate::desktop::render_icon(icon)
+        } else {
+            None
+        };
+        #[cfg(test)]
+        if image.is_none() {
+            eprintln!(
+                "Missing pixels, status={code}, error={}",
+                windows_sys::Win32::Foundation::GetLastError()
+            );
+        }
+        let _ = DestroyIcon(icon);
+        image
+    }
+}
+#[test]
+fn navigation_handles_partial_pages_and_empty_lists() {
+    assert_eq!(move_selection(7, 11, "right"), 8);
+    assert_eq!(move_selection(8, 11, "down"), 10);
+    assert_eq!(move_selection(10, 11, "pagedown"), 10);
+    assert_eq!(move_selection(100, 0, "down"), 0);
+    assert_eq!(move_selection(7, 3, "left"), 1);
+}
+
+#[test]
+#[ignore = "Read Start menu icons without opening any shortcut"]
+fn shortcut_inventory() {
+    let _apt = crate::integrations::Apartment::enter().unwrap();
+    let entries = scan();
+    let available = entries
+        .iter()
+        .take(PAGE)
+        .filter(|e| shortcut_icon(&e.path).is_some())
+        .count();
+    eprintln!(
+        "Start menu entries={}, first page icons={available}",
+        entries.len()
+    );
+    assert!(available > 0);
 }

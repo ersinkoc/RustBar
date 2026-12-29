@@ -1,4 +1,8 @@
 mod board;
+mod glance;
+mod launch;
+mod motion;
+mod pocket;
 mod studio;
 mod surfaces;
 use super::Bar;
@@ -80,6 +84,8 @@ impl Bar {
             (0x76ebdd, 0xa7ceff, 0x123e4b),
             (0xffbd92, 0xff8caf, 0x54283e),
             (0x9bdcff, 0xff9f90, 0x243b62),
+            (0xffbc79, 0x68e4d7, 0x523526),
+            (0xffb594, 0xd3b3ff, 0x563044),
         ][self.prefs.theme];
         if let Some(c) = self.prefs.accent {
             (c, b, ((c >> 2) & 0x3f3f3f) + 0x080c16)
@@ -88,6 +94,9 @@ impl Bar {
         }
     }
     fn tray_slots(&self, width: f32) -> usize {
+        if matches!(self.tab, 11 | 12) {
+            return 0;
+        }
         let capacity = if self.takeover.is_some() {
             ((width - 945.) / 32.).clamp(0., 32.) as usize
         } else {
@@ -98,12 +107,19 @@ impl Bar {
                 .count()
                 .min(3)
         };
-        let capacity = if self.auto_tray && self.takeover.is_none() && width > 970. {
-            capacity.max(if width >= 1400. { 5 } else { 3 })
-        } else {
-            capacity
-        };
-        capacity.min(self.tools.trays.len())
+        let capacity =
+            if (self.auto_tray || self.local_icons) && self.takeover.is_none() && width > 970. {
+                capacity.max(if width >= 1400. { 5 } else { 3 })
+            } else {
+                capacity
+            };
+        capacity.min(
+            self.tools
+                .trays
+                .iter()
+                .filter(|v| !(v.native && v.overflow))
+                .count(),
+        )
     }
     fn dock(&self, width: f32, cx: &mut Context<Self>) -> Div {
         let (a, b, tint) = self.colors();
@@ -117,7 +133,11 @@ impl Bar {
         }
         let count = self.state.tasks.len();
         let slots = self.tray_slots(width);
-        let reserve = if self.takeover.is_some() {
+        let islands = !self.expanded && self.takeover.is_none() && width >= 850.;
+        let reserve = if islands {
+            crate::desktop::LEFT + crate::desktop::RIGHT + 2. * crate::desktop::GAP + 12.
+                - slots as f32 * 32.
+        } else if self.takeover.is_some() {
             if width > 1400. { 740. } else { 540. }
         } else {
             488.
@@ -251,6 +271,153 @@ impl Bar {
         } else {
             self.tr("Activity").into()
         };
+
+        if islands {
+            let shell = || {
+                row()
+                    .h(px(50.))
+                    .rounded_full()
+                    .border_1()
+                    .border_color(rgba(0xffffff21))
+                    .bg(gradient(0x171b28, 0x080b12))
+            };
+            let (volume, muted) = self.tools.controls.audio.unwrap_or((0, false));
+            let mut action = button("pulse")
+                .flex_1()
+                .min_w_0()
+                .h(px(40.))
+                .rounded_full()
+                .px(px(8.))
+                .gap(px(9.))
+                .on_click(cx.listener(move |s, _, _, cx| {
+                    if alert {
+                        s.navigate(1, cx)
+                    } else {
+                        s.tools.music = s.track.playing
+                            && s.prefs.widgets[2]
+                            && matches!(s.focus, Focus::Ready);
+                        s.navigate(11, cx)
+                    }
+                }));
+            if !alert
+                && matches!(self.focus, Focus::Ready)
+                && self.prefs.widgets[2]
+                && self.track.playing
+                && let Some(pic) = &self.track.art
+            {
+                action = action.child(img(pic.clone()).size(px(32.)).rounded_full());
+            } else {
+                action = action.child(
+                    row()
+                        .size(px(31.))
+                        .justify_center()
+                        .rounded_full()
+                        .bg(rgb(tint))
+                        .child(
+                            glyph(if alert {
+                                "\u{e715}"
+                            } else if !matches!(self.focus, Focus::Ready) {
+                                "\u{e916}"
+                            } else {
+                                "\u{e9d9}"
+                            })
+                            .text_color(rgb(a)),
+                        ),
+                );
+            }
+            let mut bars = row().gap(px(2.));
+            let peaks = self.levels();
+            for j in 0..10 {
+                let h = if self.track.playing
+                    && self.prefs.widgets[2]
+                    && !alert
+                    && matches!(self.focus, Focus::Ready)
+                {
+                    3. + peaks.0[38 + j] * 21.
+                } else {
+                    4. + self.history[30 + j] as f32 * 0.19
+                };
+                bars = bars.child(div().rounded_full().w(px(2.)).h(px(h)).bg(rgb(if j < 7 {
+                    a
+                } else {
+                    b
+                })));
+            }
+            let start = shell()
+                .w(px(crate::desktop::LEFT - 1.))
+                .px(px(6.))
+                .child(
+                    button("home")
+                        .size(px(40.))
+                        .rounded_full()
+                        .child(logo)
+                        .on_click(cx.listener(|s, _, _, cx| s.navigate(5, cx))),
+                )
+                .child(div().w(px(1.)).h(px(21.)).bg(rgb(LINE)))
+                .child(
+                    action
+                        .child(bold(status, 13., TEXT).flex_1().truncate())
+                        .child(bars),
+                );
+            let center = shell()
+                .flex_1()
+                .min_w_0()
+                .px(px(6.))
+                .child(
+                    button("launch-grid")
+                        .rounded_full()
+                        .size(px(36.))
+                        .child(glyph("\u{e721}"))
+                        .on_click(cx.listener(|s, _, _, cx| s.navigate(3, cx))),
+                )
+                .child(apps);
+            let end =
+                shell()
+                    .w(px(crate::desktop::RIGHT - 1.))
+                    .px(px(8.))
+                    .gap(px(4.))
+                    .justify_between()
+                    .child(self.dock_tray(slots, cx))
+                    .child(
+                        button("volume")
+                            .gap(px(5.))
+                            .rounded_full()
+                            .h(px(36.))
+                            .px(px(7.))
+                            .child(glyph(if muted { "\u{e74f}" } else { "\u{e767}" }))
+                            .child(label(
+                                if self.tools.controls.audio.is_none() {
+                                    "—".to_owned()
+                                } else {
+                                    volume.to_string()
+                                },
+                                12.,
+                                TEXT,
+                            ))
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                s.controls(crate::controls::Change::Mute, cx)
+                            })),
+                    )
+                    .child(
+                        button("clock")
+                            .h(px(41.))
+                            .rounded_full()
+                            .w(px(72.))
+                            .flex_col()
+                            .child(bold(self.state.time.clone(), 16., TEXT))
+                            .child(label(self.state.date.clone(), 10., DIM))
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                s.tools.music = false;
+                                s.navigate(11, cx)
+                            })),
+                    );
+            return row()
+                .h_full()
+                .gap(px(crate::desktop::GAP))
+                .child(start)
+                .child(center)
+                .child(end);
+        }
         row()
             .h(px(if let Some(t) = &self.takeover {
                 (t.bounds.bottom - t.bounds.top) as f32 / self.screens[0].scale - 2.
@@ -305,7 +472,7 @@ impl Bar {
                     .size(px(39.))
                     .child(glyph("\u{e721}"))
                     .on_click(cx.listener(|s, _, _, cx| {
-                        s.open_tab(3);
+                        s.navigate(3, cx);
                         cx.notify()
                     })),
             )
@@ -347,7 +514,8 @@ impl Bar {
                     .child(bold(self.state.time.clone(), 17., TEXT))
                     .child(label(self.state.date.clone(), 11., DIM))
                     .on_click(cx.listener(|s, _, _, cx| {
-                        s.toggle();
+                        s.tools.music = false;
+                        s.navigate(11, cx);
                         cx.notify()
                     })),
             )
@@ -648,7 +816,7 @@ impl Bar {
             )
         }
         card()
-            .h(px(126.))
+            .h(px(138.))
             .p(px(12.))
             .gap(px(6.))
             .bg(gradient(self.track.accent.unwrap_or(tint), CARD))
@@ -672,8 +840,12 @@ impl Bar {
                         ),
                 ),
             )
-            .when(duration > 0, |s| {
-                s.child(meter((100 * elapsed / duration) as u32, b))
+            .when(active, |s| {
+                s.child(
+                    div()
+                        .h(px(13.))
+                        .child(motion::spectrum(self.levels(), a, b)),
+                )
             })
             .child(
                 row()
@@ -816,7 +988,7 @@ impl Bar {
             .gap(px(5.))
             .child(bold(self.tr("Quick access"), 16., TEXT));
         for (i, (key, code, cmd)) in [
-            ("Files", "\u{e8b7}", "explorer.exe"),
+            ("Files", "\u{e8b7}", "shelf"),
             ("Task Manager", "\u{e9d9}", "taskmgr.exe"),
             ("Settings", "\u{e713}", "ms-settings:"),
             ("Audio", "\u{e767}", "ms-settings:sound"),
@@ -835,15 +1007,16 @@ impl Bar {
                     .child(glyph(code))
                     .child(label(self.tr(key), 13., TEXT))
                     .on_click(cx.listener(move |s, _, _, cx| {
-                        let mut process = std::process::Command::new(if cmd.starts_with("ms-") {
-                            "explorer.exe"
-                        } else {
-                            cmd
-                        });
-                        if cmd.starts_with("ms-") {
-                            process.arg(cmd);
+                        if cmd == "shelf" {
+                            s.navigate(6, cx);
+                            return;
                         }
-                        if process.spawn().is_ok() {
+                        let started = if cmd.starts_with("ms-") {
+                            crate::integrations::open(std::path::Path::new(cmd))
+                        } else {
+                            std::process::Command::new(cmd).spawn().is_ok()
+                        };
+                        if started {
                             s.toggle()
                         } else {
                             s.note(s.tr("Could not launch this app").into())
@@ -865,7 +1038,7 @@ impl Bar {
             (
                 "Color",
                 self.prefs.theme,
-                &["Violet", "Lagoon", "Ember", "Metro"][..],
+                &["Violet", "Lagoon", "Ember", "Metro", "Beacon", "Orbit"][..],
             ),
             (
                 "Surface",
@@ -886,9 +1059,9 @@ impl Bar {
             let mut options = row().gap(px(4.));
             for (i, key) in values.iter().enumerate() {
                 options = options.child(
-                    button(("choice", index * 4 + i))
+                    button(("choice", index * 6 + i))
                         .h(px(33.))
-                        .px(px(11.))
+                        .px(px(if index == 0 { 5. } else { 11. }))
                         .when(i == current, |s| s.bg(rgb(tint)))
                         .child(bold(self.tr(key), 12., if i == current { a } else { DIM }))
                         .on_click(cx.listener(move |s, _, window, cx| {
@@ -1048,142 +1221,6 @@ impl Bar {
             .child(widgets)
             .child(pins)
     }
-    fn launcher(&self, cx: &mut Context<Self>) -> Div {
-        let (a, _, tint) = self.colors();
-        let results = crate::launcher::matches(&self.apps, &self.query);
-        let mut list = col()
-            .id(("applications", self.query.len()))
-            .overflow_y_scroll()
-            .flex_1()
-            .gap(px(6.));
-        if self.query.starts_with('@') {
-            for i in self.results() {
-                let t = &self.state.tasks[i];
-                let id = t.id;
-                list = list.child(
-                    button(("jump-window", i))
-                        .justify_start()
-                        .gap(px(13.))
-                        .px(px(15.))
-                        .h(px(45.))
-                        .flex_shrink_0()
-                        .bg(rgb(CARD))
-                        .child(icon(t))
-                        .child(label(t.title.clone(), 13., TEXT).truncate())
-                        .on_click(cx.listener(move |s, _, _, cx| {
-                            s.switch(id);
-                            cx.notify()
-                        })),
-                );
-            }
-        } else if self.query.starts_with('#') {
-            for i in crate::launcher::filter_files(&self.prefs.shelf, &self.query) {
-                let path = &self.prefs.shelf[i];
-                list = list.child(
-                    button(("jump-file", i))
-                        .justify_start()
-                        .gap(px(13.))
-                        .px(px(15.))
-                        .h(px(45.))
-                        .flex_shrink_0()
-                        .bg(rgb(CARD))
-                        .child(glyph("\u{e8b7}"))
-                        .child(label(path.display().to_string(), 13., TEXT).truncate())
-                        .on_click(cx.listener(move |s, _, _, cx| {
-                            s.open_file(i);
-                            cx.notify()
-                        })),
-                );
-            }
-        } else if self.query.starts_with('=') {
-            list = list
-                .child(bold(
-                    crate::launcher::calculate(&self.query).unwrap_or_else(|| "…".into()),
-                    36.,
-                    a,
-                ))
-                .child(label(self.tr("Enter to copy"), 13., DIM));
-        } else if self.query.starts_with('/') {
-            for (cmd, tab) in crate::launcher::COMMANDS {
-                if cmd.starts_with(&self.query) {
-                    list = list.child(
-                        button(("cmd", tab))
-                            .justify_start()
-                            .h(px(44.))
-                            .bg(rgb(CARD))
-                            .px(px(12.))
-                            .child(bold(cmd, 15., a))
-                            .on_click(cx.listener(move |s, _, _, cx| s.navigate(tab, cx))),
-                    );
-                }
-            }
-        } else if results.is_empty() {
-            list = list.child(label(self.tr("No apps found"), 14., DIM))
-        }
-        for (rank, i) in results.iter().copied().enumerate() {
-            let app = &self.apps[i];
-            list = list.child(
-                button(("launch", i))
-                    .flex_shrink_0()
-                    .h(px(46.))
-                    .px(px(15.))
-                    .justify_start()
-                    .gap(px(14.))
-                    .bg(rgb(if rank == 0 { tint } else { CARD }))
-                    .child(
-                        bold(
-                            app.name.chars().take(1).collect::<String>().to_uppercase(),
-                            17.,
-                            a,
-                        )
-                        .w(px(23.)),
-                    )
-                    .child(label(app.name.clone(), 14., TEXT).flex_1().truncate())
-                    .child(glyph(if rank == 0 { "\u{e751}" } else { "\u{e72a}" }))
-                    .on_click(cx.listener(move |s, _, _, cx| {
-                        s.run_app(i);
-                        cx.notify()
-                    })),
-            );
-        }
-        row()
-            .size_full()
-            .items_stretch()
-            .gap(px(15.))
-            .child(
-                col()
-                    .w(relative(0.65))
-                    .gap(px(12.))
-                    .child(
-                        row()
-                            .h(px(52.))
-                            .px(px(16.))
-                            .rounded(px(13.))
-                            .gap(px(13.))
-                            .bg(rgb(CARD))
-                            .child(glyph("\u{e721}"))
-                            .child(
-                                bold(
-                                    if self.query.is_empty() {
-                                        self.tr("Apps, @windows, #files, /commands or =math")
-                                            .to_owned()
-                                    } else {
-                                        self.query.clone()
-                                    },
-                                    16.,
-                                    TEXT,
-                                )
-                                .flex_1()
-                                .truncate(),
-                            )
-                            .when(!self.query.starts_with(['#', '@', '/', '=']), |s| {
-                                s.child(label(results.len().to_string(), 13., a))
-                            }),
-                    )
-                    .child(list),
-            )
-            .child(self.shortcuts(cx))
-    }
     fn panel(&self, width: f32, cx: &mut Context<Self>) -> Div {
         let body = match self.tab {
             1 => self.inbox(cx),
@@ -1236,7 +1273,24 @@ impl Bar {
             .size_full()
             .items_stretch()
             .child(self.nav(cx, width < 1100.))
-            .child(div().flex_1().min_w_0().p(px(pad)).child(body))
+            .child(div().flex_1().min_w_0().overflow_hidden().p(px(pad)).child(
+                if self.prefs.motion {
+                    let sign = if self.top { -1. } else { 1. };
+                    body.with_animation(
+                        ("page", self.tab),
+                        Animation::new(std::time::Duration::from_millis(290)),
+                        move |d, t| {
+                            let remain = (1. - t).powi(4);
+                            d.relative()
+                                .top(px(sign * 15. * remain))
+                                .opacity(1. - 0.68 * remain)
+                        },
+                    )
+                    .into_any_element()
+                } else {
+                    body.into_any_element()
+                },
+            ))
     }
 }
 fn gradient(a: u32, b: u32) -> Background {
@@ -1257,7 +1311,7 @@ fn card() -> Div {
 impl Render for Bar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let width = f32::from(window.viewport_size().width);
-        let visible = if self.expanded && self.tab == 9 {
+        let visible = if self.expanded && matches!(self.tab, 9 | 12) {
             self.filtered_tray()
                 .len()
                 .saturating_sub(self.tools.tray_page * 12)
@@ -1283,7 +1337,13 @@ impl Render for Bar {
                 if self.prefs.material == 2 || self.takeover.is_some() {
                     0x0c0f19ff
                 } else {
-                    0x050611ed
+                    if self.prefs.orbit {
+                        0x0d0c20fc
+                    } else if self.prefs.beacon {
+                        0x04141bf7
+                    } else {
+                        0x050611ed
+                    }
                 },
             ))
             .border_1()
@@ -1291,7 +1351,40 @@ impl Render for Bar {
         if !self.expanded || self.tab != 0 || !self.prefs.widgets[3] {
             self.preview.borrow_mut().clear()
         }
-        if self.expanded {
+        if self.expanded && matches!(self.tab, 11 | 12) {
+            let layer = if self.tab == 12 {
+                self.pocket_tray(cx)
+            } else if self.tools.music {
+                self.music_panel(cx)
+            } else {
+                self.glance(cx)
+            };
+            let page = if self.tab == 12 {
+                3usize
+            } else if self.tools.music {
+                2usize
+            } else {
+                usize::from(self.tools.agenda)
+            };
+            root = if !self.prefs.motion {
+                root.child(layer)
+            } else {
+                root.overflow_hidden().child(layer.with_animation(
+                    ("compact-page", page),
+                    Animation::new(std::time::Duration::from_millis(310)),
+                    move |d, t| {
+                        let remain = (1. - t).powi(4);
+                        d.relative()
+                            .left(px(if page == 0 {
+                                -20. * remain
+                            } else {
+                                20. * remain
+                            }))
+                            .opacity(1. - 0.65 * remain)
+                    },
+                ))
+            };
+        } else if self.expanded {
             let panel = row()
                 .justify_center()
                 .items_stretch()
@@ -1304,18 +1397,6 @@ impl Render for Bar {
                         .flex_col()
                         .child(self.panel(width.min(1220.), cx)),
                 );
-            let panel = if self.prefs.motion {
-                panel
-                    .with_animation(
-                        ("reveal", self.tab),
-                        Animation::new(std::time::Duration::from_millis(170))
-                            .with_easing(ease_in_out),
-                        |d, t| d.opacity(0.35 + 0.65 * t),
-                    )
-                    .into_any_element()
-            } else {
-                panel.into_any_element()
-            };
             let line = div().h(px(1.)).bg(rgb(LINE));
             root = if self.top {
                 root.child(dock).child(line).child(panel)
@@ -1324,6 +1405,27 @@ impl Render for Bar {
             };
         } else {
             root = root.child(dock)
+        }
+        if self.expanded
+            && self.tab != 1
+            && self.unread
+            && self.last_notice.is_some_and(|t| t.elapsed().as_secs() < 5)
+        {
+            root = root.relative().child(
+                div()
+                    .absolute()
+                    .right(px(if matches!(self.tab, 11 | 12) {
+                        (width - 344.) / 2.
+                    } else {
+                        24.
+                    }))
+                    .when(matches!(self.tab, 11 | 12), |d| d.top(px(12.)))
+                    .when(!matches!(self.tab, 11 | 12) && self.top, |d| d.top(px(80.)))
+                    .when(!matches!(self.tab, 11 | 12) && !self.top, |d| {
+                        d.bottom(px(80.))
+                    })
+                    .child(self.notice_banner(cx)),
+            )
         }
         root
     }

@@ -1,13 +1,14 @@
 //! Windows UI Automation identities are valid for the lifetime of a control.
 //! Always resolve the control again on a fresh worker before invoking an action.
 use crate::integrations::Apartment;
+use windows::core::Interface;
 use windows::{
     Win32::{
         Foundation::*,
         System::{Com::*, Ole::*},
         UI::{Accessibility::*, WindowsAndMessaging::*},
     },
-    core::{BSTR, Interface, Result, w},
+    core::{BSTR, Result, w},
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -17,6 +18,8 @@ pub struct Identity {
 }
 #[derive(Clone)]
 pub struct Item {
+    pub confirmed: bool,
+    pub snapshot: Option<String>,
     pub native: bool,
     pub picture: Option<std::sync::Arc<gpui::RenderImage>>,
     pub key: Identity,
@@ -79,7 +82,8 @@ pub fn tray(invoke: Option<(Identity, bool)>) -> Result<Vec<Item>> {
             FindWindowW(w!("NotifyIconOverflowWindow"), None).ok(),
         ];
         for h in roots.into_iter().flatten() {
-            if !IsWindowVisible(h).as_bool() {
+            let hidden = !IsWindowVisible(h).as_bool();
+            if hidden && h == taskbar {
                 continue;
             }
             let mut host = RECT::default();
@@ -118,6 +122,21 @@ pub fn tray(invoke: Option<(Identity, bool)>) -> Result<Vec<Item>> {
                     return Ok(vec![]);
                 }
                 let name = text(element.CurrentName());
+                if hidden && !name.is_empty() {
+                    list.push(Item {
+                        confirmed: false,
+                        snapshot: None,
+                        native: false,
+                        overflow: true,
+                        wide: false,
+                        name,
+                        key,
+                        crop: RECT::default(),
+                        picture: None,
+                        code: "\u{e74c}",
+                    });
+                    continue;
+                }
                 let Ok(r) = element.CurrentBoundingRectangle() else {
                     continue;
                 };
@@ -152,6 +171,8 @@ pub fn tray(invoke: Option<(Identity, bool)>) -> Result<Vec<Item>> {
                     "\u{e74c}"
                 };
                 list.push(Item {
+                    confirmed: false,
+                    snapshot: None,
                     native: false,
                     picture: None,
                     key,
@@ -411,23 +432,96 @@ fn cards(api: &IUIAutomation) -> Result<Vec<Selection>> {
     Ok(list)
 }
 
-fn select(api: &IUIAutomation, card: &Card) -> Result<Selection> {
-    let mut matches = cards(api)?.into_iter().filter(|v| v.card == *card);
-    let item = matches.next().ok_or_else(missing)?;
-    if matches.next().is_some() {
-        return Err(missing());
+fn self_test(card: &Card, app: &str) -> bool {
+    if !app_matches(&card.header, app)
+        || !card.text.iter().any(|line| line.trim() == "RustBar test")
+    {
+        return false;
     }
-    Ok(item)
+    let Some(title) = card.text.first().map(|line| line.trim()) else {
+        return false;
+    };
+    match app {
+        "WhatsApp" => {
+            matches!(
+                title,
+                "Message yourself" | "Kendine mesaj gönder" | "Kendinize mesaj gönderin"
+            ) || [" (You)", " (Siz)", " (Sen)"]
+                .iter()
+                .any(|end| title.ends_with(end))
+        }
+        "Telegram" => matches!(
+            title,
+            "Saved Messages" | "Kayıtlı Mesajlar" | "Kayıtlı mesajlar"
+        ),
+        _ => matches!(
+            title,
+            "My Notes" | "Notlarım" | "Message yourself" | "Kendine mesaj gönder"
+        ),
+    }
+}
+
+/// Filter user-initiated test scans. A title is only a hint, so the user must
+/// still inspect the destination and press Send in the regular reply editor.
+pub fn test_chats(targets: Vec<Target>) -> Vec<Target> {
+    let mut result = vec![];
+    for app in ["WhatsApp", "Telegram"] {
+        let mut markers = targets.iter().filter(|t| {
+            t.card.as_ref().is_some_and(|c| {
+                app_matches(&c.header, app)
+                    && c.text.iter().any(|line| line.trim() == "RustBar test")
+            })
+        });
+        if let Some(t) = markers.next()
+            && markers.next().is_none()
+            && t.card.as_ref().is_some_and(|c| self_test(c, app))
+        {
+            result.push(t.clone())
+        }
+    }
+    result
+}
+fn select(api: &IUIAutomation, card: &Card) -> Result<Selection> {
+    // The calendar and the notification list load independently. A duplicated
+    // target is ambiguous even if one of the copies disappears later.
+    for attempt in 0..5 {
+        if attempt > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(160))
+        }
+        let mut matches = cards(api)?.into_iter().filter(|v| v.card == *card);
+        if let Some(item) = matches.next() {
+            if matches.next().is_some() {
+                return Err(missing());
+            }
+            return Ok(item);
+        }
+    }
+    Err(missing())
 }
 fn resolve(api: &IUIAutomation, card: &Card) -> Result<Target> {
     let selection = select(api, card)?;
-    unsafe {
-        if let Some(toggle) = selection.expand {
+    if let Some(toggle) = &selection.expand {
+        unsafe {
             toggle
                 .GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId)?
                 .Invoke()?;
-            std::thread::sleep(std::time::Duration::from_millis(450))
         }
+        std::thread::sleep(std::time::Duration::from_millis(300))
+    }
+    // A card can rebuild its controls while expanding. Only repeat read-only
+    // queries against the same selection, never an invoke or a text change.
+    for attempt in 0..5 {
+        if attempt > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(145))
+        }
+        if let Ok(target) = reply_control(api, &selection, card) {
+            return Ok(target);
+        }
+    }
+    Err(missing())
+}
+fn reply_control(api: &IUIAutomation, selection: &Selection, card: &Card) -> Result<Target> {
+    unsafe {
         let children = selection
             .list_item
             .FindAll(TreeScope_Descendants, &api.CreateTrueCondition()?)?;
@@ -459,15 +553,19 @@ fn resolve(api: &IUIAutomation, card: &Card) -> Result<Target> {
     }
 }
 
-pub fn replies() -> Result<Vec<Target>> {
+pub fn replies(marker: Option<&str>) -> Result<Vec<Target>> {
     let _apt = Apartment::enter()?;
     let api = automation()?;
     let _center = Center::show(&api)?;
     // Notification Center may expose its calendar before the list is populated.
     // Retry only discovery, never expansion, text entry or submission.
     let mut choices = cards(&api)?;
-    for _ in 0..4 {
-        if !choices.is_empty() {
+    let max_wait = if marker.is_some() { 12 } else { 4 };
+    for _ in 0..max_wait {
+        let ready = choices.iter().any(|entry| {
+            marker.is_none_or(|text| entry.card.text.iter().any(|line| line.trim() == text))
+        });
+        if ready {
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(180));
@@ -730,7 +828,7 @@ mod tests {
             .Size()?;
         eprintln!("Fixture toast count: {count}");
         let result = || -> Result<()> {
-            let target = replies()?
+            let target = replies(Some(&marker))?
                 .into_iter()
                 .find(|t| t.lines.iter().any(|line| line == &marker))
                 .ok_or_else(missing)?;
@@ -739,7 +837,7 @@ mod tests {
             let confirmed = prepare(&target)?;
             eprintln!("Confirmed reply field");
             std::thread::sleep(std::time::Duration::from_millis(800));
-            send(&confirmed, "RUSTBAR-LOCAL-OK")
+            send(&confirmed, "RustBar yan\u{131}t testi")
         };
         let invoked = result().is_ok();
         let received = rx.recv_timeout(std::time::Duration::from_secs(3)).ok();
@@ -748,40 +846,34 @@ mod tests {
         let _ = ToastNotificationManager::History()?.RemoveGroupWithId(&group, &application);
         eprintln!(
             "Windows reply invoked: {invoked}; local callback verified: {}",
-            received.as_deref() == Some("RUSTBAR-LOCAL-OK")
+            received.as_deref() == Some("RustBar yan\u{131}t testi")
         );
-        assert_eq!(received.as_deref(), Some("RUSTBAR-LOCAL-OK"));
+        assert_eq!(received.as_deref(), Some("RustBar yan\u{131}t testi"));
         Ok(())
     }
-    fn self_test(card: &Card, app: &str) -> bool {
-        if !app_matches(&card.header, app)
-            || !card.text.iter().any(|line| line.trim() == "RustBar test")
-        {
-            return false;
-        }
-        let Some(title) = card.text.first().map(|line| line.trim()) else {
-            return false;
-        };
-        match app {
-            "WhatsApp" => {
-                matches!(
-                    title,
-                    "Message yourself" | "Kendine mesaj gönder" | "Kendinize mesaj gönderin"
-                ) || [" (You)", " (Siz)", " (Sen)"]
-                    .iter()
-                    .any(|end| title.ends_with(end))
+    #[test]
+    fn ambiguous_markers_never_offer_a_test_reply() {
+        let make = |title: &str| {
+            let field = Identity {
+                source: 1,
+                runtime: vec![1],
+            };
+            let text = vec![title.to_owned(), "RustBar test".into()];
+            Target {
+                card: Some(Card {
+                    header: "Telegram".into(),
+                    text: text.clone(),
+                    stamp: String::new(),
+                }),
+                lines: text,
+                field: field.clone(),
+                button: field,
             }
-            "Telegram" => matches!(
-                title,
-                "Saved Messages" | "Kayıtlı Mesajlar" | "Kayıtlı mesajlar"
-            ),
-            _ => matches!(
-                title,
-                "My Notes" | "Notlarım" | "Message yourself" | "Kendine mesaj gönder"
-            ),
-        }
+        };
+        assert_eq!(test_chats(vec![make("Saved Messages")]).len(), 1);
+        assert!(test_chats(vec![make("Saved Messages"), make("Someone")]).is_empty());
+        assert!(test_chats(vec![make("Someone")]).is_empty())
     }
-
     #[test]
     fn self_test_requires_source_title_and_exact_marker() {
         let mut card = Card {
@@ -806,7 +898,7 @@ mod tests {
     #[test]
     #[ignore = "Checks visible self-chat test notifications without sending messages"]
     fn messaging_preflight() -> Result<()> {
-        let targets = replies()?;
+        let targets = replies(Some("RustBar test"))?;
         for app in [
             "WhatsApp",
             "Telegram",
@@ -841,5 +933,385 @@ mod tests {
             }
         }
         Ok(())
+    }
+}
+
+// Resolve the overflow button by its shell class, never by position.
+fn chevron(api: &IUIAutomation) -> Result<IUIAutomationInvokePattern> {
+    unsafe {
+        let root = api.ElementFromHandle(FindWindowW(w!("Shell_TrayWnd"), None)?)?;
+        let nodes = root.FindAll(TreeScope_Descendants, &api.CreateTrueCondition()?)?;
+        let mut candidate = None;
+        for i in 0..nodes.Length()? {
+            let el = nodes.GetElement(i)?;
+            let class = text(el.CurrentClassName());
+            let aid = text(el.CurrentAutomationId());
+            let title = crate::model::normalize(&text(el.CurrentName()));
+            let label = matches!(
+                title.as_str(),
+                "show hidden icons"
+                    | "hide hidden icons"
+                    | "gizli simgeleri goster"
+                    | "gizli simgeleri gizle"
+                    | "hidden icons"
+                    | "gizli simgeler"
+            );
+            if !matches!(
+                class.as_str(),
+                "SystemTray.ChevronIcon" | "SystemTray.ChevronIconView"
+            ) && !(class == "SystemTray.NormalButton"
+                && (label || aid.to_lowercase().contains("chevron")))
+            {
+                continue;
+            }
+            if candidate.is_some() {
+                return Err(missing());
+            }
+            candidate =
+                Some(el.GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId)?);
+        }
+        candidate.ok_or_else(missing)
+    }
+}
+fn overflow_visible() -> bool {
+    [
+        w!("TopLevelWindowForOverflowXamlIsland"),
+        w!("NotifyIconOverflowWindow"),
+    ]
+    .iter()
+    .any(|name| unsafe { FindWindowW(*name, None).is_ok_and(|h| IsWindowVisible(h).as_bool()) })
+}
+fn matching_icon(items: &[Item], names: &[String]) -> Result<Option<Identity>> {
+    let mut hits = items.iter().filter(|v| {
+        v.overflow
+            && v.crop.right > 0
+            && names
+                .iter()
+                .any(|n| !n.is_empty() && v.name.trim().eq_ignore_ascii_case(n.trim()))
+    });
+    let hit = hits.next().map(|v| v.key.clone());
+    if hits.next().is_some() {
+        Err(missing())
+    } else {
+        Ok(hit)
+    }
+}
+/// Windows owns this registration. Resolve a current control by its position
+/// inside the overflow surface, never by its position in the cached list.
+fn match_location(items: &[Item], origin: RECT, bounds: RECT) -> Result<Option<Identity>> {
+    if bounds.right <= bounds.left
+        || bounds.bottom <= bounds.top
+        || bounds.left < origin.left
+        || bounds.right > origin.right
+        || bounds.top < origin.top
+        || bounds.bottom > origin.bottom
+    {
+        return Ok(None);
+    }
+    let x = bounds.left + (bounds.right - bounds.left) / 2 - origin.left;
+    let y = bounds.top + (bounds.bottom - bounds.top) / 2 - origin.top;
+    let mut hits = items.iter().filter(|v| {
+        v.overflow
+            && !v.native
+            && v.snapshot.is_none()
+            && v.crop.left <= x
+            && x < v.crop.right
+            && v.crop.top <= y
+            && y < v.crop.bottom
+    });
+    let hit = hits.next().map(|v| v.key.clone());
+    if hits.next().is_some() {
+        return Err(missing());
+    }
+    Ok(hit)
+}
+fn located_icon(
+    items: &[Item],
+    identifier: &windows::Win32::UI::Shell::NOTIFYICONIDENTIFIER,
+) -> Result<Option<Identity>> {
+    unsafe {
+        let Ok(bounds) = windows::Win32::UI::Shell::Shell_NotifyIconGetRect(identifier) else {
+            return Ok(None);
+        };
+        let mut sources = std::collections::HashSet::new();
+        let mut hit = None;
+        for v in items.iter().filter(|v| v.overflow) {
+            if !sources.insert(v.key.source) {
+                continue;
+            }
+            let h = HWND(v.key.source as _);
+            let mut origin = RECT::default();
+            if !IsWindowVisible(h).as_bool() || GetWindowRect(h, &mut origin).is_err() {
+                continue;
+            }
+            if let Some(key) = match_location(items, origin, bounds)?
+                && key.source == v.key.source
+            {
+                if hit.is_some() {
+                    return Err(missing());
+                }
+                hit = Some(key);
+            }
+        }
+        Ok(hit)
+    }
+}
+pub fn overflow_action(
+    names: &[String],
+    ids: &[windows::Win32::UI::Shell::NOTIFYICONIDENTIFIER],
+    context: bool,
+) -> Result<()> {
+    let _apt = Apartment::enter()?;
+    let api = automation()?;
+    let opened = !overflow_visible();
+    if opened {
+        unsafe { chevron(&api)?.Invoke()? }
+    }
+    let resolve = || -> Result<Option<Identity>> {
+        let items = tray(None)?;
+        let mut hit = None;
+        for identifier in ids {
+            if let Some(key) = located_icon(&items, identifier)? {
+                if hit.is_some() {
+                    return Err(missing());
+                }
+                hit = Some(key)
+            }
+        }
+        if hit.is_none() && context && ids.is_empty() {
+            return matching_icon(&items, names);
+        }
+        Ok(hit)
+    };
+    let result = (|| {
+        for _ in 0..8 {
+            std::thread::sleep(std::time::Duration::from_millis(95));
+            if !overflow_visible() {
+                continue;
+            }
+            if let Some(key) = resolve()? {
+                if resolve()?.as_ref() != Some(&key) {
+                    return Err(missing());
+                }
+                return tray(Some((key, context))).map(|_| ());
+            }
+        }
+        Err(missing())
+    })();
+    if opened
+        && result.is_err()
+        && overflow_visible()
+        && let Ok(button) = chevron(&api)
+    {
+        unsafe {
+            let _ = button.Invoke();
+        }
+    }
+    result
+}
+#[cfg(test)]
+mod menu_tests {
+    use super::*;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static RECEIVED: AtomicBool = AtomicBool::new(false);
+    static ACTIVATED: AtomicBool = AtomicBool::new(false);
+    unsafe extern "system" fn observe(
+        h: HWND,
+        msg: u32,
+        w: WPARAM,
+        l: LPARAM,
+        _: usize,
+        _: usize,
+    ) -> LRESULT {
+        if msg == WM_APP + 66 {
+            eprintln!("Fixture event {}", l.0 & 65535);
+            if w.0 == 62 && l.0 as u32 == WM_LBUTTONUP {
+                ACTIVATED.store(true, Ordering::Relaxed);
+            }
+            if w.0 == 62 && matches!(l.0 as u32, WM_RBUTTONUP | WM_CONTEXTMENU) {
+                RECEIVED.store(true, Ordering::Relaxed);
+            }
+        }
+        unsafe { windows::Win32::UI::Shell::DefSubclassProc(h, msg, w, l) }
+    }
+    #[test]
+    fn location_is_scoped_to_visible_unique_controls() {
+        let origin = RECT {
+            left: -420,
+            right: -140,
+            top: 50,
+            bottom: 400,
+        };
+        let rect = RECT {
+            left: -400,
+            right: -380,
+            top: 90,
+            bottom: 110,
+        };
+        let item = Item {
+            confirmed: false,
+            snapshot: None,
+            native: false,
+            picture: None,
+            name: "Changing tooltip".into(),
+            key: Identity {
+                source: 1,
+                runtime: vec![1],
+            },
+            crop: RECT {
+                left: 18,
+                right: 42,
+                top: 38,
+                bottom: 62,
+            },
+            overflow: true,
+            wide: false,
+            code: "",
+        };
+        assert_eq!(
+            match_location(std::slice::from_ref(&item), origin, rect).unwrap(),
+            Some(item.key.clone())
+        );
+        assert!(match_location(&[item.clone(), item], origin, rect).is_err());
+        assert_eq!(match_location(&[], origin, RECT::default()).unwrap(), None);
+    }
+    #[test]
+    fn exact_unique_visible_overflow_only() {
+        let mut icon = Item {
+            confirmed: false,
+            snapshot: None,
+            native: false,
+            picture: None,
+            name: "Build".into(),
+            key: Identity {
+                source: 1,
+                runtime: vec![4],
+            },
+            crop: RECT {
+                right: 5,
+                ..Default::default()
+            },
+            overflow: true,
+            wide: false,
+            code: "",
+        };
+        let names = ["Build".into()];
+        assert!(matching_icon(&[icon.clone()], &names).unwrap().is_some());
+        assert!(matching_icon(&[icon.clone(), icon.clone()], &names).is_err());
+        icon.name.push('x');
+        assert!(matching_icon(&[icon.clone()], &names).unwrap().is_none());
+        icon.name = "Build".into();
+        icon.overflow = false;
+        assert!(matching_icon(&[icon], &names).unwrap().is_none());
+    }
+    #[test]
+    #[ignore = "Registers one disposable icon and requests its own context menu"]
+    fn explorer_menu_fixture() {
+        use windows::Win32::UI::Shell::*;
+        unsafe {
+            let h = CreateWindowExW(
+                WS_EX_TOOLWINDOW,
+                w!("STATIC"),
+                w!("RustBar menu fixture"),
+                WS_POPUP,
+                0,
+                0,
+                0,
+                0,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap();
+            assert!(SetWindowSubclass(h, Some(observe), 1, 0).as_bool());
+            let marker = format!("RustBar fixture {}", std::process::id());
+            let mut n = NOTIFYICONDATAW {
+                cbSize: size_of::<NOTIFYICONDATAW>() as u32,
+                hWnd: h,
+                uID: 62,
+                uFlags: NIF_ICON | NIF_TIP | NIF_MESSAGE,
+                uCallbackMessage: WM_APP + 66,
+                hIcon: LoadIconW(None, IDI_INFORMATION).unwrap(),
+                ..Default::default()
+            };
+            for (dst, ch) in n.szTip.iter_mut().zip(marker.encode_utf16()) {
+                *dst = ch
+            }
+            assert!(Shell_NotifyIconW(NIM_ADD, &n).as_bool());
+            let rustbar = crate::native_tray::Host::start().expect("Private tray endpoint");
+            assert!(rustbar.has_external());
+            assert!(Shell_NotifyIconW(NIM_MODIFY, &n).as_bool());
+            assert!(rustbar.items().is_empty());
+            let owner_window = h.0 as isize;
+            std::thread::sleep(std::time::Duration::from_millis(950));
+            let result = std::thread::spawn(move || {
+                let before = overflow_visible();
+                let ident = NOTIFYICONIDENTIFIER {
+                    cbSize: size_of::<NOTIFYICONIDENTIFIER>() as u32,
+                    hWnd: HWND(owner_window as _),
+                    uID: 62,
+                    ..Default::default()
+                };
+                eprintln!(
+                    "Windows still resolves registration before opening overflow: {}",
+                    Shell_NotifyIconGetRect(&ident).is_ok()
+                );
+                let result = overflow_action(&[], &[ident], false).and_then(|_| {
+                    for _ in 0..24 {
+                        if ACTIVATED.load(Ordering::Relaxed) {
+                            break;
+                        }
+                        std::thread::sleep(std::time::Duration::from_millis(40))
+                    }
+                    eprintln!(
+                        "Verified original activation callback: {}",
+                        ACTIVATED.load(Ordering::Relaxed)
+                    );
+                    if !ACTIVATED.load(Ordering::Relaxed) {
+                        return Err(missing());
+                    }
+                    overflow_action(&[], &[ident], true)
+                });
+                eprintln!("Exact location route: {}", result.is_ok());
+
+                std::thread::sleep(std::time::Duration::from_millis(220));
+                if !before
+                    && overflow_visible()
+                    && let Ok(_apt) = Apartment::enter()
+                    && let Ok(api) = automation()
+                    && let Ok(btn) = chevron(&api)
+                {
+                    let _ = btn.Invoke();
+                }
+                result
+            });
+            let start = std::time::Instant::now();
+            let mut callback = false;
+            while start.elapsed().as_secs() < 6 {
+                let mut m = MSG::default();
+                while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() {
+                    if m.hwnd == h
+                        && m.message == WM_APP + 66
+                        && m.wParam.0 == 62
+                        && m.lParam.0 == WM_RBUTTONUP as isize
+                    {
+                        callback = true;
+                    }
+                    DispatchMessageW(&m);
+                }
+                callback |= RECEIVED.load(Ordering::Relaxed);
+                if callback && result.is_finished() {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(25));
+            }
+            assert!(rustbar.items().is_empty());
+            let _ = Shell_NotifyIconW(NIM_DELETE, &n);
+            let _ = DestroyWindow(h);
+            let outcome = result.join().unwrap();
+            eprintln!("Menu request={outcome:?}, callback={callback}");
+            assert!(outcome.is_ok() && callback);
+        }
     }
 }

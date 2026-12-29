@@ -16,6 +16,8 @@ pub fn horizon(theme: usize) -> impl IntoElement {
                 (0xffe6a3, 0x207c92, 0x165869, 0x102d43),
                 (0xffda83, 0xc45c66, 0x843d56, 0x472640),
                 (0xffcc9a, 0x666dce, 0x394493, 0x1b2b55),
+                (0xffb35d, 0x147371, 0x174954, 0x102935),
+                (0xffbf94, 0x9056a4, 0x5c3a76, 0x241e41),
             ][theme];
             for i in 1..36 {
                 let star = Bounds::new(
@@ -280,4 +282,421 @@ pub fn reflections() -> impl IntoElement {
             )
         },
     )
+}
+
+/// Station clock. The minute hand follows elapsed seconds and the hour hand
+/// follows elapsed minutes. All geometry is painted in logical pixels.
+pub fn station_clock(
+    hour: u16,
+    minute: u16,
+    second: u16,
+    accent: u32,
+    signal: u32,
+) -> impl IntoElement {
+    canvas(
+        |_, _, _| (),
+        move |bounds, _, window, _| {
+            let c = bounds.center();
+            let circle = |p: Point<Pixels>, r: f32, color: u32| {
+                fill(
+                    Bounds::new(p - point(px(r), px(r)), size(px(r * 2.), px(r * 2.))),
+                    rgba(color),
+                )
+                .corner_radii(px(r))
+            };
+            let polar = |t: f32, r: f32| {
+                let v = std::f32::consts::TAU * t;
+                c + point(px(v.sin() * r), px(-v.cos() * r))
+            };
+            for (r, color) in [
+                (50., (accent << 8) | 42),
+                (49., 0x071325ea),
+                (45., (accent << 8) | 81),
+                (44., 0x10182bff),
+                (34., 0x17223cff),
+            ] {
+                window.paint_quad(circle(c, r, color))
+            }
+            let mut stroke = |a, b, width, color| {
+                let mut path = PathBuilder::stroke(px(width));
+                path.move_to(a);
+                path.line_to(b);
+                if let Ok(p) = path.build() {
+                    window.paint_path(p, rgba(color))
+                }
+            };
+            for i in 0..60 {
+                let turn = i as f32 / 60.;
+                let big = i % 5 == 0;
+                stroke(
+                    polar(turn, if big { 35. } else { 39. }),
+                    polar(turn, 42.),
+                    if big { 2.3 } else { 1. },
+                    (accent << 8) | if big { 255 } else { 96 },
+                );
+            }
+            let sec = second as f32 / 60.;
+            let min = (minute as f32 + sec) / 60.;
+            let hr = ((hour % 12) as f32 + min) / 12.;
+            stroke(c, polar(hr, 21.), 4., 0xfffffffe);
+            stroke(c, polar(min, 31.), 3., (accent << 8) | 255);
+            stroke(polar(sec, -9.), polar(sec, 34.), 1.6, (signal << 8) | 255);
+            window.paint_quad(circle(c, 3.8, (signal << 8) | 255));
+            window.paint_quad(circle(polar(sec, 47.), 3., (signal << 8) | 255));
+        },
+    )
+    .size(px(102.))
+    .flex_shrink_0()
+}
+
+/// A subtle illuminated rail connecting the dashboard shortcuts.
+pub fn transit_line(colors: [u32; 5], phase: f32) -> impl IntoElement {
+    canvas(
+        |_, _, _| (),
+        move |bounds, _, window, _| {
+            let at = |x: f32| {
+                point(
+                    bounds.origin.x + bounds.size.width * x,
+                    bounds.origin.y + px(6.),
+                )
+            };
+            for (i, color) in colors.iter().enumerate() {
+                let x = i as f32 / 5.;
+                for (height, alpha) in [(6., 18), (2., 165)] {
+                    let from = x.max(0.1);
+                    let to = (x + 0.2).min(0.9);
+                    window.paint_quad(fill(
+                        Bounds::new(
+                            at(from) - point(px(0.), px(height / 2.)),
+                            size(bounds.size.width * (to - from), px(height)),
+                        ),
+                        rgba((color << 8) | alpha),
+                    ));
+                }
+                for (r, ink) in [(5., (color << 8) | 255), (3., 0x101526ff)] {
+                    window.paint_quad(
+                        fill(
+                            Bounds::new(
+                                at(x + 0.1) - point(px(r), px(r)),
+                                size(px(r * 2.), px(r * 2.)),
+                            ),
+                            rgba(ink),
+                        )
+                        .corner_radii(px(r)),
+                    );
+                }
+            }
+            let pos = 0.1 + phase * 0.8;
+            window.paint_quad(
+                fill(
+                    Bounds::new(at(pos) - point(px(4.), px(2.)), size(px(8.), px(4.))),
+                    rgba(0xfffffffa),
+                )
+                .corner_radii(px(2.)),
+            );
+        },
+    )
+    .h(px(12.))
+    .w_full()
+    .flex_shrink_0()
+}
+
+/// A fixed-scale utilization history. Unobserved samples stay empty.
+pub fn telemetry(history: [u8; 40], observed: usize, color: u32) -> impl IntoElement {
+    canvas(
+        |_, _, _| (),
+        move |bounds, _, window, _| {
+            let at = |i: usize, v: u8| {
+                point(
+                    bounds.origin.x + bounds.size.width * (i as f32 / 39.),
+                    bounds.origin.y + bounds.size.height * (0.94 - 0.88 * v.min(100) as f32 / 100.),
+                )
+            };
+            for n in 0..=13 {
+                for level in [20, 50, 80] {
+                    window.paint_quad(fill(
+                        Bounds::new(at(n * 3, level), size(px(1.2), px(1.2))),
+                        rgba(0xffffff30),
+                    ));
+                }
+            }
+            let start = 40 - observed.min(40);
+            if start == 40 {
+                return;
+            }
+            if start < 39 {
+                for (width, alpha) in [(6., 23), (2., 245)] {
+                    let mut path = PathBuilder::stroke(px(width));
+                    path.move_to(at(start, history[start]));
+                    for i in start + 1..40 {
+                        let from = at(i - 1, history[i - 1]);
+                        let to = at(i, history[i]);
+                        let center = (from.x + to.x) * 0.5;
+                        path.cubic_bezier_to(to, point(center, from.y), point(center, to.y));
+                    }
+                    if let Ok(p) = path.build() {
+                        window.paint_path(p, rgba((color << 8) | alpha))
+                    }
+                }
+            }
+            let tip = at(39, history[39]);
+            for (r, alpha) in [(5., 46), (2.5, 255)] {
+                window.paint_quad(
+                    fill(
+                        Bounds::new(tip - point(px(r), px(r)), size(px(r * 2.), px(r * 2.))),
+                        rgba((color << 8) | alpha),
+                    )
+                    .corner_radii(px(r)),
+                );
+            }
+        },
+    )
+    .w_full()
+    .h(px(27.))
+}
+pub fn utilization(value: u32, color: u32) -> impl IntoElement {
+    canvas(
+        |_, _, _| (),
+        move |bounds, _, window, _| {
+            let c = bounds.center();
+            let pos = |n: f32| {
+                let angle = (0.375 + n * 0.75) * std::f32::consts::TAU;
+                c + point(px(20. * angle.cos()), px(20. * angle.sin()))
+            };
+            let proportion = value.min(100) as f32 / 100.;
+            for (span, alpha) in [(1., 35), (proportion, 255)] {
+                if span == 0. {
+                    continue;
+                }
+                let mut arc = PathBuilder::stroke(px(3.));
+                arc.move_to(pos(0.));
+                for i in 1..=64 {
+                    arc.line_to(pos(span * i as f32 / 64.))
+                }
+                if let Ok(p) = arc.build() {
+                    window.paint_path(p, rgba((color << 8) | alpha))
+                }
+            }
+            window.paint_quad(
+                fill(
+                    Bounds::new(
+                        pos(proportion) - point(px(2.5), px(2.5)),
+                        size(px(5.), px(5.)),
+                    ),
+                    rgb(color),
+                )
+                .corner_radii(px(2.5)),
+            );
+        },
+    )
+    .absolute()
+    .inset_0()
+}
+
+/// Project the lantern and reflections through the same center crop as the artwork.
+pub fn beacon() -> impl IntoElement {
+    div().absolute().inset_0().with_animation(
+        "beacon-sweep",
+        Animation::new(std::time::Duration::from_secs(12)).repeat(),
+        |layer, t| {
+            layer.child(
+                canvas(
+                    |_, _, _| (),
+                    move |bounds, _, window, _| {
+                        let w = f32::from(bounds.size.width);
+                        let h = f32::from(bounds.size.height);
+                        let scale = (w / 2172.).max(h / 724.);
+                        let at = |x: f32, y: f32| {
+                            bounds.center() + point(px((x - 1086.) * scale), px((y - 362.) * scale))
+                        };
+                        let light = at(1467., 308.);
+                        let theta = t * std::f32::consts::TAU;
+                        let intensity = theta.cos().max(0.).powi(10);
+                        if light.y > bounds.origin.y + px(14.)
+                            && light.y < bounds.bottom() - px(14.)
+                        {
+                            for n in 1..=12 {
+                                let r = px((10. + n as f32 * 4.) * scale * (1. + intensity));
+                                window.paint_quad(
+                                    fill(
+                                        Bounds::new(light - point(r, r), size(r * 2., r * 2.)),
+                                        rgba(0xffdb9000 | (4. + intensity * 12.) as u32),
+                                    )
+                                    .corner_radii(r),
+                                );
+                            }
+                            let span = theta.sin() * 640.;
+                            let spread = span.abs() * 0.055;
+                            for i in 1..=7 {
+                                let mut beam = PathBuilder::fill();
+                                let reach = spread * i as f32 / 7.;
+                                beam.move_to(light);
+                                beam.line_to(at(1467. + span, 304. - reach));
+                                beam.line_to(at(1467. + span, 304. + reach));
+                                beam.close();
+                                if let Ok(path) = beam.build() {
+                                    window.paint_path(
+                                        path,
+                                        linear_gradient(
+                                            if span > 0. { 90. } else { 270. },
+                                            linear_color_stop(rgba(0xffedb512), 0.),
+                                            linear_color_stop(rgba(0xffedb500), 1.),
+                                        ),
+                                    );
+                                }
+                            }
+                        }
+                        for i in 0..68 {
+                            let phase = theta * (2 + i % 4) as f32 + i as f32 * 1.73;
+                            let wave = (0.5 + 0.5 * phase.sin()).powi(4);
+                            let x = 1460. + ((i * 73 % 203) as f32 - 101.) + 12. * phase.cos();
+                            let y = 492. + (i * 41 % 201) as f32 + phase.sin() * 3.;
+                            let pos = at(x, y);
+                            if pos.y >= bounds.bottom() - px(2.)
+                                || pos.x >= bounds.right() - px(20.)
+                            {
+                                continue;
+                            }
+                            window.paint_quad(
+                                fill(
+                                    Bounds::new(pos, size(px(2. + 12. * wave), px(1.2))),
+                                    rgba(0xffdd9b00 | (195. * wave) as u32),
+                                )
+                                .corner_radii(px(1.)),
+                            );
+                        }
+                    },
+                )
+                .size_full(),
+            )
+        },
+    )
+}
+
+/// Three travelling signal arcs anchored to the antenna after aspect-fill.
+pub fn orbital_signal() -> impl IntoElement {
+    div().absolute().inset_0().with_animation(
+        "observatory-signal",
+        Animation::new(std::time::Duration::from_secs(8)).repeat(),
+        |layer, t| {
+            layer.child(
+                canvas(
+                    |_, _, _| (),
+                    move |bounds, _, window, _| {
+                        let scale = (f32::from(bounds.size.width) / 2172.)
+                            .max(f32::from(bounds.size.height) / 724.);
+                        let point_at = |x: f32, y: f32| {
+                            bounds.center() + point(px((x - 1086.) * scale), px((y - 362.) * scale))
+                        };
+                        for i in 0..3 {
+                            let phase = (t * 2. + i as f32 / 3.).fract();
+                            let radius = 24. + phase * 280.;
+                            let mut line = PathBuilder::stroke(px(1.3));
+                            for j in 0..=48 {
+                                let angle = 3.35 + j as f32 * 0.022;
+                                let p = point_at(
+                                    1530. + radius * angle.cos(),
+                                    178. + radius * angle.sin(),
+                                );
+                                if j == 0 {
+                                    line.move_to(p)
+                                } else {
+                                    line.line_to(p)
+                                }
+                            }
+                            if let Ok(p) = line.build() {
+                                window.paint_path(
+                                    p,
+                                    rgba(
+                                        0xffeddb00
+                                            | ((phase * std::f32::consts::PI).sin() * 98.) as u32,
+                                    ),
+                                )
+                            }
+                        }
+                        let pulse = (std::f32::consts::TAU * t * 4.).sin().max(0.).powi(5);
+                        for r in 1..=7 {
+                            let radius = px((r as f32) * scale * (1.5 + 2. * pulse));
+                            window.paint_quad(
+                                fill(
+                                    Bounds::new(
+                                        point_at(1530., 178.) - point(radius, radius),
+                                        size(radius * 2., radius * 2.),
+                                    ),
+                                    rgba(0xffb88600 | (12. + pulse * 61.) as u32),
+                                )
+                                .corner_radii(radius),
+                            )
+                        }
+                    },
+                )
+                .size_full(),
+            )
+        },
+    )
+}
+/// Fine contour lines are decorative and never encode monitoring values.
+pub fn contours(color: u32, index: usize) -> impl IntoElement {
+    canvas(
+        |_, _, _| (),
+        move |bounds, _, window, _| {
+            for i in 0..12 {
+                let mut line = PathBuilder::stroke(px(0.85));
+                for j in 0..=60 {
+                    let x = j as f32 / 60.;
+                    let y = 0.16
+                        + 0.023 * i as f32
+                        + 0.10 * (x * 6.3 + index as f32 * 1.6 + i as f32 * 0.11).sin()
+                        + 0.16 * (1. - x);
+                    let p = point(
+                        bounds.origin.x + bounds.size.width * x,
+                        bounds.origin.y + bounds.size.height * y,
+                    );
+                    if j == 0 {
+                        line.move_to(p)
+                    } else {
+                        line.line_to(p)
+                    }
+                }
+                if let Ok(p) = line.build() {
+                    window.paint_path(p, rgba((color << 8) | 16))
+                }
+            }
+        },
+    )
+    .absolute()
+    .inset_0()
+}
+pub fn source_ring(counts: [usize; 3], colors: [u32; 3]) -> impl IntoElement {
+    canvas(
+        |_, _, _| (),
+        move |bounds, _, window, _| {
+            let total = counts.iter().sum::<usize>().max(1) as f32;
+            let mut start = 0.;
+            for (i, n) in counts.into_iter().enumerate() {
+                let span = n as f32 / total;
+                if n == 0 {
+                    continue;
+                }
+                let pad = 0.012_f32.min(span * 0.18);
+                let mut path = PathBuilder::stroke(px(4.));
+                for j in 0..=96 {
+                    let angle = std::f32::consts::TAU
+                        * (start + pad + (span - 2. * pad) * j as f32 / 96. - 0.25);
+                    let p = bounds.center() + point(px(angle.cos() * 25.), px(angle.sin() * 25.));
+                    if j == 0 {
+                        path.move_to(p)
+                    } else {
+                        path.line_to(p)
+                    }
+                }
+                if let Ok(p) = path.build() {
+                    window.paint_path(p, rgb(colors[i]))
+                }
+                start += span
+            }
+        },
+    )
+    .absolute()
+    .inset_0()
 }

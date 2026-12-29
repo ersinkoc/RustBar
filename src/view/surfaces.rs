@@ -2,15 +2,23 @@ use super::*;
 use crate::surfaces::Item;
 
 impl Bar {
-    fn tray_picture(&self, item: &Item, slot: usize, d: f32) -> Div {
+    pub(super) fn tray_picture(&self, item: &Item, slot: usize, d: f32) -> Div {
         let live = self.tools.tray_tiles[slot].clone();
-        if item.native {
+        if item.native || item.snapshot.is_some() || (item.overflow && item.crop.right == 0) {
             live.borrow_mut().clear();
             return row().size(px(d)).justify_center().child(
                 if let Some(picture) = &item.picture {
                     img(picture.clone()).size(px(d)).into_any_element()
                 } else {
-                    glyph(item.code).into_any_element()
+                    glyph(item.code)
+                        .text_color(rgb(if item.native {
+                            0x78edc6
+                        } else if item.snapshot.is_some() {
+                            0xffc28c
+                        } else {
+                            0x98caff
+                        }))
+                        .into_any_element()
                 },
             );
         }
@@ -49,7 +57,91 @@ impl Bar {
                 .inset_0(),
             )
     }
-    fn tray_action(&self, item: &Item, slot: usize, cx: &mut Context<Self>) -> Stateful<Div> {
+    fn focus_snapshot(&mut self, path: &str) {
+        let task = self
+            .state
+            .tasks
+            .iter()
+            .find(|t| t.path.to_lowercase() == path);
+        if task.is_some_and(|t| {
+            crate::desktop::executable(t.pid).is_some_and(|exe| exe.to_lowercase() == path)
+                && (t.active || crate::desktop::select(t))
+        }) {
+            if self.expanded {
+                self.toggle()
+            }
+        } else {
+            self.note(self.tr("No open window for this snapshot").into())
+        }
+    }
+    fn activate_snapshot(&mut self, item: &Item, context: bool, cx: &mut Context<Self>) {
+        let Some(path) = item.snapshot.clone() else {
+            return;
+        };
+        if self.tools.opening_menu
+            || !self
+                .tools
+                .trays
+                .iter()
+                .any(|v| v.key == item.key && v.snapshot.as_ref() == Some(&path))
+        {
+            return;
+        }
+        if !self.auto_tray || !self.external_tray() {
+            if context {
+                self.note(self.tr("Live menus require Automatic mode").into())
+            } else {
+                self.focus_snapshot(&path)
+            }
+            cx.notify();
+            return;
+        }
+        let generation = self.tools.catalog.generation;
+        let key = item.key.clone();
+        let name = item.name.clone();
+        self.tools.opening_menu = true;
+        if self.expanded {
+            self.toggle()
+        }
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let (ok, path) = cx
+                .background_executor()
+                .spawn(async move {
+                    let ok = crate::overflow::activate(&key, &path, &name, context);
+                    (ok, path)
+                })
+                .await;
+            let _ = this.update(cx, |bar, cx| {
+                bar.tools.opening_menu = false;
+                if !ok && bar.tools.catalog.generation == generation && !bar.expanded {
+                    if context {
+                        bar.note(bar.tr("Original menu unavailable").into())
+                    } else {
+                        bar.focus_snapshot(&path)
+                    }
+                }
+                cx.notify()
+            });
+        })
+        .detach()
+    }
+    pub(super) fn tray_action(
+        &self,
+        item: &Item,
+        slot: usize,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        if item.snapshot.is_some() {
+            let left = item.clone();
+            let right = item.clone();
+            return button(("tray-control", slot))
+                .on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(move |s, _, _, cx| s.activate_snapshot(&right, true, cx)),
+                )
+                .on_click(cx.listener(move |s, _, _, cx| s.activate_snapshot(&left, false, cx)));
+        }
         let native = item.native;
         let own = item.native && item.key.source == self.id;
         let key = item.key.clone();
@@ -77,7 +169,14 @@ impl Bar {
         let mut strip = row().gap(px(2.)).flex_shrink_0().when(n > 0, |s| {
             s.px(px(5.)).py(px(2.)).rounded(px(11.)).bg(rgb(0x22283b))
         });
-        for (i, item) in self.tools.trays.iter().take(n).enumerate() {
+        for (i, item) in self
+            .tools
+            .trays
+            .iter()
+            .filter(|v| !(v.native && v.overflow))
+            .take(n)
+            .enumerate()
+        {
             strip = strip.child(
                 self.tray_action(item, 12 + i, cx)
                     .size(px(30.))
@@ -96,7 +195,7 @@ impl Bar {
                     if s.expanded && s.tab == 9 {
                         s.toggle()
                     } else {
-                        s.navigate(9, cx)
+                        s.navigate(if s.expanded { 9 } else { 12 }, cx)
                     }
                     cx.notify()
                 })),
@@ -228,12 +327,51 @@ impl Bar {
             .iter()
             .filter(|v| self.prefs.favorites.contains(&v.label()))
             .count();
+        let mode = if self.auto_tray
+            || (cfg!(feature = "visual-tests") && std::env::args().any(|a| a == "--visual-tray"))
+        {
+            0
+        } else if self.local_icons {
+            1
+        } else {
+            2
+        };
+        let mut modes = row()
+            .gap(px(3.))
+            .h_full()
+            .bg(rgb(BG))
+            .rounded(px(11.))
+            .p(px(3.));
+        for (i, key) in ["Automatic", "Local", "Direct"].into_iter().enumerate() {
+            modes = modes.child(
+                button(("provider", i))
+                    .px(px(13.))
+                    .h_full()
+                    .bg(rgb(if mode == i { tint } else { BG }))
+                    .child(bold(self.tr(key), 12., if mode == i { a } else { DIM }))
+                    .on_click(cx.listener(move |s, _, _, cx| {
+                        if mode != i {
+                            s.switch_provider(i, cx)
+                        }
+                    })),
+            );
+        }
+        let cached = all
+            .iter()
+            .filter(|v| v.snapshot.is_some() && !v.confirmed)
+            .count();
         let mut filters = row().h(px(36.)).flex_shrink_0().gap(px(6.));
         for (i, (name, count)) in [
             ("All", all.len()),
             ("Direct clients", direct),
-            ("Explorer", all.len() - direct),
+            (
+                "Explorer",
+                all.iter()
+                    .filter(|v| !v.native && (v.snapshot.is_none() || v.confirmed))
+                    .count(),
+            ),
             ("Pinned", pinned),
+            ("Overflow", all.iter().filter(|i| i.overflow).count()),
         ]
         .into_iter()
         .enumerate()
@@ -297,70 +435,97 @@ impl Bar {
                 }),
         );
         let pages = n.div_ceil(12).max(1);
+        let standard = self.host.as_ref().is_some_and(|host| host.owns_standard());
+        let (registered, recovered) = self
+            .host
+            .as_ref()
+            .map(|h| h.standard_counts())
+            .unwrap_or_default();
+        let owner = if standard {
+            "RustBar host"
+        } else if self.external_tray() {
+            "Explorer host"
+        } else {
+            "Waiting for shell"
+        };
+        let legend = if standard {
+            format!(
+                "{} {}   ·   {} {}",
+                registered,
+                self.tr("Registered"),
+                recovered,
+                self.tr("Recovered")
+            )
+        } else if self.auto_tray && self.tools.catalog.failed {
+            self.tr("Explorer unavailable").to_owned()
+        } else {
+            format!(
+                "{} {}   ·   {} {}",
+                pinned,
+                self.tr("Pinned"),
+                all.iter().filter(|v| v.overflow).count(),
+                self.tr("Overflow")
+            )
+        };
+        let counts = [direct, all.len() - cached - direct, cached];
+        let colors = [0x72e7ca, 0x98caff, 0xffbb8f];
+        let mut labels = col().gap(px(2.));
+        for (i, key) in ["RustBar", "Explorer", "Cached"].into_iter().enumerate() {
+            labels = labels.child(
+                row()
+                    .gap(px(7.))
+                    .child(div().rounded_full().size(px(6.)).bg(rgb(colors[i])))
+                    .child(label(self.tr(key), 12., TEXT).w(px(76.)))
+                    .child(bold(counts[i].to_string(), 12., colors[i])),
+            );
+        }
         let mut body = col()
             .size_full()
             .gap(px(9.))
             .child(
-                self.landscape().h(px(88.)).flex_shrink_0().child(
-                    col()
+                self.landscape().h(px(104.)).flex_shrink_0().child(
+                    row()
                         .relative()
                         .size_full()
-                        .p(px(20.))
-                        .justify_center()
-                        .gap(px(7.))
+                        .px(px(19.))
+                        .gap(px(15.))
                         .child(
-                            row()
-                                .justify_between()
+                            col()
+                                .gap(px(6.))
                                 .child(bold(self.tr("System tray"), 27., TEXT))
                                 .child(
                                     row()
-                                        .rounded_full()
-                                        .bg(rgba(0x0c1025cf))
-                                        .gap(px(8.))
-                                        .h(px(32.))
-                                        .px(px(15.))
-                                        .child(
-                                            div()
-                                                .size(px(7.))
-                                                .bg(rgb(if self.tools.catalog.failed {
-                                                    b
-                                                } else {
-                                                    0x7affcd
-                                                }))
-                                                .rounded_full(),
-                                        )
-                                        .child(bold(
-                                            self.tr(if !self.auto_tray {
-                                                "Independent tray"
+                                        .gap(px(7.))
+                                        .child(div().rounded_full().size(px(7.)).bg(rgb(
+                                            if self.tools.catalog.failed {
+                                                b
                                             } else {
-                                                "Automatic tray"
-                                            }),
-                                            12.,
-                                            TEXT,
-                                        )),
+                                                colors[0]
+                                            },
+                                        )))
+                                        .child(bold(self.tr(owner), 12., TEXT))
+                                        .child(label(legend, 12., TEXT)),
                                 ),
                         )
+                        .child(div().flex_1())
                         .child(
                             row()
-                                .gap(px(9.))
-                                .child(div().size(px(7.)).bg(rgb(b)).rounded_full())
-                                .child(bold(
-                                    format!(
-                                        "{n}  {}    /    {}  {}",
-                                        self.tr(match &self.host {
-                                            Some(h) if h.standard => "Native host",
-                                            _ if self.tools.catalog.failed =>
-                                                "Explorer unavailable",
-                                            Some(_) if self.auto_tray => "Live actions",
-                                            Some(_) => "Direct clients",
-                                            None => "Live actions",
-                                        }),
-                                        self.prefs.favorites.len(),
-                                        self.tr("Pinned")
-                                    ),
-                                    13.,
-                                    TEXT,
-                                )),
+                                .rounded(px(18.))
+                                .border_1()
+                                .border_color(rgba(0xffffff29))
+                                .bg(rgba(0x0a0c1eef))
+                                .h(px(79.))
+                                .px(px(14.))
+                                .gap(px(13.))
+                                .child(
+                                    row()
+                                        .relative()
+                                        .justify_center()
+                                        .size(px(58.))
+                                        .child(crate::art::source_ring(counts, colors))
+                                        .child(bold(all.len().to_string(), 18., TEXT)),
+                                )
+                                .child(labels),
                         ),
                 ),
             )
@@ -377,26 +542,12 @@ impl Bar {
                             .bg(rgb(tint))
                             .child(glyph("\u{e72c}"))
                             .child(bold(self.tr("Refresh"), 13., a))
-                            .on_click(cx.listener(|s, _, _, cx| s.read_tray(None, cx))),
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                s.tools.catalog.next_scan = None;
+                                s.read_tray(None, cx)
+                            })),
                     )
-                    .when(!self.host.as_ref().is_some_and(|h| h.standard), |r| {
-                        r.child(
-                            button("provider")
-                                .h_full()
-                                .px(px(15.))
-                                .bg(rgb(tint))
-                                .child(bold(
-                                    self.tr(if self.auto_tray {
-                                        "Independent tray"
-                                    } else {
-                                        "Automatic tray"
-                                    }),
-                                    13.,
-                                    a,
-                                ))
-                                .on_click(cx.listener(|s, _, _, cx| s.switch_provider(cx))),
-                        )
-                    })
+                    .child(modes)
                     .child(
                         button("tray-toggle")
                             .px(px(13.))
@@ -469,14 +620,33 @@ impl Bar {
                     continue;
                 };
                 let title = item.label();
+                let icon_key = item.key.clone();
+                let hidden = item.overflow;
                 let pinned = self.prefs.favorites.contains(&title);
+                let color = if item.confirmed {
+                    0x98caff
+                } else if item.snapshot.is_some() {
+                    0xffc28c
+                } else if item.native {
+                    0x78edc6
+                } else if item.overflow {
+                    0xc7acff
+                } else {
+                    a
+                };
                 let subtitle = item
                     .name
                     .lines()
                     .nth(1)
                     .map(str::to_owned)
                     .unwrap_or_else(|| {
-                        self.tr(if item.native {
+                        self.tr(if item.confirmed {
+                            "Windows verified"
+                        } else if item.snapshot.is_some() {
+                            "Cached icon"
+                        } else if item.native && item.overflow {
+                            "Overflow"
+                        } else if item.native {
                             "Native host"
                         } else if item.overflow {
                             "Overflow"
@@ -494,7 +664,18 @@ impl Bar {
                         .rounded(px(14.))
                         .border_1()
                         .border_color(rgb(if pinned { a } else { LINE }))
-                        .bg(gradient(if pinned { tint } else { CARD }, BG))
+                        .bg(gradient(
+                            if pinned {
+                                tint
+                            } else if item.snapshot.is_some() {
+                                0x29212a
+                            } else if item.native {
+                                0x153339
+                            } else {
+                                CARD
+                            },
+                            BG,
+                        ))
                         .pr(px(6.))
                         .child(
                             self.tray_action(item, slot, cx)
@@ -509,7 +690,16 @@ impl Bar {
                                         .size(px(40.))
                                         .flex_shrink_0()
                                         .rounded(px(11.))
-                                        .bg(rgb(if item.native { 0x22283b } else { 0xe9ebf1 }))
+                                        .bg(rgb(
+                                            if item.native
+                                                || item.snapshot.is_some()
+                                                || item.crop.right == 0
+                                            {
+                                                0x22283b
+                                            } else {
+                                                0xe9ebf1
+                                            },
+                                        ))
                                         .justify_center()
                                         .child(self.tray_picture(item, slot, 24.)),
                                 )
@@ -519,9 +709,40 @@ impl Bar {
                                         .flex_1()
                                         .gap(px(3.))
                                         .child(bold(title.clone(), 14., TEXT).truncate())
-                                        .child(label(subtitle, 11., DIM).truncate()),
+                                        .child(
+                                            row()
+                                                .gap(px(6.))
+                                                .child(
+                                                    div()
+                                                        .rounded_full()
+                                                        .size(px(5.))
+                                                        .bg(rgb(color)),
+                                                )
+                                                .child(
+                                                    label(subtitle, 11., color).flex_1().truncate(),
+                                                ),
+                                        ),
                                 ),
                         )
+                        .when(item.native, |r| {
+                            r.child(
+                                button(("move-tray", slot))
+                                    .size(px(30.))
+                                    .child(
+                                        glyph(if hidden { "\u{e70d}" } else { "\u{e70e}" })
+                                            .text_color(rgb(if hidden { a } else { DIM })),
+                                    )
+                                    .on_click(cx.listener(move |s, _, _, cx| {
+                                        if s.host
+                                            .as_ref()
+                                            .is_some_and(|h| h.set_overflow(&icon_key, !hidden))
+                                        {
+                                            s.reconcile_tray(cx)
+                                        }
+                                        cx.notify()
+                                    })),
+                            )
+                        })
                         .child(
                             button(("favorite", slot))
                                 .size(px(32.))
@@ -552,7 +773,7 @@ impl Bar {
                     .child(glyph("\u{e946}").text_color(rgb(a)))
                     .child(label(
                         self.tr(
-                            if !self.auto_tray && self.host.as_ref().is_some_and(|h| !h.standard) {
+                            if !self.local_icons && !self.auto_tray && self.external_tray() {
                                 "Only direct clients are registered in this session."
                             } else {
                                 "Tray registrations refresh automatically."
@@ -564,7 +785,11 @@ impl Bar {
             )
         }
         body.child(label(
-            self.tr("Click to open · Right-click for menu · Pin for dock priority"),
+            self.tr(if mode==0 && all.iter().any(|v|v.snapshot.is_some()){"Windows verified icons use the original action · Right-click for menu · Arrows move direct icons"}else if cached > 0 {
+                "Cached icons focus open windows only · Right-click menus require a live icon"
+            } else {
+                "Right-click for menu · Arrows move direct icons to or from overflow · Pin for dock priority"
+            }),
             12.,
             DIM,
         ))
@@ -590,6 +815,21 @@ impl Bar {
                 )
                 .child(div().flex_1())
                 .child(
+                    button("test-chats")
+                        .h(px(36.))
+                        .px(px(11.))
+                        .gap(px(7.))
+                        .bg(rgb(CARD))
+                        .child(glyph("\u{e8bd}").text_color(rgb(b)))
+                        .child(bold(self.tr("Test chats"), 13., TEXT))
+                        .on_click(cx.listener(|s, _, _, cx| {
+                            if !s.tools.sending && !s.tools.scanning {
+                                s.tools.reply = None;
+                                s.read_replies(true, cx)
+                            }
+                        })),
+                )
+                .child(
                     button("scan-replies")
                         .px(px(15.))
                         .gap(px(8.))
@@ -600,7 +840,7 @@ impl Bar {
                         .on_click(cx.listener(|s, _, _, cx| {
                             if !s.tools.sending && !s.tools.scanning {
                                 s.tools.reply = None;
-                                s.read_replies(cx)
+                                s.read_replies(false, cx)
                             }
                         })),
                 )
@@ -610,7 +850,10 @@ impl Bar {
                         .px(px(13.))
                         .bg(rgb(CARD))
                         .child(label(self.tr("Read notifications"), 13., TEXT))
-                        .on_click(cx.listener(|s, _, _, cx| s.sync_notices(None, cx))),
+                        .on_click(cx.listener(|s, _, _, cx| {
+                            s.tools.test_chats = false;
+                            s.sync_notices(None, cx)
+                        })),
                 )
                 .child(
                     button("clear")
@@ -619,6 +862,7 @@ impl Bar {
                         .child(label(self.tr("Clear all"), 13., DIM))
                         .on_click(cx.listener(|s, _, _, cx| {
                             s.tools.targets.clear();
+                            s.tools.test_chats = false;
                             s.tools.message_app = None;
                             s.tools.reply = None;
                             s.tools.notices.clear();
@@ -683,59 +927,71 @@ impl Bar {
                 continue;
             }
             let dest = target.clone();
-            feed = feed.child(
-                card()
-                    .gap(px(7.))
-                    .flex_shrink_0()
-                    .bg(gradient(tint, BG))
-                    .child(
-                        row()
-                            .gap(px(10.))
-                            .child(
-                                row()
-                                    .size(px(30.))
-                                    .rounded_full()
-                                    .bg(rgb(LINE))
-                                    .justify_center()
-                                    .child(bold(
-                                        target.lines[0]
-                                            .chars()
-                                            .take(1)
-                                            .collect::<String>()
-                                            .to_uppercase(),
-                                        14.,
-                                        a,
-                                    )),
-                            )
-                            .child(bold(target.lines[0].clone(), 15., TEXT).flex_1().truncate())
-                            .child(glyph("\u{e8bd}").text_color(rgb(b))),
-                    )
-                    .child(
-                        label(
-                            target
-                                .lines
-                                .iter()
-                                .skip(1)
-                                .cloned()
-                                .collect::<Vec<_>>()
-                                .join(" · "),
-                            13.,
-                            DIM,
+            let tile = card()
+                .gap(px(7.))
+                .flex_shrink_0()
+                .bg(gradient(tint, BG))
+                .child(
+                    row()
+                        .gap(px(10.))
+                        .child(
+                            row()
+                                .size(px(30.))
+                                .rounded_full()
+                                .bg(rgb(LINE))
+                                .justify_center()
+                                .child(bold(
+                                    target.lines[0]
+                                        .chars()
+                                        .take(1)
+                                        .collect::<String>()
+                                        .to_uppercase(),
+                                    14.,
+                                    a,
+                                )),
                         )
-                        .truncate(),
+                        .child(bold(target.lines[0].clone(), 15., TEXT).flex_1().truncate())
+                        .child(glyph("\u{e8bd}").text_color(rgb(b))),
+                )
+                .child(
+                    label(
+                        target
+                            .lines
+                            .iter()
+                            .skip(1)
+                            .cloned()
+                            .collect::<Vec<_>>()
+                            .join(" · "),
+                        13.,
+                        DIM,
                     )
-                    .child(
-                        button(("reply", i))
-                            .bg(rgb(tint))
-                            .h(px(33.))
-                            .child(bold(self.tr("Reply"), 13., a))
-                            .on_click(cx.listener(move |s, _, _, cx| {
-                                if s.tools.reply.is_none() {
-                                    s.prepare_reply(dest.clone(), cx)
-                                }
-                            })),
-                    ),
-            );
+                    .truncate(),
+                )
+                .child(
+                    button(("reply", i))
+                        .bg(rgb(tint))
+                        .h(px(33.))
+                        .child(bold(self.tr("Reply"), 13., a))
+                        .on_click(cx.listener(move |s, _, _, cx| {
+                            if s.tools.reply.is_none() {
+                                s.prepare_reply(dest.clone(), cx)
+                            }
+                        })),
+                );
+            feed = feed.child(if self.prefs.motion {
+                tile.with_animation(
+                    ("message-entry", i),
+                    Animation::new(std::time::Duration::from_millis(360)),
+                    move |d, t| {
+                        let p = (t * 1.5 - i.min(5) as f32 * 0.09).clamp(0., 1.);
+                        let shift = (1. - p).powi(3);
+                        d.relative().top(px(12. * shift)).opacity(1. - shift)
+                    },
+                )
+                .into_any_element()
+            } else {
+                tile.into_any_element()
+            });
         }
         for item in &self.tools.notices {
             if source.is_some_and(|app| !crate::surfaces::app_matches(&item.app, app)) {
@@ -779,7 +1035,11 @@ impl Bar {
                     ),
             );
         }
-        for (time, message) in self.notifications.iter().filter(|_| source.is_none()) {
+        for (time, message) in self
+            .notifications
+            .iter()
+            .filter(|_| source.is_none() && !self.tools.test_chats)
+        {
             feed = feed.child(
                 row()
                     .gap(px(14.))
@@ -792,7 +1052,10 @@ impl Bar {
                     .child(label(message.clone(), 14., TEXT).truncate()),
             );
         }
-        if source.is_some_and(|app| {
+        if self.tools.test_chats && self.tools.targets.is_empty() && !self.tools.scanning {
+            feed=feed.child(self.landscape().h(px(149.)).child(col().relative().size_full().justify_end().p(px(20.)).child(bold("WhatsApp  ·  Telegram",21.,TEXT))))
+                .child(div().text_size(px(14.)).text_color(rgb(DIM)).child(self.tr("Keep a self-chat notification with the exact message RustBar test visible, then scan again. Nothing is sent automatically.")))
+        } else if source.is_some_and(|app| {
             !self.tools.targets.iter().any(|t| t.matches_app(app))
                 && !self
                     .tools
@@ -893,7 +1156,20 @@ impl Bar {
                 .items_stretch()
                 .gap(px(14.))
                 .child(feed)
-                .child(side),
+                .child(if self.prefs.motion && self.tools.reply.is_some() {
+                    side.with_animation(
+                        "reply-open",
+                        Animation::new(std::time::Duration::from_millis(260)),
+                        |d, t| {
+                            d.relative()
+                                .left(px(18. * (1. - t).powi(3)))
+                                .opacity(1. - (1. - t).powi(3))
+                        },
+                    )
+                    .into_any_element()
+                } else {
+                    side.into_any_element()
+                }),
         )
     }
 }

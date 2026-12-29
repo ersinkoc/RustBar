@@ -20,6 +20,8 @@ thread_local! {static REGISTRY:RefCell<Registry>=RefCell::new(Registry::default(
 #[derive(Default)]
 struct Registry {
     icons: Vec<Entry>,
+    shell: Option<(isize, std::time::Instant)>,
+    retired: Vec<Key>,
     sequence: u64,
     notices: std::collections::VecDeque<String>,
 }
@@ -30,6 +32,8 @@ enum Key {
 }
 struct Entry {
     key: Key,
+    standard: bool,
+    recovered: bool,
     serial: u64,
     hwnd: isize,
     pid: u32,
@@ -37,6 +41,7 @@ struct Entry {
     callback: u32,
     version: u32,
     hidden: bool,
+    overflow: bool,
     title: String,
     picture: Option<Arc<gpui::RenderImage>>,
 }
@@ -151,14 +156,27 @@ impl Entry {
     }
 }
 impl Registry {
-    fn apply(&mut self, p: Packet) -> bool {
+    fn attach(&mut self, window: HWND) {
+        self.shell = Some((window.0 as isize, std::time::Instant::now()));
+        self.retired.clear();
+    }
+    fn detach(&mut self) {
+        self.shell = None;
+        self.retired.clear();
+        self.icons.retain(|icon| !icon.standard);
+    }
+    fn apply(&mut self, receiver: isize, p: Packet) -> bool {
+        let standard = self.shell.is_some_and(|(handle, _)| handle == receiver);
+
         let pid = owner(p.hwnd);
         if pid == 0 {
             return false;
         }
         let found = self.icons.iter().position(|v| v.key == p.key);
         if let Some(i) = found
-            && (self.icons[i].pid != pid || self.icons[i].hwnd != p.hwnd)
+            && (self.icons[i].pid != pid
+                || self.icons[i].hwnd != p.hwnd
+                || self.icons[i].standard != standard)
         {
             return false;
         }
@@ -167,12 +185,40 @@ impl Registry {
                 if p.flags & NIF_MESSAGE.0 != 0 && !(WM_USER..=0xffff).contains(&p.callback) {
                     return false;
                 }
+                // Some clients refresh their entire icon instead of handling
+                // TaskbarCreated. Only accept self-contained updates during startup.
+                let recovering = found.is_none() && p.op == NIM_MODIFY.0;
+                let mut recovered_picture = None;
+                if recovering {
+                    let required = (NIF_MESSAGE | NIF_TIP | NIF_ICON).0;
+                    if !standard
+                        || !self.shell.is_some_and(|(_, t)| t.elapsed().as_secs() < 60)
+                        || p.flags & required != required
+                        || p.icon == 0
+                        || p.title.trim().is_empty()
+                        || self.retired.len() >= CAPACITY
+                        || self.retired.contains(&p.key)
+                        || self.icons.len() >= CAPACITY
+                    {
+                        return false;
+                    }
+                    recovered_picture = crate::desktop::render_icon(HICON(p.icon as _));
+                    if recovered_picture.is_none() {
+                        return false;
+                    }
+                }
                 let index = match found {
                     Some(i) if p.op == 1 => i,
-                    None if p.op == 0 && self.icons.len() < CAPACITY => {
+                    Some(i) if p.op == NIM_ADD.0 && self.icons[i].recovered => {
+                        self.icons[i].recovered = false;
+                        i
+                    }
+                    None if (p.op == 0 || recovering) && self.icons.len() < CAPACITY => {
                         self.sequence = self.sequence.wrapping_add(1);
                         self.icons.push(Entry {
                             key: p.key,
+                            standard,
+                            recovered: recovering,
                             serial: self.sequence,
                             hwnd: p.hwnd,
                             pid,
@@ -180,6 +226,7 @@ impl Registry {
                             callback: 0,
                             version: 0,
                             hidden: false,
+                            overflow: false,
                             title: String::new(),
                             picture: None,
                         });
@@ -204,12 +251,16 @@ impl Registry {
                     e.hidden = p.state & NIS_HIDDEN.0 != 0
                 }
                 if p.flags & NIF_ICON.0 != 0 {
-                    e.picture = crate::desktop::render_icon(HICON(p.icon as _))
+                    e.picture = recovered_picture
+                        .or_else(|| crate::desktop::render_icon(HICON(p.icon as _)))
                 }
                 true
             }
             2 => {
                 if let Some(i) = found {
+                    if standard && self.retired.len() < CAPACITY && !self.retired.contains(&p.key) {
+                        self.retired.push(p.key)
+                    }
                     self.icons.remove(i);
                     true
                 } else {
@@ -236,6 +287,8 @@ impl Registry {
             .iter()
             .filter(|e| !e.hidden)
             .map(|e| Item {
+                confirmed: false,
+                snapshot: None,
                 key: e.identity(),
                 name: if e.title.is_empty() {
                     format!("App {} · {}", e.pid, e.id)
@@ -243,7 +296,7 @@ impl Registry {
                     e.title.clone()
                 },
                 crop: RECT::default(),
-                overflow: false,
+                overflow: e.overflow,
                 wide: false,
                 code: "\u{e74c}",
                 native: true,
@@ -297,8 +350,11 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESU
             };
 
             if let Some(p) = decode(bytes) {
-                let ok =
-                    REGISTRY.with(|state| state.try_borrow_mut().is_ok_and(|mut s| s.apply(p)));
+                let ok = REGISTRY.with(|state| {
+                    state
+                        .try_borrow_mut()
+                        .is_ok_and(|mut s| s.apply(h.0 as isize, p))
+                });
                 return LRESULT(ok as isize);
             }
         }
@@ -311,13 +367,95 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESU
 }
 
 pub struct Host {
-    window: HWND,
-    pub standard: bool,
+    private: HWND,
+    shell: Option<HWND>,
+    external: Option<HWND>,
+    missing_since: Option<std::time::Instant>,
 }
 impl Host {
     pub fn start() -> Option<Self> {
-        let standard = crate::taskbar::native().is_none();
-        let name = if standard { SHELL } else { PRIVATE };
+        let private = Self::endpoint(PRIVATE)?;
+        let external = crate::taskbar::native();
+        let mut host = Self {
+            private,
+            shell: None,
+            external,
+            missing_since: None,
+        };
+        if external.is_none() && unsafe { GetShellWindow() }.0.is_null() {
+            host.claim_vacant_slot()
+        }
+        Some(host)
+    }
+    fn claim_vacant_slot(&mut self) {
+        if self.shell.is_some() {
+            return;
+        }
+        self.shell = Self::endpoint(SHELL);
+        if let Some(window) = self.shell {
+            REGISTRY.with(|s| s.borrow_mut().attach(window));
+            if !cfg!(test) {
+                self.announce(HWND_BROADCAST);
+            }
+        }
+    }
+    fn announce(&self, destination: HWND) -> bool {
+        if self.shell.is_none() || self.shell != crate::taskbar::native() {
+            return false;
+        }
+        unsafe {
+            let created = RegisterWindowMessageW(w!("TaskbarCreated"));
+            created != 0 && PostMessageW(Some(destination), created, WPARAM(0), LPARAM(0)).is_ok()
+        }
+    }
+    pub fn owns_standard(&self) -> bool {
+        self.shell.is_some()
+    }
+    pub fn standard_counts(&self) -> (usize, usize) {
+        REGISTRY.with(|s| {
+            let registry = s.borrow();
+            registry
+                .icons
+                .iter()
+                .filter(|v| v.standard && !v.hidden)
+                .fold((0, 0), |(n, r), entry| {
+                    (n + 1, r + usize::from(entry.recovered))
+                })
+        })
+    }
+    pub fn has_external(&self) -> bool {
+        self.external.is_some()
+    }
+    /// Keep the private endpoint alive while Explorer starts or restarts.
+    /// Only claim a vacant desktop after a grace period, never hide another tray.
+    pub fn refresh(&mut self, now: std::time::Instant) -> bool {
+        let first = crate::taskbar::native();
+        let next = if first.is_some() && first == self.shell {
+            unsafe { FindWindowExW(None, first, SHELL, None).ok() }
+        } else {
+            first
+        };
+        let changed = self.external != next;
+        self.external = next;
+        if next.is_some() {
+            self.missing_since = None;
+            if let Some(ours) = self.shell.take() {
+                REGISTRY.with(|s| s.borrow_mut().detach());
+                unsafe {
+                    let _ = DestroyWindow(ours);
+                }
+            }
+        } else if self.shell.is_none() && unsafe { GetShellWindow() }.0.is_null() {
+            let since = *self.missing_since.get_or_insert(now);
+            if now.saturating_duration_since(since) >= std::time::Duration::from_secs(6) {
+                self.claim_vacant_slot();
+            }
+        } else {
+            self.missing_since = None;
+        }
+        changed
+    }
+    fn endpoint(name: PCWSTR) -> Option<HWND> {
         unsafe {
             if FindWindowW(name, None).is_ok() {
                 return None;
@@ -347,32 +485,29 @@ impl Host {
                 None,
             )
             .ok()?;
-            if standard && !cfg!(test) {
-                let created = RegisterWindowMessageW(w!("TaskbarCreated"));
-                if created != 0 {
-                    let _ = PostMessageW(Some(HWND_BROADCAST), created, WPARAM(0), LPARAM(0));
-                }
-            }
-            Some(Self { window, standard })
+            Some(window)
         }
     }
     pub fn local(&self, window: HWND, icon: HICON, callback: u32) -> bool {
         let hwnd = window.0 as isize;
         REGISTRY.with(|s| {
-            s.borrow_mut().apply(Packet {
-                info: String::new(),
-                op: 0,
-                key: Key::Window(hwnd, 1),
-                hwnd,
-                id: 1,
-                flags: NIF_ICON.0 | NIF_TIP.0 | NIF_MESSAGE.0,
-                callback,
-                icon: icon.0 as isize,
-                title: "RustBar".into(),
-                state: 0,
-                mask: 0,
-                version: 0,
-            })
+            s.borrow_mut().apply(
+                self.private.0 as isize,
+                Packet {
+                    info: String::new(),
+                    op: 0,
+                    key: Key::Window(hwnd, 1),
+                    hwnd,
+                    id: 1,
+                    flags: NIF_ICON.0 | NIF_TIP.0 | NIF_MESSAGE.0,
+                    callback,
+                    icon: icon.0 as isize,
+                    title: "RustBar".into(),
+                    state: 0,
+                    mask: 0,
+                    version: 0,
+                },
+            )
         })
     }
     pub fn drain_notices(&self) -> Vec<String> {
@@ -381,6 +516,20 @@ impl Host {
     pub fn items(&self) -> Vec<Item> {
         REGISTRY.with(|s| s.borrow_mut().items())
     }
+    pub fn set_overflow(&self, key: &Identity, overflow: bool) -> bool {
+        REGISTRY.with(|state| {
+            let mut registry = state.borrow_mut();
+            let Some(entry) = registry
+                .icons
+                .iter_mut()
+                .find(|e| e.identity() == *key && !e.hidden && owner(e.hwnd) == e.pid)
+            else {
+                return false;
+            };
+            entry.overflow = overflow;
+            true
+        })
+    }
     pub fn click(&self, key: &Identity, context: bool) -> bool {
         REGISTRY.with(|s| s.borrow().click(key, context))
     }
@@ -388,10 +537,14 @@ impl Host {
 impl Drop for Host {
     fn drop(&mut self) {
         unsafe {
-            let _ = DestroyWindow(self.window);
+            if let Some(h) = self.shell {
+                let _ = DestroyWindow(h);
+            }
+            let _ = DestroyWindow(self.private);
         }
         REGISTRY.with(|s| {
             let mut registry = s.borrow_mut();
+            registry.detach();
             registry.icons.clear();
             registry.notices.clear()
         });
@@ -430,8 +583,19 @@ mod tests {
         let result = std::thread::spawn(move || unsafe {
             assert_ne!(SetThreadDesktop(raw as _), 0);
             assert!(crate::taskbar::native().is_none());
-            let host = Host::start().unwrap();
-            assert!(host.standard);
+            let foreign = Host::endpoint(SHELL).unwrap();
+            let mut host = Host::start().unwrap();
+            assert!(host.has_external());
+            let start = std::time::Instant::now();
+            let private = host.private;
+            DestroyWindow(foreign).unwrap();
+            assert!(host.refresh(start));
+            assert!(host.shell.is_none());
+            assert!(!host.refresh(start + std::time::Duration::from_secs(7)));
+            assert_eq!(host.private, private);
+            assert!(host.shell.is_some());
+            assert_eq!(FindWindowW(PRIVATE, None).ok(), Some(host.private));
+
             let client = CreateWindowExW(
                 WS_EX_TOOLWINDOW,
                 w!("STATIC"),
@@ -464,6 +628,7 @@ mod tests {
             let first = host.items().pop().unwrap();
             assert_eq!(first.name, "Alpha");
             assert!(first.picture.is_some());
+            assert!(host.set_overflow(&first.key, true));
             n.Anonymous.uVersion = 4;
             assert!(Shell_NotifyIconW(NIM_SETVERSION, &n).as_bool());
             n.uFlags = NIF_TIP;
@@ -471,6 +636,7 @@ mod tests {
             assert!(Shell_NotifyIconW(NIM_MODIFY, &n).as_bool());
             let item = host.items().pop().unwrap();
             assert_eq!(item.name, "Blpha");
+            assert!(item.overflow);
             assert!(item.picture.is_some());
             for menu in [false, true] {
                 assert!(host.click(&item.key, menu));
@@ -487,6 +653,8 @@ mod tests {
                     if menu { WM_CONTEXTMENU } else { NIN_SELECT }
                 );
             }
+            assert!(host.set_overflow(&item.key, false));
+            assert!(!host.items()[0].overflow);
             n.uFlags = NIF_INFO;
             n.szInfo[0] = 65;
             assert!(Shell_NotifyIconW(NIM_MODIFY, &n).as_bool());
@@ -502,6 +670,55 @@ mod tests {
             assert!(Shell_NotifyIconW(NIM_DELETE, &n).as_bool());
             assert!(host.items().is_empty());
             assert!(!host.click(&first.key, false));
+            assert!(!host.set_overflow(&first.key, true));
+            // Simulate a pre-existing, unmodified client with no RustBar protocol.
+            // Post only to this fixture, never to the user's other windows.
+            let taskbar_created = RegisterWindowMessageW(w!("TaskbarCreated"));
+            assert!(host.announce(client));
+            let mut msg = MSG::default();
+            assert!(
+                PeekMessageW(
+                    &mut msg,
+                    Some(client),
+                    taskbar_created,
+                    taskbar_created,
+                    PM_REMOVE
+                )
+                .as_bool()
+            );
+            n.uFlags = NIF_ICON | NIF_TIP | NIF_MESSAGE;
+            if msg.message == taskbar_created {
+                assert!(Shell_NotifyIconW(NIM_ADD, &n).as_bool());
+            }
+            assert_eq!(host.standard_counts(), (1, 0));
+            assert!(Shell_NotifyIconW(NIM_DELETE, &n).as_bool());
+            assert!(
+                !Shell_NotifyIconW(NIM_MODIFY, &n).as_bool(),
+                "Deleted icon must stay deleted"
+            );
+            n.uID = 100;
+            n.uFlags = NIF_TIP;
+            assert!(!Shell_NotifyIconW(NIM_MODIFY, &n).as_bool());
+            n.uFlags = NIF_ICON | NIF_TIP | NIF_MESSAGE;
+            assert!(
+                Shell_NotifyIconW(NIM_MODIFY, &n).as_bool(),
+                "Complete refresh should recover an icon"
+            );
+            assert_eq!(host.standard_counts(), (1, 1));
+            let recovered = host.items()[0].key.clone();
+            assert!(host.click(&recovered, true));
+            assert!(
+                PeekMessageW(&mut msg, Some(client), WM_APP + 98, WM_APP + 98, PM_REMOVE).as_bool()
+            );
+            assert_eq!(msg.wParam.0, 100);
+            assert_eq!(msg.lParam.0, WM_RBUTTONDOWN as isize);
+            assert!(Shell_NotifyIconW(NIM_ADD, &n).as_bool());
+            assert_eq!(host.standard_counts(), (1, 0));
+            assert_eq!(host.items()[0].key, recovered);
+            assert!(Shell_NotifyIconW(NIM_DELETE, &n).as_bool());
+            eprintln!(
+                "Verified standard re-registration, full refresh recovery and original callback"
+            );
             let _ = DestroyWindow(client);
             // A second process owns its icon, posts no delete and exits on a verified click.
             use std::os::windows::process::CommandExt;
@@ -518,6 +735,7 @@ mod tests {
                 .unwrap();
             let start = std::time::Instant::now();
             let mut clicked = false;
+            let mut old_key = None;
             loop {
                 let mut m = MSG::default();
                 while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() {
@@ -526,8 +744,21 @@ mod tests {
                 if !clicked && let Some(item) = host.items().first() {
                     assert_eq!(item.name, "Cross");
                     assert!(item.picture.is_some());
-                    assert!(host.click(&item.key, false));
-                    clicked = true;
+                    if let Some(ref previous) = old_key {
+                        assert_ne!(previous, &item.key);
+                        assert!(!host.click(previous, false));
+                        assert!(host.click(&item.key, false));
+                        clicked = true;
+                    } else {
+                        old_key = Some(item.key.clone());
+                        let lost = host.shell.take().unwrap();
+                        REGISTRY.with(|state| state.borrow_mut().detach());
+                        DestroyWindow(lost).unwrap();
+                        host.claim_vacant_slot();
+                        assert!(host.owns_standard());
+                        assert!(host.items().is_empty());
+                        assert!(host.announce(HWND(item.key.source as _)));
+                    }
                 }
                 if let Some(status) = child.try_wait().unwrap() {
                     assert!(status.success());
@@ -541,6 +772,35 @@ mod tests {
             }
             assert!(clicked);
             assert!(host.items().is_empty());
+            // A second tray owner returns while a private client stays registered.
+            let foreign = CreateWindowExW(
+                WS_EX_TOOLWINDOW,
+                SHELL,
+                w!("Returning shell fixture"),
+                WS_POPUP,
+                0,
+                0,
+                0,
+                0,
+                None,
+                None,
+                Some(HINSTANCE(GetModuleHandleW(std::ptr::null()))),
+                None,
+            )
+            .unwrap();
+            assert!(host.local(
+                private,
+                LoadIconW(None, IDI_INFORMATION).unwrap(),
+                WM_APP + 88
+            ));
+            let registered = host.items()[0].key.clone();
+            assert!(host.refresh(std::time::Instant::now()));
+            assert!(host.shell.is_none() && host.has_external());
+            assert_eq!(host.items()[0].key, registered);
+            assert_eq!(crate::taskbar::native(), Some(foreign));
+            DestroyWindow(foreign).unwrap();
+            assert!(host.refresh(std::time::Instant::now()));
+            assert_eq!(host.items()[0].key, registered);
         })
         .join();
         unsafe {
@@ -592,8 +852,19 @@ mod tests {
             };
             n.szTip[..5].copy_from_slice(&[67, 114, 111, 115, 115]);
             assert!(Shell_NotifyIconW(NIM_ADD, &n).as_bool());
-            let mut m = MSG::default();
-            assert!(GetMessageW(&mut m, Some(h), WM_APP + 109, WM_APP + 109).as_bool());
+            let restart=RegisterWindowMessageW(w!("TaskbarCreated"));
+            let mut m=MSG::default();
+            let mut restored=false;
+            loop{
+                assert!(GetMessageW(&mut m,Some(h),0,0).as_bool());
+                if m.message==restart{
+                    assert!(Shell_NotifyIconW(NIM_ADD,&n).as_bool());
+                    restored=true;
+                }else if m.message==WM_APP+109{break}
+                else{DispatchMessageW(&m);}
+            }
+            assert!(restored);
+            eprintln!("Windows-only client registered before host replacement, re-registered and received callback");
             assert_eq!(m.wParam.0, 89);
             assert_eq!(m.lParam.0, WM_LBUTTONDOWN as isize);
             let _ = DestroyWindow(h);

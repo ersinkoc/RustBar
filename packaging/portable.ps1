@@ -2,20 +2,20 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 Push-Location $root
 try {
-    cargo build --release --locked -j 1 --bin rustbar --example direct_client
+    cargo build --release --locked -j 1 --bin rustbar --example direct_client --example handoff
     if ($LASTEXITCODE) {throw 'Release build failed'}
     $meta = cargo metadata --format-version 1 --no-deps --locked | ConvertFrom-Json
     $version = ($meta.packages | Where-Object name -eq 'rustbar').version
     $dir = Join-Path $meta.target_directory "RustBar-$version-windows-x64"
     $zip = "$dir.zip"
     New-Item -ItemType Directory -Force $dir | Out-Null
-    $files = @('rustbar.exe','README.md','PLUGINS.md','TRAY.md','examples/direct_client.rs','examples/direct_client.exe','examples/system-drive.ps1','examples/services/github-status.json','examples/services/rust.json')
+    $files = @('rustbar.exe','README.md','PLUGINS.md','TRAY.md','client/registration.rs','examples/handoff.rs','examples/handoff.exe','examples/direct_client.rs','examples/direct_client.exe','examples/system-drive.ps1','examples/services/github-status.json','examples/services/rust.json')
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $temp = Join-Path $meta.target_directory "portable-$([guid]::NewGuid().ToString('N')).zip"
     $archive = [IO.Compression.ZipFile]::Open($temp, [IO.Compression.ZipArchiveMode]::Create)
     try{
         foreach ($file in $files) {
-            $source = if ($file -in @('rustbar.exe','examples/direct_client.exe')) { Join-Path $meta.target_directory "release\$file" } else { Join-Path $root $file }
+            $source = if ($file -in @('rustbar.exe','examples/direct_client.exe','examples/handoff.exe')) { Join-Path $meta.target_directory "release\$file" } else { Join-Path $root $file }
             $destination = Join-Path $dir $file
             New-Item -ItemType Directory -Force (Split-Path $destination -Parent) | Out-Null
             Copy-Item -LiteralPath $source -Destination $destination -Force

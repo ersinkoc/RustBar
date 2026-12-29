@@ -14,6 +14,8 @@ use std::{
 
 #[derive(Default)]
 pub struct Tools {
+    pub cursor: usize,
+    pub app_icons: std::collections::BTreeMap<usize, Option<Arc<RenderImage>>>,
     pub controls: crate::controls::Status,
     pub polling: bool,
     pub audio_queue: std::collections::VecDeque<crate::controls::Change>,
@@ -22,9 +24,17 @@ pub struct Tools {
     pub trays: Vec<crate::surfaces::Item>,
     pub catalog: crate::tray_catalog::Catalog,
     pub tray_page: usize,
+    pub agenda: bool,
+    pub music: bool,
+    pub notice_id: usize,
+    pub track_id: usize,
+    #[cfg(feature = "visual-tests")]
+    pub demo_frame: usize,
+    pub opening_menu: bool,
     pub tray_filter: usize,
     pub tray_tiles: Vec<std::rc::Rc<std::cell::RefCell<crate::shell::Preview>>>,
     pub message_app: Option<&'static str>,
+    pub test_chats: bool,
     pub targets: Vec<crate::surfaces::Target>,
     pub reply: Option<Reply>,
     pub sending: bool,
@@ -207,7 +217,9 @@ impl Bar {
             .filter(|item| {
                 let source = match self.tools.tray_filter {
                     1 => item.native,
-                    2 => !item.native,
+                    2 => !item.native && (item.snapshot.is_none() || item.confirmed),
+                    4 => item.overflow,
+                    5 => item.snapshot.is_some() && !item.confirmed,
                     3 => self.prefs.favorites.contains(&item.label()),
                     _ => true,
                 };
@@ -218,6 +230,15 @@ impl Bar {
     pub fn reconcile_tray(&mut self, cx: &mut Context<Self>) {
         let direct = self.host.as_ref().map(|h| h.items()).unwrap_or_default();
         let items = self.tools.catalog.merge(direct, &self.prefs.favorites);
+        #[cfg(feature = "visual-tests")]
+        let items = if matches!(self.tab, 9 | 12)
+            && std::env::args().any(|a| a == "--visual-test")
+            && std::env::args().any(|a| a == "--visual-tray")
+        {
+            crate::tray_catalog::preview()
+        } else {
+            items
+        };
         for pic in self.tools.trays.iter().filter_map(|i| i.picture.as_ref()) {
             if !items
                 .iter()
@@ -256,7 +277,8 @@ impl Bar {
                     self.note(self.tr("Tray action unavailable").into())
                 }
                 cx.notify();
-            } else if self.auto_tray {
+            }
+            if !native && self.auto_tray && self.external_tray() {
                 cx.spawn(async move |this, cx| {
                     let result = cx
                         .background_executor()
@@ -275,24 +297,54 @@ impl Bar {
         }
         self.reconcile_tray(cx);
         cx.notify();
-        if !self.auto_tray || self.tools.catalog.scanning {
-            return;
+        {
+            if (!self.auto_tray && !self.local_icons) || self.tools.catalog.scanning {
+                return;
+            }
+            let live = self.auto_tray && self.external_tray();
+            if !live && !self.local_icons {
+                return;
+            }
+            let generation = self.tools.catalog.generation;
+            let refresh = self
+                .tools
+                .catalog
+                .next_scan
+                .is_none_or(|t| std::time::Instant::now() >= t);
+            if !live && !refresh {
+                return;
+            }
+            self.tools.catalog.scanning = true;
+            if refresh {
+                self.tools.catalog.next_scan =
+                    Some(std::time::Instant::now() + std::time::Duration::from_secs(12))
+            }
+            cx.spawn(async move |this, cx| {
+                let (result, saved) = cx
+                    .background_executor()
+                    .spawn(async move {
+                        (
+                            if live {
+                                crate::surfaces::tray(None).ok()
+                            } else {
+                                Some(Vec::new())
+                            },
+                            refresh.then(|| crate::overflow::scan(live)),
+                        )
+                    })
+                    .await;
+                let _ = this.update(cx, |bar, cx| {
+                    if bar.tools.catalog.finish(generation, result) {
+                        if let Some(saved) = saved {
+                            bar.tools.catalog.snapshots = saved;
+                        }
+                        bar.reconcile_tray(cx);
+                        cx.notify()
+                    }
+                });
+            })
+            .detach();
         }
-        self.tools.catalog.scanning = true;
-        let generation = self.tools.catalog.generation;
-        cx.spawn(async move |this, cx| {
-            let result = cx
-                .background_executor()
-                .spawn(async { crate::surfaces::tray(None).ok() })
-                .await;
-            let _ = this.update(cx, |bar, cx| {
-                if bar.tools.catalog.finish(generation, result) {
-                    bar.reconcile_tray(cx);
-                    cx.notify()
-                }
-            });
-        })
-        .detach();
     }
 
     pub fn refresh_services(&mut self, cx: &mut Context<Self>) {
@@ -365,6 +417,7 @@ impl Bar {
         self.tools.scanning = true;
         self.tools.status = self.tr("Looking for reply fields").into();
         let epoch = self.tools.clip_epoch;
+        let is_test = self.tools.test_chats;
         cx.notify();
         cx.spawn(async move |this, cx| {
             let result = cx
@@ -379,7 +432,11 @@ impl Bar {
                 if let Ok(target) = result {
                     s.tools.reply = Some(Reply {
                         target,
-                        draft: String::new(),
+                        draft: if is_test {
+                            "RustBar yan\u{131}t testi".to_owned()
+                        } else {
+                            String::new()
+                        },
                     });
                     s.tools.status = s.tr("Ready to reply").into()
                 } else {
@@ -390,7 +447,7 @@ impl Bar {
         })
         .detach()
     }
-    pub fn read_replies(&mut self, cx: &mut Context<Self>) {
+    pub fn read_replies(&mut self, tests_only: bool, cx: &mut Context<Self>) {
         if self.tools.scanning || self.tools.sending {
             return;
         }
@@ -398,12 +455,18 @@ impl Bar {
         let epoch = self.tools.clip_epoch;
         self.tools.status = self.tr("Looking for reply fields").into();
         self.tools.targets.clear();
+        self.tools.test_chats = tests_only;
+        if tests_only {
+            self.tools.notices.clear()
+        }
         self.tools.message_app = None;
         cx.notify();
         cx.spawn(async move |this, cx| {
             let targets = cx
                 .background_executor()
-                .spawn(async { crate::surfaces::replies() })
+                .spawn(
+                    async move { crate::surfaces::replies(tests_only.then_some("RustBar test")) },
+                )
                 .await;
             let _ = this.update(cx, |s, cx| {
                 s.tools.scanning = false;
@@ -415,7 +478,17 @@ impl Bar {
                     cx.notify();
                     return;
                 };
-                s.tools.status = if targets.is_empty() {
+                let targets = if tests_only {
+                    crate::surfaces::test_chats(targets)
+                } else {
+                    targets
+                };
+                s.tools.status = if tests_only && targets.is_empty() {
+                    s.tr("No unique self-chat test notification").into()
+                } else if tests_only {
+                    s.tr("Check the recipient before sending the test reply")
+                        .into()
+                } else if targets.is_empty() {
                     s.tr("No open reply fields").into()
                 } else {
                     s.tr("Select a notification to check reply support").into()
@@ -485,6 +558,7 @@ impl Bar {
                 if epoch == s.tools.clip_epoch {
                     if ok {
                         s.tools.reply = None;
+                        s.tools.test_chats = false;
                         s.tools.targets.clear()
                     }
                     s.tools.status = s
@@ -502,7 +576,11 @@ impl Bar {
     }
 }
 pub fn landscape(path: Option<&Path>, scene: usize) -> Option<Arc<RenderImage>> {
-    if path.is_none() && scene == 3 {
+    if path.is_none() && scene == 5 {
+        picture(include_bytes!("../assets/orbit.png"))
+    } else if path.is_none() && scene == 4 {
+        picture(include_bytes!("../assets/beacon.png"))
+    } else if path.is_none() && scene == 3 {
         picture(include_bytes!("../assets/metro.png"))
     } else if path.is_none() && scene == 2 {
         picture(include_bytes!("../assets/coast.png"))

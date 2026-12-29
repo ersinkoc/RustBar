@@ -313,13 +313,113 @@ pub fn screens() -> Vec<Screen> {
     out.sort_by_key(|s| (!s.primary, s.work.left, s.work.top));
     out
 }
+
+// Keep the actual input region aligned with the three floating surfaces.
+thread_local! {pub static GLANCE:std::cell::Cell<bool>=const{std::cell::Cell::new(false)};}
+pub const LEFT: f32 = 246.;
+pub const RIGHT: f32 = 298.;
+pub const GAP: f32 = 12.;
+fn shape(hwnd: HWND, w: i32, h: i32, scale: f32, expanded: bool, full: bool) {
+    unsafe {
+        if full && !GLANCE.get() {
+            let _ = SetWindowRgn(hwnd, None, true);
+            return;
+        }
+        let mut origin = POINT::default();
+        let mut frame = RECT::default();
+        if !ClientToScreen(hwnd, &mut origin).as_bool() || GetWindowRect(hwnd, &mut frame).is_err()
+        {
+            return;
+        }
+        let x = origin.x - frame.left;
+        let y = origin.y - frame.top;
+        let scaled = |f: f32| (scale * f).round() as i32;
+        let split = !expanded && w >= scaled(850.);
+        let inset = if split { scaled(8.) } else { 0 };
+        let radius = if split { h - 2 * inset } else { scaled(42.) };
+        let make = |start, end| {
+            CreateRoundRectRgn(
+                x + start,
+                y + inset,
+                x + end + 1,
+                y + h - inset + 1,
+                radius,
+                radius,
+            )
+        };
+        let region = make(0, if split { scaled(LEFT) } else { w });
+        if region.0.is_null() {
+            return;
+        }
+        if split {
+            for part in [
+                make(scaled(LEFT + GAP), w - scaled(RIGHT + GAP)),
+                make(w - scaled(RIGHT), w),
+            ] {
+                if !part.0.is_null() {
+                    let _ = CombineRgn(Some(region), Some(region), Some(part), RGN_OR);
+                    let _ = DeleteObject(part.into());
+                }
+            }
+        }
+        if SetWindowRgn(hwnd, Some(region), true) == 0 {
+            let _ = DeleteObject(region.into());
+        }
+    }
+}
+#[cfg(feature = "visual-tests")]
+pub fn check_islands(id: isize, scale: f32) {
+    unsafe {
+        let hwnd = HWND(id as _);
+        let mut origin = POINT::default();
+        let mut frame = RECT::default();
+        let mut client = RECT::default();
+        assert!(ClientToScreen(hwnd, &mut origin).as_bool());
+        GetWindowRect(hwnd, &mut frame).unwrap();
+        GetClientRect(hwnd, &mut client).unwrap();
+        if (client.right as f32) < 850. * scale {
+            return;
+        }
+        let region = CreateRectRgn(0, 0, 0, 0);
+        let _ = GetWindowRgn(hwnd, region);
+        let hit = |x: i32| {
+            PtInRegion(
+                region,
+                origin.x - frame.left + x,
+                origin.y - frame.top + client.bottom / 2,
+            )
+            .as_bool()
+        };
+        let gaps = [
+            ((LEFT + GAP / 2.) * scale) as i32,
+            client.right - ((RIGHT + GAP / 2.) * scale) as i32,
+        ];
+        assert!(hit(50) && hit(client.right / 2) && hit(client.right - 50));
+        assert!(!hit(gaps[0]) && !hit(gaps[1]));
+        let _ = DeleteObject(region.into());
+    }
+}
 pub fn geometry(expanded: bool, top: bool, screen: Screen) -> (i32, i32, i32, i32, f32) {
     let r = screen.work;
     let scale = screen.scale;
-    let w = (((if expanded { 1220. } else { 1080. }) * scale).round() as i32)
+    let w = (((if expanded && GLANCE.get() {
+        456.
+    } else if expanded {
+        1220.
+    } else {
+        1080.
+    }) * scale)
+        .round() as i32)
         .min(r.right - r.left - 16);
-    let h =
-        (((if expanded { 650. } else { 68. }) * scale).round() as i32).min(r.bottom - r.top - 20);
+    let h = (((if expanded && GLANCE.get() {
+        592.
+    } else if expanded {
+        650.
+    } else {
+        68.
+    }) * scale)
+        .round() as i32)
+        .min(r.bottom - r.top - 20);
     (
         (r.left + r.right - w) / 2,
         if top { r.top + 10 } else { r.bottom - h - 10 },
@@ -357,7 +457,9 @@ pub fn snap(t: &Task, screen: Screen, position: usize) -> bool {
     }
 }
 pub fn place(id: isize, expanded: bool, top: bool, screen: Screen) {
-    let (x, y, w, h, _) = if let Some(r) = crate::taskbar::AREA.get() {
+    let full = crate::taskbar::AREA.get().is_some();
+    let (x, y, w, h, scale) = if let Some(r) = crate::taskbar::AREA.get().filter(|_| !GLANCE.get())
+    {
         let scale = screens()[0].scale;
         let h = r.bottom - r.top
             + if expanded {
@@ -392,6 +494,7 @@ pub fn place(id: isize, expanded: bool, top: bool, screen: Screen) {
             h + dh,
             SWP_NOACTIVATE,
         );
+        shape(hwnd, w, h, scale, expanded, full);
     }
 }
 
@@ -486,6 +589,20 @@ pub fn restore_layout(seats: &[Seat], tasks: &[Task], screens: &[Screen]) -> usi
         }
     }
     count
+}
+
+pub fn utc_offset() -> i32 {
+    use windows::Win32::System::SystemInformation::{GetLocalTime, GetSystemTime};
+    unsafe {
+        let utc = GetSystemTime();
+        let local = GetLocalTime();
+        let minutes = |h: u16, m: u16| i32::from(h) * 60 + i32::from(m);
+        let mut offset = minutes(local.wHour, local.wMinute) - minutes(utc.wHour, utc.wMinute);
+        if local.wDay != utc.wDay {
+            offset += if offset < 0 { 1440 } else { -1440 }
+        }
+        offset
+    }
 }
 
 #[cfg(test)]

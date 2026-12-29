@@ -27,7 +27,13 @@ impl Bar {
             .w(px(if compact { 62. } else { 175. }))
             .flex_shrink_0()
             .h_full()
-            .bg(rgba(0x090b15a0))
+            .bg(if self.prefs.orbit {
+                gradient(0x231e40, 0x100d22)
+            } else if self.prefs.beacon {
+                gradient(0x0d2932, 0x07121a)
+            } else {
+                gradient(0x11192b, 0x080a13)
+            })
             .border_r_1()
             .border_color(rgb(LINE))
             .px(px(10.))
@@ -64,7 +70,11 @@ impl Bar {
                     .justify_start()
                     .gap(px(12.))
                     .px(px(12.))
-                    .when(i == self.tab, |s| s.bg(rgb(tint)))
+                    .when(i == self.tab, |s| {
+                        s.bg(gradient(tint, 0x172137))
+                            .border_l_2()
+                            .border_color(rgb(a))
+                    })
                     .child(glyph(code).text_color(rgb(if i == self.tab { a } else { DIM })))
                     .when(!compact, |d| {
                         d.child(bold(
@@ -78,6 +88,9 @@ impl Bar {
                     })
                     .on_click(cx.listener(move |s, _, _, cx| {
                         s.open_tab(i);
+                        if i == 3 {
+                            s.launcher_icons(cx)
+                        }
                         if i == 7 {
                             s.inspect(cx)
                         }
@@ -118,7 +131,13 @@ impl Bar {
             )
         }
         if self.prefs.motion && self.prefs.wallpaper.is_none() {
-            scene = if self.prefs.coast {
+            scene = if self.prefs.orbit {
+                scene
+                    .child(crate::art::sky())
+                    .child(crate::art::orbital_signal())
+            } else if self.prefs.beacon {
+                scene.child(crate::art::beacon())
+            } else if self.prefs.coast {
                 scene.child(crate::art::reflections())
             } else {
                 scene.child(crate::art::sky())
@@ -137,7 +156,7 @@ impl Bar {
         )
     }
     pub(super) fn home(&self, cx: &mut Context<Self>) -> Div {
-        let (a, _, tint) = self.colors();
+        let (a, signal, tint) = self.colors();
         let now = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
         let day = self.tr([
             "Sunday",
@@ -163,20 +182,9 @@ impl Bar {
             "December",
         ][now.wMonth as usize - 1]);
         let date = format!("{day}   ·   {} {month}", now.wDay);
-        let mut seconds = row().gap(px(3.));
-        for tick in 0..60 {
-            seconds = seconds.child(
-                div()
-                    .rounded_full()
-                    .w(px(2.))
-                    .h(px(if tick % 5 == 0 { 10. } else { 5. }))
-                    .bg(rgba(if tick <= now.wSecond {
-                        (a << 8) | 255
-                    } else {
-                        0xffffff46
-                    })),
-            );
-        }
+        let colors = [a, 0xd3c2ff, 0xffca93, 0x86e5dc, 0xffa4af];
+        let phase = now.wSecond as f32 / 60.;
+        let offset = crate::desktop::utc_offset();
         let mut scenes = row()
             .gap(px(7.))
             .h(px(32.))
@@ -186,14 +194,15 @@ impl Bar {
             .when(self.prefs.wallpaper.is_none(), |r| {
                 r.child(
                     bold(
-                        self.tr(["Twilight", "Aurora", "Coast", "Metro"][self.prefs.scene()]),
+                        self.tr(["Twilight", "Aurora", "Coast", "Metro", "Beacon", "Orbit"]
+                            [self.prefs.scene()]),
                         12.,
                         TEXT,
                     )
                     .mr(px(4.)),
                 )
             });
-        for n in 0..4 {
+        for n in 0..6 {
             let active = self.prefs.wallpaper.is_none() && self.prefs.scene() == n;
             scenes = scenes.child(
                 row()
@@ -228,22 +237,52 @@ impl Bar {
                         .child(scenes),
                 )
                 .child(
-                    col()
-                        .gap(px(3.))
+                    row()
+                        .gap(px(18.))
+                        .child(crate::art::station_clock(
+                            now.wHour,
+                            now.wMinute,
+                            now.wSecond,
+                            a,
+                            signal,
+                        ))
                         .child(
-                            row()
-                                .items_end()
-                                .gap(px(9.))
+                            col()
+                                .justify_center()
                                 .child(
-                                    bold(self.state.time.clone(), 80., TEXT).line_height(px(88.)),
+                                    row()
+                                        .items_end()
+                                        .gap(px(8.))
+                                        .child(
+                                            bold(self.state.time.clone(), 68., TEXT)
+                                                .line_height(px(74.)),
+                                        )
+                                        .child(
+                                            bold(format!("{:02}", now.wSecond), 21., signal)
+                                                .font_family("Cascadia Mono")
+                                                .mb(px(8.)),
+                                        ),
                                 )
                                 .child(
-                                    bold(format!("{:02}", now.wSecond), 24., a)
-                                        .font_family("Cascadia Mono")
-                                        .mb(px(10.)),
+                                    row()
+                                        .gap(px(8.))
+                                        .child(div().rounded_full().size(px(6.)).bg(rgb(0x78edc6)))
+                                        .child(overline(self.tr("Local time"), a))
+                                        .child(
+                                            label(
+                                                format!(
+                                                    "  UTC{}{:02}:{:02}",
+                                                    if offset < 0 { "-" } else { "+" },
+                                                    offset.abs() / 60,
+                                                    offset.abs() % 60
+                                                ),
+                                                11.,
+                                                TEXT,
+                                            )
+                                            .font_family("Cascadia Mono"),
+                                        ),
                                 ),
-                        )
-                        .child(seconds),
+                        ),
                 )
                 .child(
                     row()
@@ -289,7 +328,7 @@ impl Bar {
                         ),
                 ),
         );
-        let mut ribbon = row().gap(px(7.)).h(px(51.)).flex_shrink_0();
+        let mut ribbon = row().gap(px(5.)).h(px(42.)).flex_shrink_0();
         for (i, title, code, count) in [
             (0, "Windows", "\u{e737}", self.state.tasks.len()),
             (4, "Boards", "\u{e80a}", self.prefs.boards.len()),
@@ -313,8 +352,12 @@ impl Bar {
                     .h_full()
                     .rounded(px(14.))
                     .border_1()
-                    .border_color(rgba((hue << 8) | 38))
-                    .bg(gradient(0x202637, 0x151925))
+                    .border_color(rgba((hue << 8) | 22))
+                    .bg(if self.prefs.orbit {
+                        gradient(0x28213f, 0x151527)
+                    } else {
+                        rgb(0x141926).into()
+                    })
                     .child(
                         row()
                             .size(px(28.))
@@ -343,12 +386,37 @@ impl Bar {
             .h(px(197.))
             .flex_shrink_0();
         for (i, name) in ["System", "Focus", "Tasks"].iter().enumerate() {
-            let color = [0x86e5dc, a, 0xd3c2ff][i];
+            let color = [
+                0x86e5dc,
+                a,
+                if self.prefs.beacon {
+                    0xffb29c
+                } else {
+                    0xd3c2ff
+                },
+            ][i];
             let mut tile = card()
                 .flex_1()
                 .min_w_0()
                 .gap(px(9.))
-                .bg(gradient([0x12383e, tint, 0x2d2447][i], 0x111521))
+                .border_color(rgba((color << 8) | 55))
+                .relative()
+                .overflow_hidden()
+                .when(self.prefs.orbit, |tile| {
+                    tile.child(crate::art::contours(color, i))
+                })
+                .bg(gradient(
+                    [
+                        0x12383e,
+                        tint,
+                        if self.prefs.beacon {
+                            0x422d34
+                        } else {
+                            0x2d2447
+                        },
+                    ][i],
+                    0x111521,
+                ))
                 .child(
                     row()
                         .gap(px(9.))
@@ -429,7 +497,13 @@ impl Bar {
             } else {
                 hero.into_any_element()
             })
-            .child(ribbon)
+            .child(
+                col()
+                    .gap(px(4.))
+                    .flex_shrink_0()
+                    .child(crate::art::transit_line(colors, phase))
+                    .child(ribbon),
+            )
             .child(cards)
     }
     fn select_scene(&mut self, n: usize, cx: &mut Context<Self>) {
@@ -809,14 +883,14 @@ impl Bar {
                     crate::integrations::open(&dir);
                 }
             }));
-        let mut scenes = row().gap(px(8.));
-        for (i, title) in ["Twilight", "Aurora", "Coast", "Metro"]
+        let mut scenes = row().gap(px(4.));
+        for (i, title) in ["Twilight", "Aurora", "Coast", "Metro", "Beacon", "Orbit"]
             .into_iter()
             .enumerate()
         {
             scenes = scenes.child(
                 button(("scene", i))
-                    .px(px(15.))
+                    .px(px(5.))
                     .h(px(33.))
                     .bg(rgb(
                         if self.prefs.wallpaper.is_none() && self.prefs.scene() == i {
@@ -842,7 +916,7 @@ impl Bar {
                     |s, _, _, cx| {
                         s.prefs.accent = None;
                         s.prefs.density = 1;
-                        s.select_scene(3, cx)
+                        s.select_scene(5, cx)
                     },
                 )),
             );

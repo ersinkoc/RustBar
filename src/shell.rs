@@ -42,7 +42,7 @@ unsafe extern "system" fn callback(
     unsafe { DefSubclassProc(h, m, w, l) }
 }
 
-pub struct Tray(NOTIFYICONDATAW, bool);
+pub struct Tray(NOTIFYICONDATAW);
 impl Tray {
     pub fn reposition(&self, screen: usize, expanded: bool, top: bool) -> bool {
         // Avoid re-entering the GPUI renderer during a pointer callback.
@@ -88,12 +88,9 @@ impl Tray {
             for (dst, c) in data.szTip.iter_mut().zip("RustBar".encode_utf16()) {
                 *dst = c
             }
-            let tray = Self(data, host.is_none());
+            let tray = Self(data);
             if SetWindowSubclass(data.hWnd, Some(callback), 1, 0).as_bool()
-                && host.map_or_else(
-                    || Shell_NotifyIconW(NIM_ADD, &data).as_bool(),
-                    |h| h.local(data.hWnd, icon, MESSAGE),
-                )
+                && host.is_some_and(|h| h.local(data.hWnd, icon, MESSAGE))
             {
                 Some(tray)
             } else {
@@ -105,9 +102,6 @@ impl Tray {
 impl Drop for Tray {
     fn drop(&mut self) {
         unsafe {
-            if self.1 {
-                let _ = Shell_NotifyIconW(NIM_DELETE, &self.0);
-            }
             let _ = RemoveWindowSubclass(self.0.hWnd, Some(callback), 1);
             let _ = DestroyIcon(self.0.hIcon);
         }

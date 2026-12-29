@@ -393,7 +393,7 @@ impl Bar {
                                         s.tab = 1;
                                         s.unread = false
                                     }
-                                    Action::Launcher => s.tab = 3,
+                                    Action::Launcher => s.navigate(3, cx),
                                     Action::Overview => s.tab = 0,
                                 }
                                 cx.notify()
@@ -494,13 +494,8 @@ impl Bar {
                             .child(bold(self.tr("Open plugins folder"), 13., a))
                             .on_click(cx.listener(|s, _, _, cx| {
                                 if let Some(path) = boards::folder()
-                                    && std::fs::create_dir_all(&path)
-                                        .and_then(|_| {
-                                            std::process::Command::new("explorer.exe")
-                                                .arg(path)
-                                                .spawn()
-                                        })
-                                        .is_err()
+                                    && (std::fs::create_dir_all(&path).is_err()
+                                        || !crate::integrations::open(&path))
                                 {
                                     s.note(s.tr("Could not launch this app").into());
                                     cx.notify()

@@ -1,17 +1,24 @@
 # RustBar
 
-RustBar is a floating Windows 11 dock and desktop dashboard built with Rust, GPUI and Win32. It runs alongside Explorer by default. An optional taskbar mode occupies the existing primary Windows taskbar area for the current session. No service or startup changes are required.
+RustBar is a floating Windows 11 dock and desktop dashboard built with Rust, GPUI and Win32. One executable hosts a native notification area and automatically includes icons from Explorer when available. No service or startup changes are required.
 
 ## Run
 
-Extract the portable archive and open `rustbar.exe`. Select **RustBar** on the dock to expand the dashboard. Use **Quit** at the bottom of the navigation rail to exit. The tray icon toggles the dashboard on left-click and opens **Customize** on right-click.
+Extract the portable archive and open `rustbar.exe`. Select the RustBar mark on the dock to expand the dashboard. Use **Quit** at the bottom of the navigation rail to exit. The tray icon toggles the dashboard on left-click and opens **Customize** on right-click.
 
 ```powershell
 .\rustbar.exe --panel
+.\rustbar.exe --glance
+.\rustbar.exe --launcher
+.\rustbar.exe --commands
+.\rustbar.exe --agenda
+.\rustbar.exe --media
+.\rustbar.exe --quick-tray
+.\rustbar.exe --auto --tray
 .\rustbar.exe --standalone --tray
-.\rustbar.exe --bridge
+.\rustbar.exe --orbit --panel
+.\rustbar.exe --beacon --panel
 .\rustbar.exe --metro --panel
-.\rustbar.exe --bridge --tray
 .\rustbar.exe --coast --panel
 .\rustbar.exe --boards
 .\rustbar.exe --taskbar
@@ -20,11 +27,23 @@ Extract the portable archive and open `rustbar.exe`. Select **RustBar** on the d
 .\rustbar.exe --bottom
 ```
 
+### Floating controls
+
+On displays with at least 850 logical pixels of dock space, RustBar uses three rounded window regions. The spaces between them pass clicks to the desktop. Select the logo for the full dashboard, the status area or clock for **Glance**, the magnifier for the launcher and the chevron for tray controls. The speaker toggles mute. The short bar chart shows CPU samples or recent output peaks during playback. A new alert opens Activity when selected.
+
+**Glance** shows local time, playback controls when a media session is available, a focus timer otherwise, CPU and memory usage, app shortcuts and master volume. The calendar button switches to **Agenda**, with a Monday-first week strip, a focus timer and the shared task list. Click a task to complete it. Use the grid button to go back, Home for the dashboard or Escape to collapse. The compact panel scrolls on short displays.
+
+### Media and motion
+
+Select the music note in Glance, click the cover or launch with --media. The inner arc tracks playback. The outer ring and horizontal bars show the most recent 48 peak readings from the default multimedia output. These reflect the combined output of the device, including other applications. RustBar samples amplitude about every 40 ms while a visible player is running with motion enabled. It never opens the microphone or records audio. When a device is unavailable the trace settles to a flat line. Use the back button or Escape to return to Glance.
+
+New RustBar activity appears as a five-second banner while a panel is open. Click it to open Activity or use × to hide the banner. This keeps the entry in Activity. Turn off **Customize → Motion** to disable animated transitions and the live meter. Windows notifications are read on demand.
+
 The position flags override the saved edge at launch. Combine one with `--panel` to open the dashboard immediately.
 
 ## Home and launcher
 
-Home shows local time, quick actions, live CPU history, the current focus session and your checklist. Start typing on Home to search. Press Enter to open the first result.
+Home shows local time, quick actions, live CPU history, the current focus session and your checklist. Start typing on Home to search. Select Applications, Windows, Shelf, Commands or Calculator. The launcher shows eight results per page. Use the arrow keys to select a result, Page Up and Page Down to move eight places, or Home and End to jump to the ends. Enter opens the selected result. Selecting a category starts a fresh query. The detail panel describes the selected item. Application icons load on demand from local Start menu shortcuts.
 
 | Input | Effect |
 | --- | --- |
@@ -40,11 +59,11 @@ Home shows local time, quick actions, live CPU history, the current focus sessio
 - **Load history** reads up to 25 text items from Windows clipboard history if available. Clicking a row copies the text. **Hide** clears the list in RustBar. The dashboard clears the list on navigation and close. RustBar does not log or persist clipboard content.
 - Drop a folder on **Developer** to choose a project. Refresh reads the current branch, tracked changes and ten recent commits. New terminal sessions start in this directory.
 - Start up to four local ConPTY sessions with PowerShell, CMD, Codex or Claude. Agent buttons launch the corresponding installed CLI from PATH. They use its existing account and settings. Opening the dashboard does not send prompts. Use Page Up / Down for scrollback and Ctrl+Shift+V to paste as a single line. The viewport is 94 × 23 cells with plain text output. Closing a session or quitting RustBar ends its process. Collapsing the dock leaves sessions running.
-- **Studio** offers Twilight, Aurora, Coast and Metro landscapes, an accent palette, three spacing levels and a custom landscape. Drop a PNG or JPEG up to 12 MiB onto Studio. Use the four scene selectors on Home to change landscapes. New profiles start in Metro. Existing scene choices are preserved. Coast features animated water reflections. The other built-in scenes use a moving night sky. Motion effects are controlled in **Customize**. HTTPS data sources are disabled by default. See [PLUGINS.md](PLUGINS.md).
+- **Studio** offers Twilight, Aurora, Coast, Metro, Beacon and Orbit landscapes, an accent palette, three spacing levels and a custom landscape. Drop a PNG or JPEG up to 12 MiB onto Studio. Use the six scene selectors on Home to change landscapes. New profiles start in Orbit, a mountain observatory scene with animated radio waves and star trails. Beacon features a sweeping lantern and coastal reflections. The station clock shows local time alongside the UTC offset. The marker on the line above the shortcuts moves once per second. Existing scene choices are preserved. Coast features animated water reflections. Twilight, Aurora and Metro use a moving night sky. Motion effects are controlled in **Customize**. HTTPS data sources are disabled by default. See [PLUGINS.md](PLUGINS.md).
 
 ## Boards
 
-Open the grid icon on the dock or launch with `--boards`. Studio and Monitor are starting layouts. Create up to 12 named boards with six slots each. Use the arrows or Left and Right keys to change pages. Select a board title to rename it. Enter saves and Escape cancels. Deleting a page requires a second click.
+Select Boards in the dashboard or launch with `--boards`. Studio and Monitor are starting layouts. Create up to 12 named boards with six slots each. Use the arrows or Left and Right keys to change pages. Select a board title to rename it. Enter saves and Escape cancels. Deleting a page requires a second click.
 
 - Drag a card by its heading onto another card to exchange their positions. Drag a pinned executable over a different pin to swap their dock order.
 - Use the three dots to choose from ten built-in widgets or local data plugins. The [plugin guide](PLUGINS.md) includes the JSON protocol and a live system drive example.
@@ -54,24 +73,38 @@ Open the grid icon on the dock or launch with `--boards`. Studio and Monitor are
 
 ## Optional taskbar mode
 
-Choose **Customize → Use as taskbar** or launch with `--taskbar`. RustBar takes the primary bottom taskbar's existing strip. Secondary Windows taskbars stay in place. The normal floating position is retained. The mode is session-only and requires a visible, supported bottom taskbar with a matching work area. An incompatible configuration leaves the dock floating.
-
-Choose **Restore Windows taskbar** under Customize, switch display or edge, run `rustbar.exe --restore` from the same installation, or quit RustBar to return to the native bar. Explorer stays running under RustBar. If RustBar exits unexpectedly, the native surface is immediately exposed. No replacement shell is installed.
+Choose **Customize → Use as taskbar** or launch with --taskbar. Automatic mode follows a supported primary bottom taskbar when present. Without a compatible taskbar, RustBar places a strip 52 logical pixels high at the bottom of the work area. RustBar keeps the current layout mode during a shell restart. Secondary monitors keep their current bars. Use **Restore Windows taskbar**, launch with --restore from the same installation, or quit RustBar to return to floating mode. RustBar does not replace the configured Windows shell.
 
 ## Independent notification area
 
-The tray provider and the full-width taskbar layout are separate choices. Open **System tray → Independent tray** or use `--standalone --tray`. The control in the panel saves the preference. The command line overrides it for one run. Choose **Automatic tray** or launch with `--bridge` to return to the Windows integration.
+New profiles use **Automatic**. Select **System tray → Automatic** to change a saved Direct or Local preference. Use --auto for a one-run override. The older --bridge flag remains an alias. When the tray owner changes, RustBar invalidates pending scans and retains direct clients. Explorer retains ownership of its existing registrations.
 
 - **No existing shell tray at startup.** RustBar creates its own Windows tray host and accepts standard Shell_NotifyIcon registrations. It stores icons, tooltips, visibility, notification versions and callback identifiers in memory. It routes clicks to the owning window and retires dead clients. This mode does not need Explorer, UI Automation or DWM thumbnail crops for tray items.
-- **Explorer already running.** The independent provider uses the separate RustBar_TrayHost endpoint. Only direct clients and RustBar itself appear. Existing Explorer registrations cannot migrate automatically. A sample is included in [examples/direct_client.rs](examples/direct_client.rs). While RustBar is running in this mode, run `cargo run --release --example direct_client` from the source checkout or launch `examples\direct_client.exe` from the portable package.
+- **Explorer already running.** RustBar keeps a private RustBar_TrayHost endpoint for direct clients and mirrors accessible Explorer controls in Automatic mode. A sample is included in [examples/direct_client.rs](examples/direct_client.rs). While RustBar is running in this mode, run `cargo run --release --example direct_client` from the source checkout or launch `examples\direct_client.exe` from the portable package.
 - **Display area.** In independent mode, `--taskbar` places a full-width strip at the bottom of the primary work area. It leaves the system work area unchanged. RustBar does not stop Explorer, modify the Windows shell registry or install a system-wide hook.
 - **Compatibility.** The transport uses Windows-specific, undocumented notification packet layouts. The tested paths include add, modify, delete, hide, show, version 4, basic balloon text and callback dispatch. Full legacy shell services, appbar negotiation, every balloon event and icon rectangle queries are outside this implementation. See [TRAY.md](TRAY.md).
 
-The compact control panel includes master volume, mute, power and connectivity information when there are six or fewer items on the page. Volume changes only when you use a control.
+Select **Local** or launch with --local-tray to combine direct clients with cached overflow images without polling Explorer. **Direct** skips both Explorer discovery and the icon cache. On a desktop without a shell tray the native host also listens on the private endpoint. Both endpoints share the same registration table.
+
+Use the arrow next to a direct icon to move it to Overflow or return it to the dock pool. This lasts for the current registration. Right-clicking that icon still uses its original application callback in every mode.
+
+Click the floating dock chevron or run --quick-tray for a compact grid of twelve icons per page. Select a source count to filter, type to search, use the arrows to change pages, or expand the panel to manage pins and providers. The compact view includes audio, power and connectivity controls. Volume changes only when you use a control.
+
+### Standard Windows clients
+
+When RustBar owns a vacant Windows tray endpoint it announces creation using the [Windows taskbar creation message](https://learn.microsoft.com/en-us/windows/win32/shell/taskbar#taskbar-creation-notification). An existing application can re-register through Shell_NotifyIcon without using a RustBar integration. For one minute after acquiring the endpoint, RustBar can also accept a complete icon refresh from a running application. A partial update or historical image is insufficient. Neither technique takes records from an active Explorer process. Applications that remain silent must register again before RustBar can host them.
+
+The tray header identifies the current host and separates native entries, live Explorer controls and cached images. When RustBar is the host, Registered counts visible standard registrations and Recovered counts the subset rebuilt from complete refreshes.
+
+### Cooperating applications
+
+Applications can move an existing icon they own from Windows to RustBar with the [registration client](client/registration.rs). The [handoff example](examples/handoff.rs) registers a Windows icon, follows the RustBar host and restores the Windows icon on return. Run examples\handoff.exe while RustBar and Explorer are both open. The example uses its own temporary icon for 14 seconds. See [the ownership and recovery guide](TRAY.md#cooperative-handoff) for details. Other applications keep their registrations and remain available through Automatic mode where Windows exposes them.
 
 ## Automatic tray
 
-With Explorer running, **Automatic tray** combines existing Windows controls with direct registrations by default, even while the dashboard is closed. Switching modes retains direct clients. RustBar displays live DWM crops of the primary notification area and any open overflow surface. Windows UI Automation provides the control identities and actions. Open **System tray** from the navigation rail or the dock chevron. Click to invoke, right-click for the context menu and use the pin to prioritize an item. The panel pages through available controls in groups of twelve. Filter by source or pinned status, type to search tooltips and press Escape to clear. Left and Right change pages. A floating dock prioritizes favorites and fills spare slots with live controls, up to five on wide displays. Taskbar mode shows up to 32 entries depending on available width. Pin labels are saved locally.
+With Explorer running, **Automatic** combines existing Windows controls with direct registrations by default, even while the dashboard is closed. Switching modes retains direct clients. RustBar displays live DWM crops of the primary notification area and any open overflow surface. Windows UI Automation provides the control identities and actions. Open **System tray** from the navigation rail or the dock chevron. Click to invoke, right-click for the context menu and use the pin to prioritize an item. The panel pages through available controls in groups of twelve. Filter by source or pinned status, type to search tooltips and press Escape to clear. Left and Right change pages. A floating dock prioritizes favorites and fills spare slots with live controls, up to five on wide displays. Taskbar mode shows up to 32 entries depending on available width. Pin labels are saved locally.
+
+Use **Overflow** to see hidden controls and cached icons. Automatic mode checks Windows icon identifiers against Shell_NotifyIconGetRect. Multiple verified registrations from one executable can appear separately. **Windows verified** means that Windows resolved the registration on the last scan. Windows still owns it and the image may be cached. Left-click or right-click requests the original action after RustBar matches the current icon location to one live overflow control twice. Windows may briefly show the overflow. If there is no verified location, left-click can focus an existing window and right-click can use an exact unique tooltip. Local mode uses window shortcuts only. RustBar never starts an executable from a cached path.
 
 Explorer retains ownership of its registrations. Providers that do not expose an invoke pattern, closed overflow windows, apps with inaccessible context menus and secondary notification areas can require the native taskbar. Use **Restore Windows taskbar** if needed.
 
@@ -80,10 +113,10 @@ Explorer retains ownership of its registrations. Providers that do not expose an
 - **Windows** lists five windows per page. Type to filter by title or application. Left and Right change pages. Enter activates the first result on the current page. Escape clears a query or closes the panel.
 - **Window management** uses DWM thumbnails. Hover over a window row or a running app icon while Windows is open. Click the preview to switch. Snap left, Fill and Snap right move the selected window to the chosen display. Fill uses the display work area. Clicking the active task minimizes it.
 - **Pins** keep up to six desktop executables on the dock. Use the pin beside a window title. Select a pinned icon to switch to an existing window or start the executable. Remove a pin in Customize. Pins store executable paths without launch arguments.
-- **Launcher** indexes local Start menu shortcuts for the current user and all users at startup. Type one or more words and press Enter to open the first match. Quick access includes File Explorer, Task Manager and Windows settings.
+- **Launcher** indexes local Start menu shortcuts for the current user and all users at startup. Type one or more words and press Enter to open the selected match. Quick access includes Shelf, Task Manager and Windows settings.
 - **Focus** supports 15, 25 and 50 minute sessions, pause, resume and reset. Changing duration resets the session. The dock shows the countdown while the dashboard is closed.
 - **Media** reads the current Windows media session. Cover art, a cover-derived accent, elapsed time, duration, ten-second seeks, previous, play or pause and next depend on the active player. RustBar does not provide audio content.
-- **Activity** retains the last 24 media changes, completed focus sessions and relevant errors in memory. An unread event takes priority in the dock status area. Select the status area to read it. Use **Read notifications** to request a Windows notification snapshot. Open the source application with the arrow or dismiss a notification with ×. Windows controls permission. Use **Find replies** for interactive Windows controls.
+- **Activity** retains the last 24 media changes, completed focus sessions and relevant errors in memory. An unread event takes priority in the dock status area. Select Activity in Glance to read it. Use **Read notifications** to request a Windows notification snapshot. Open the source application with the arrow or dismiss a notification with ×. Windows controls permission. Use **Find replies** for interactive Windows controls.
 - **System** shows CPU usage over the last 40 samples and current physical memory usage. Sampling runs roughly once per second.
 
 ## Reply from RustBar
@@ -95,9 +128,13 @@ Explorer retains ownership of its registrations. Providers that do not expose an
 
 This workflow uses the visible Windows UI. It is separate from the optional packaged notification listener. Hidden or withdrawn cards, changes to UI Automation labels, different languages, focus restrictions and ambiguous matches can block it. Drafts and notification text are not saved to settings. Leaving the view clears the local list and draft.
 
+### Personal chat checks
+
+Use **Activity → Test chats** with an incoming notification containing the exact message “RustBar test”. The filter accepts a single matching marker per application under recognized English or Turkish WhatsApp self-chat and Telegram Saved Messages labels. Names alone cannot prove ownership. Inspect the recipient in the normal reply editor before sending the prepared draft. No test scan sends anything. Some apps suppress notifications for self-messages or use their own popups. A missing notification leaves the test unverified.
+
 ## Personalization
 
-Open **Customize** to choose Violet, Lagoon or Ember, switch between Mica, Acrylic and Solid, disable motion, change the display or edge and toggle individual widgets. Display cycles through connected monitors. One dock is active at a time. Windows from every monitor appear in the same list.
+Open **Customize** to choose Violet, Lagoon, Ember, Metro, Beacon or Orbit, switch between Mica, Acrylic and Solid, disable motion, change the display or edge and toggle individual widgets. Display cycles through connected monitors. One dock is active at a time. Windows from every monitor appear in the same list.
 
 English is the default. Turkish is available in **Customize → Language**. Preferences, pins, board definitions, checklist text, project and wallpaper paths, shelf references and layout paths and rectangles are stored in `%LOCALAPPDATA%\RustBar\settings.json`. Activity, window titles, previews and focus sessions are not persisted by RustBar. Close the app before editing the file.
 
@@ -113,6 +150,8 @@ cargo build --release --locked
 .\target\release\rustbar.exe --panel
 ```
 
+Run .\packaging\portable.ps1 to build and verify one portable ZIP. The same executable supports all tray modes.
+
 ## Windows notification access
 
 The portable executable does not carry package identity. The optional MSIX manifest declares the Windows userNotificationListener capability. Run `.\packaging\build.ps1` after compiling the release executable with the Windows SDK installed.
@@ -124,9 +163,13 @@ This produces an unsigned package. Installation requires appropriate signing and
 Run the following separately in an interactive Windows desktop session. Ordinary tests skip desktop fixtures and real model sessions.
 
 ```powershell
+cargo test --release --locked explorer_menu_fixture -- --ignored --nocapture
+cargo test --release --locked closed_inventory -- --ignored --nocapture
 cargo test --release --locked real_explorer_merge -- --ignored --nocapture
 cargo test --release --locked tray_inventory -- --ignored --nocapture
 cargo test --release --locked native_shell_cycle -- --ignored --nocapture
+cargo test --release --locked shortcut_inventory -- --ignored --nocapture
+cargo test --release --locked output_meter -- --ignored --nocapture
 cargo test --release --locked messaging_preflight -- --ignored --nocapture
 .\packaging\test-reply.ps1
 .\packaging\test-toast.ps1
@@ -146,7 +189,14 @@ The native tray test creates a disposable Windows desktop, leaves the current de
 | src/integrations.rs | Windows clipboard history and notification listener |
 | src/workbench.rs and src/view/studio.rs | Workspace state, dashboard, shell, shelf, Git tools and theme controls |
 | src/services.rs | Opt-in HTTPS feeds and JSON field mapping |
+| src/meter.rs | Windows output peak sampling and decay |
+| src/view/motion.rs | Media visualizer and animated notification surface |
+| src/view/launch.rs | Keyboard selection, result grid and shortcut previews |
+| src/view/pocket.rs | Compact tray grid, source filters and quick controls |
+| src/view/glance.rs | Compact media, focus, calendar, task and audio controls |
+| src/overflow.rs | Read-only overflow images and running executable matching |
 | src/tray_catalog.rs | Automatic discovery results, ordering and stale scan rejection |
+| client/registration.rs | Cooperative ownership handoff for a caller-owned Windows tray icon |
 | src/native_tray.rs | Native registration host, tray protocol and isolated desktop tests |
 | src/controls.rs | Audio endpoint, power and network status |
 | src/taskbar.rs | Taskbar mode and visibility recovery |

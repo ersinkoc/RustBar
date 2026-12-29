@@ -20,3 +20,17 @@ fn translations_match() {
     assert!(LANGUAGES[0].keys().eq(LANGUAGES[1].keys()));
     assert!(LANGUAGES.iter().all(|l| l.values().all(|v| !v.is_empty())));
 }
+
+#[test]
+fn weekday_abbreviations_are_distinct() {
+    for catalog in LANGUAGES.iter() {
+        let labels = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(|key| &catalog[key]);
+        assert_eq!(
+            labels
+                .into_iter()
+                .collect::<std::collections::HashSet<_>>()
+                .len(),
+            7
+        );
+    }
+}
