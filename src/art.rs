@@ -15,6 +15,7 @@ pub fn horizon(theme: usize) -> impl IntoElement {
                 (0xffcb98, 0x765dba, 0x443477, 0x241d49),
                 (0xffe6a3, 0x207c92, 0x165869, 0x102d43),
                 (0xffda83, 0xc45c66, 0x843d56, 0x472640),
+                (0xffcc9a, 0x666dce, 0x394493, 0x1b2b55),
             ][theme];
             for i in 1..36 {
                 let star = Bounds::new(
@@ -234,6 +235,44 @@ pub fn sky() -> impl IntoElement {
                                     )
                                 }
                             }
+                        }
+                    },
+                )
+                .size_full(),
+            )
+        },
+    )
+}
+
+/// A small field of wind ripples. The brightest crest follows the sun.
+pub fn reflections() -> impl IntoElement {
+    div().absolute().inset_0().with_animation(
+        "harbor-light",
+        Animation::new(std::time::Duration::from_secs(14)).repeat(),
+        |layer, t| {
+            layer.child(
+                canvas(
+                    |_, _, _| (),
+                    move |bounds, _, window, _| {
+                        for n in 0..53 {
+                            let v = ((n * 41) % 97) as f32 / 97.;
+                            let x =
+                                0.704 + (((n * 67) % 103) as f32 / 103. - 0.5) * (0.065 + v * 0.13);
+                            let angle =
+                                std::f32::consts::TAU * (t * (2 + n % 4) as f32 + n as f32 * 0.113);
+                            let y = 0.774 + 0.192 * v + angle.sin() * 0.008;
+                            let light = ((angle.cos() + 1.) * 0.5).powi(5);
+                            let p = point(
+                                bounds.origin.x + bounds.size.width * (x + angle.sin() * 0.003),
+                                bounds.origin.y + bounds.size.height * y,
+                            );
+                            window.paint_quad(
+                                fill(
+                                    Bounds::new(p, size(px(1.5 + light * (3. + 7. * v)), px(1.1))),
+                                    rgba(0xfff3bf00 | (light * 210.) as u32),
+                                )
+                                .corner_radii(px(1.)),
+                            );
                         }
                     },
                 )

@@ -14,12 +14,17 @@ use std::{
 
 #[derive(Default)]
 pub struct Tools {
+    pub controls: crate::controls::Status,
+    pub polling: bool,
+    pub audio_queue: std::collections::VecDeque<crate::controls::Change>,
     pub clips: Vec<String>,
     pub notices: Vec<Notice>,
     pub trays: Vec<crate::surfaces::Item>,
-    pub tray_pending: bool,
+    pub catalog: crate::tray_catalog::Catalog,
     pub tray_page: usize,
+    pub tray_filter: usize,
     pub tray_tiles: Vec<std::rc::Rc<std::cell::RefCell<crate::shell::Preview>>>,
+    pub message_app: Option<&'static str>,
     pub targets: Vec<crate::surfaces::Target>,
     pub reply: Option<Reply>,
     pub sending: bool,
@@ -194,48 +199,102 @@ impl Bar {
         })
         .detach();
     }
+    pub fn filtered_tray(&self) -> Vec<&crate::surfaces::Item> {
+        let q = crate::model::normalize(&self.query);
+        self.tools
+            .trays
+            .iter()
+            .filter(|item| {
+                let source = match self.tools.tray_filter {
+                    1 => item.native,
+                    2 => !item.native,
+                    3 => self.prefs.favorites.contains(&item.label()),
+                    _ => true,
+                };
+                source && (q.is_empty() || crate::model::normalize(&item.name).contains(&q))
+            })
+            .collect()
+    }
+    pub fn reconcile_tray(&mut self, cx: &mut Context<Self>) {
+        let direct = self.host.as_ref().map(|h| h.items()).unwrap_or_default();
+        let items = self.tools.catalog.merge(direct, &self.prefs.favorites);
+        for pic in self.tools.trays.iter().filter_map(|i| i.picture.as_ref()) {
+            if !items
+                .iter()
+                .filter_map(|i| i.picture.as_ref())
+                .any(|new| Arc::ptr_eq(pic, new))
+            {
+                cx.drop_image(pic.clone(), None);
+            }
+        }
+        self.tools.trays = items;
+        self.tools.tray_page = self
+            .tools
+            .tray_page
+            .min(self.filtered_tray().len().saturating_sub(1) / 12);
+    }
     pub fn read_tray(
         &mut self,
-        action: Option<(crate::surfaces::Identity, bool)>,
+        action: Option<(crate::surfaces::Identity, bool, bool)>,
         cx: &mut Context<Self>,
     ) {
-        let invoke = action.is_some();
-        if !invoke && self.tools.tray_pending {
+        if let Some((key, context, native)) = action {
+            if !self
+                .tools
+                .trays
+                .iter()
+                .any(|i| i.key == key && i.native == native)
+            {
+                return;
+            }
+            if native {
+                if !self
+                    .host
+                    .as_ref()
+                    .is_some_and(|host| host.click(&key, context))
+                {
+                    self.note(self.tr("Tray action unavailable").into())
+                }
+                cx.notify();
+            } else if self.auto_tray {
+                cx.spawn(async move |this, cx| {
+                    let result = cx
+                        .background_executor()
+                        .spawn(async move { crate::surfaces::tray(Some((key, context))) })
+                        .await;
+                    if result.is_err() {
+                        let _ = this.update(cx, |s, cx| {
+                            s.note(s.tr("Tray action unavailable").into());
+                            cx.notify()
+                        });
+                    }
+                })
+                .detach();
+            }
             return;
         }
-        if !invoke {
-            self.tools.tray_pending = true
+        self.reconcile_tray(cx);
+        cx.notify();
+        if !self.auto_tray || self.tools.catalog.scanning {
+            return;
         }
+        self.tools.catalog.scanning = true;
+        let generation = self.tools.catalog.generation;
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
-                .spawn(async move { crate::surfaces::tray(action) })
+                .spawn(async { crate::surfaces::tray(None).ok() })
                 .await;
-            let _ = this.update(cx, |s, cx| {
-                if !invoke {
-                    s.tools.tray_pending = false;
-                    if let Ok(mut items) = result {
-                        items.sort_by_key(|item| {
-                            s.prefs
-                                .favorites
-                                .iter()
-                                .position(|k| k == &item.label())
-                                .unwrap_or(usize::MAX)
-                        });
-                        s.tools.trays = items;
-                        s.tools.tray_page = s
-                            .tools
-                            .tray_page
-                            .min(s.tools.trays.len().saturating_sub(1) / 12);
-                    }
-                } else if result.is_err() {
-                    s.note(s.tr("Tray action unavailable").into())
+            let _ = this.update(cx, |bar, cx| {
+                if bar.tools.catalog.finish(generation, result) {
+                    bar.reconcile_tray(cx);
+                    cx.notify()
                 }
-                cx.notify()
             });
         })
         .detach();
     }
+
     pub fn refresh_services(&mut self, cx: &mut Context<Self>) {
         if self.tools.loading || !self.prefs.services {
             return;
@@ -339,18 +398,23 @@ impl Bar {
         let epoch = self.tools.clip_epoch;
         self.tools.status = self.tr("Looking for reply fields").into();
         self.tools.targets.clear();
+        self.tools.message_app = None;
         cx.notify();
         cx.spawn(async move |this, cx| {
             let targets = cx
                 .background_executor()
                 .spawn(async { crate::surfaces::replies() })
-                .await
-                .unwrap_or_default();
+                .await;
             let _ = this.update(cx, |s, cx| {
                 s.tools.scanning = false;
                 if s.tab != 1 || !s.expanded || s.tools.clip_epoch != epoch {
                     return;
                 }
+                let Ok(targets) = targets else {
+                    s.tools.status = s.tr("Notification Center unavailable").into();
+                    cx.notify();
+                    return;
+                };
                 s.tools.status = if targets.is_empty() {
                     s.tr("No open reply fields").into()
                 } else {
@@ -437,8 +501,12 @@ impl Bar {
         .detach()
     }
 }
-pub fn landscape(path: Option<&Path>, aurora: bool) -> Option<Arc<RenderImage>> {
-    if path.is_none() && aurora {
+pub fn landscape(path: Option<&Path>, scene: usize) -> Option<Arc<RenderImage>> {
+    if path.is_none() && scene == 3 {
+        picture(include_bytes!("../assets/metro.png"))
+    } else if path.is_none() && scene == 2 {
+        picture(include_bytes!("../assets/coast.png"))
+    } else if path.is_none() && scene == 1 {
         picture(include_bytes!("../assets/aurora.png"))
     } else {
         wallpaper(path)

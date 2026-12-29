@@ -10,13 +10,15 @@ use windows::{
     core::{BSTR, Interface, Result, w},
 };
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Identity {
     pub source: isize,
     pub runtime: Vec<i32>,
 }
 #[derive(Clone)]
 pub struct Item {
+    pub native: bool,
+    pub picture: Option<std::sync::Arc<gpui::RenderImage>>,
     pub key: Identity,
     pub name: String,
     pub crop: RECT,
@@ -150,6 +152,8 @@ pub fn tray(invoke: Option<(Identity, bool)>) -> Result<Vec<Item>> {
                     "\u{e74c}"
                 };
                 list.push(Item {
+                    native: false,
+                    picture: None,
                     key,
                     name,
                     crop,
@@ -174,6 +178,22 @@ pub struct Target {
     pub lines: Vec<String>,
 }
 
+pub fn app_matches(header: &str, app: &str) -> bool {
+    let name = header.trim();
+    name.eq_ignore_ascii_case(app)
+        || matches!(
+            (app, name),
+            ("WhatsApp", "WhatsApp Beta" | "WhatsApp Desktop")
+                | ("Telegram", "Telegram Desktop" | "Telegram Beta")
+        )
+}
+impl Target {
+    pub fn matches_app(&self, app: &str) -> bool {
+        self.card
+            .as_ref()
+            .is_some_and(|c| app_matches(&c.header, app))
+    }
+}
 fn shell_windows() -> Vec<HWND> {
     // EnumWindows skips some WinRT surfaces, including notification popups.
     let mut result = Vec::new();
@@ -443,7 +463,16 @@ pub fn replies() -> Result<Vec<Target>> {
     let _apt = Apartment::enter()?;
     let api = automation()?;
     let _center = Center::show(&api)?;
-    let choices = cards(&api)?;
+    // Notification Center may expose its calendar before the list is populated.
+    // Retry only discovery, never expansion, text entry or submission.
+    let mut choices = cards(&api)?;
+    for _ in 0..4 {
+        if !choices.is_empty() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(180));
+        choices = cards(&api)?;
+    }
     let mut targets = Vec::new();
     for choice in choices {
         let Some(key) = id(&choice.list_item, choice.host) else {
@@ -722,6 +751,95 @@ mod tests {
             received.as_deref() == Some("RUSTBAR-LOCAL-OK")
         );
         assert_eq!(received.as_deref(), Some("RUSTBAR-LOCAL-OK"));
+        Ok(())
+    }
+    fn self_test(card: &Card, app: &str) -> bool {
+        if !app_matches(&card.header, app)
+            || !card.text.iter().any(|line| line.trim() == "RustBar test")
+        {
+            return false;
+        }
+        let Some(title) = card.text.first().map(|line| line.trim()) else {
+            return false;
+        };
+        match app {
+            "WhatsApp" => {
+                matches!(
+                    title,
+                    "Message yourself" | "Kendine mesaj gönder" | "Kendinize mesaj gönderin"
+                ) || [" (You)", " (Siz)", " (Sen)"]
+                    .iter()
+                    .any(|end| title.ends_with(end))
+            }
+            "Telegram" => matches!(
+                title,
+                "Saved Messages" | "Kayıtlı Mesajlar" | "Kayıtlı mesajlar"
+            ),
+            _ => matches!(
+                title,
+                "My Notes" | "Notlarım" | "Message yourself" | "Kendine mesaj gönder"
+            ),
+        }
+    }
+
+    #[test]
+    fn self_test_requires_source_title_and_exact_marker() {
+        let mut card = Card {
+            header: "Telegram Desktop".into(),
+            text: vec!["Kayıtlı Mesajlar".into(), "RustBar test".into()],
+            stamp: String::new(),
+        };
+        assert!(self_test(&card, "Telegram"));
+        assert!(!self_test(&card, "WhatsApp"));
+        card.header = "Other Telegram".into();
+        assert!(!self_test(&card, "Telegram"));
+        card.header = "WhatsApp".into();
+        card.text.insert(0, "Private (Siz)".into());
+        assert!(self_test(&card, "WhatsApp"));
+        card.text[0] = "Other".into();
+        assert!(!self_test(&card, "WhatsApp"));
+        card.text[0] = "Private (You)".into();
+        card.text[2].push('!');
+        assert!(!self_test(&card, "WhatsApp"));
+    }
+
+    #[test]
+    #[ignore = "Checks visible self-chat test notifications without sending messages"]
+    fn messaging_preflight() -> Result<()> {
+        let targets = replies()?;
+        for app in [
+            "WhatsApp",
+            "Telegram",
+            "Viber",
+            "Microsoft Teams",
+            "Signal",
+            "Discord",
+        ] {
+            let cards = targets
+                .iter()
+                .filter(|t| t.matches_app(app))
+                .collect::<Vec<_>>();
+            let markers = cards
+                .iter()
+                .filter(|t| t.lines.iter().any(|l| l.trim() == "RustBar test"))
+                .count();
+            let matches = cards
+                .iter()
+                .filter(|t| t.card.as_ref().is_some_and(|c| self_test(c, app)))
+                .collect::<Vec<_>>();
+            eprintln!(
+                "{app}: cards={}, markers={markers}, matching self-test cards={}",
+                cards.len(),
+                matches.len()
+            );
+            if matches.len() == 1 && markers == 1 {
+                let target = prepare(matches[0])?;
+                assert!(target.lines.iter().any(|l| l.trim() == "RustBar test"));
+                eprintln!("{app}: native reply control verified; no message sent")
+            } else if matches!(app, "WhatsApp" | "Telegram") {
+                eprintln!("{app}: SKIPPED, no unique self-chat marker");
+            }
+        }
         Ok(())
     }
 }

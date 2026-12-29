@@ -216,7 +216,7 @@ fn path_icon(buf: &[u16]) -> Option<Arc<RenderImage>> {
     }
 }
 
-fn render_icon(icon: HICON) -> Option<Arc<RenderImage>> {
+pub(crate) fn render_icon(icon: HICON) -> Option<Arc<RenderImage>> {
     // A top-down 32-bit DIB uses GPUI's BGRA byte order. Copy before releasing GDI objects.
     unsafe {
         let info = BITMAPINFO {

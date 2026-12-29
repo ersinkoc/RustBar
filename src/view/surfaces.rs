@@ -4,6 +4,16 @@ use crate::surfaces::Item;
 impl Bar {
     fn tray_picture(&self, item: &Item, slot: usize, d: f32) -> Div {
         let live = self.tools.tray_tiles[slot].clone();
+        if item.native {
+            live.borrow_mut().clear();
+            return row().size(px(d)).justify_center().child(
+                if let Some(picture) = &item.picture {
+                    img(picture.clone()).size(px(d)).into_any_element()
+                } else {
+                    glyph(item.code).into_any_element()
+                },
+            );
+        }
         if item.wide {
             live.borrow_mut().clear();
             return row()
@@ -40,22 +50,24 @@ impl Bar {
             )
     }
     fn tray_action(&self, item: &Item, slot: usize, cx: &mut Context<Self>) -> Stateful<Div> {
+        let native = item.native;
+        let own = item.native && item.key.source == self.id;
         let key = item.key.clone();
         let other = key.clone();
         button(("tray-control", slot))
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(move |s, _, _, cx| {
-                    s.read_tray(Some((other.clone(), true)), cx);
-                    if s.expanded {
+                    s.read_tray(Some((other.clone(), true, native)), cx);
+                    if s.expanded && !own {
                         s.toggle()
                     }
                     cx.notify()
                 }),
             )
             .on_click(cx.listener(move |s, _, _, cx| {
-                s.read_tray(Some((key.clone(), false)), cx);
-                if s.expanded {
+                s.read_tray(Some((key.clone(), false, native)), cx);
+                if s.expanded && !own {
                     s.toggle()
                 }
                 cx.notify()
@@ -63,7 +75,7 @@ impl Bar {
     }
     pub(super) fn dock_tray(&self, n: usize, cx: &mut Context<Self>) -> Div {
         let mut strip = row().gap(px(2.)).flex_shrink_0().when(n > 0, |s| {
-            s.px(px(5.)).py(px(2.)).rounded(px(11.)).bg(rgb(0xe9ebf1))
+            s.px(px(5.)).py(px(2.)).rounded(px(11.)).bg(rgb(0x22283b))
         });
         for (i, item) in self.tools.trays.iter().take(n).enumerate() {
             strip = strip.child(
@@ -90,22 +102,244 @@ impl Bar {
                 })),
         )
     }
+    fn quick_controls(&self, cx: &mut Context<Self>) -> Div {
+        use crate::controls::Change;
+        let (a, b, tint) = self.colors();
+        let sys = &self.tools.controls;
+        let (volume, muted) = sys.audio.unwrap_or((0, false));
+        let volume_label = if sys.audio.is_none() {
+            "—".to_string()
+        } else if muted {
+            self.tr("Muted").into()
+        } else {
+            format!("{volume}%")
+        };
+        let audio = card()
+            .flex_1()
+            .gap(px(12.))
+            .bg(gradient(tint, BG))
+            .child(
+                row()
+                    .justify_between()
+                    .child(bold(self.tr("Audio"), 15., TEXT))
+                    .child(bold(volume_label, 18., a)),
+            )
+            .child(meter(if muted { 0 } else { volume as u32 }, a))
+            .child(
+                row()
+                    .gap(px(8.))
+                    .child(
+                        button("quieter")
+                            .flex_1()
+                            .h(px(32.))
+                            .bg(rgba(0xffffff0e))
+                            .child(glyph("\u{e949}"))
+                            .on_click(
+                                cx.listener(|s, _, _, cx| s.controls(Change::Adjust(-0.05), cx)),
+                            ),
+                    )
+                    .child(
+                        button("mute")
+                            .flex_1()
+                            .h(px(32.))
+                            .bg(rgba(0xffffff14))
+                            .child(glyph(if muted { "\u{e74f}" } else { "\u{e767}" }))
+                            .on_click(cx.listener(|s, _, _, cx| s.controls(Change::Mute, cx))),
+                    )
+                    .child(
+                        button("louder")
+                            .flex_1()
+                            .h(px(32.))
+                            .bg(rgba(0xffffff0e))
+                            .child(glyph("\u{e948}"))
+                            .on_click(
+                                cx.listener(|s, _, _, cx| s.controls(Change::Adjust(0.05), cx)),
+                            ),
+                    ),
+            );
+        let mut line = row().items_stretch().gap(px(12.)).h(px(132.)).child(audio);
+        for (i, key, code, detail, uri, color, bg) in [
+            (
+                0,
+                "Network",
+                "\u{e774}",
+                sys.network,
+                "ms-settings:network",
+                b,
+                0x163537,
+            ),
+            (
+                1,
+                "Power",
+                "\u{e945}",
+                sys.power,
+                "ms-settings:powersleep",
+                0xd3c2ff,
+                0x30284b,
+            ),
+        ] {
+            line = line.child(
+                card()
+                    .flex_1()
+                    .bg(gradient(bg, BG))
+                    .justify_between()
+                    .child(
+                        row()
+                            .gap(px(9.))
+                            .child(glyph(code).text_color(rgb(color)))
+                            .child(bold(self.tr(key), 15., TEXT))
+                            .child(div().flex_1())
+                            .child(
+                                button(("quick-pref", i as usize))
+                                    .size(px(28.))
+                                    .child(glyph("\u{e8a7}"))
+                                    .on_click(cx.listener(move |s, _, _, cx| {
+                                        if crate::integrations::open(std::path::Path::new(uri)) {
+                                            s.toggle()
+                                        } else {
+                                            s.note(s.tr("Could not launch this app").into())
+                                        }
+                                        cx.notify()
+                                    })),
+                            ),
+                    )
+                    .child(bold(detail.map(|v| self.tr(v)).unwrap_or("—"), 21., color))
+                    .child(if i == 1 {
+                        if let Some(level) = sys.battery {
+                            meter(level as u32, color)
+                        } else {
+                            label(self.tr("AC power"), 12., DIM)
+                        }
+                    } else {
+                        label(self.tr("Connection status"), 12., DIM)
+                    }),
+            );
+        }
+        line
+    }
+
     pub(super) fn tray_panel(&self, cx: &mut Context<Self>) -> Div {
         let (a, b, tint) = self.colors();
-        let n = self.tools.trays.len();
+        let filtered = self.filtered_tray();
+        let n = filtered.len();
+        let all = &self.tools.trays;
+        let direct = all.iter().filter(|v| v.native).count();
+        let pinned = all
+            .iter()
+            .filter(|v| self.prefs.favorites.contains(&v.label()))
+            .count();
+        let mut filters = row().h(px(36.)).flex_shrink_0().gap(px(6.));
+        for (i, (name, count)) in [
+            ("All", all.len()),
+            ("Direct clients", direct),
+            ("Explorer", all.len() - direct),
+            ("Pinned", pinned),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let selected = self.tools.tray_filter == i;
+            filters = filters.child(
+                button(("source", i))
+                    .px(px(12.))
+                    .h_full()
+                    .gap(px(8.))
+                    .bg(rgb(if selected { a } else { CARD }))
+                    .child(bold(self.tr(name), 13., if selected { BG } else { TEXT }))
+                    .child(label(
+                        count.to_string(),
+                        12.,
+                        if selected { BG } else { DIM },
+                    ))
+                    .on_click(cx.listener(move |s, _, _, cx| {
+                        s.tools.tray_filter = i;
+                        s.tools.tray_page = 0;
+                        cx.notify()
+                    })),
+            );
+        }
+        filters = filters.child(
+            row()
+                .min_w_0()
+                .flex_1()
+                .h_full()
+                .px(px(12.))
+                .gap(px(10.))
+                .rounded(px(11.))
+                .border_1()
+                .border_color(rgb(LINE))
+                .bg(rgb(BG))
+                .child(glyph("\u{e721}").text_color(rgb(a)))
+                .child(
+                    label(
+                        if self.query.is_empty() {
+                            self.tr("Type to filter").to_owned()
+                        } else {
+                            self.query.clone()
+                        },
+                        13.,
+                        if self.query.is_empty() { DIM } else { TEXT },
+                    )
+                    .flex_1()
+                    .truncate(),
+                )
+                .when(!self.query.is_empty(), |r| {
+                    r.child(
+                        button("clear-tray")
+                            .size(px(24.))
+                            .child(glyph("\u{e711}"))
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                s.query.clear();
+                                s.tools.tray_page = 0;
+                                cx.notify()
+                            })),
+                    )
+                }),
+        );
         let pages = n.div_ceil(12).max(1);
         let mut body = col()
             .size_full()
-            .gap(px(12.))
+            .gap(px(9.))
             .child(
-                self.landscape().h(px(113.)).flex_shrink_0().child(
+                self.landscape().h(px(88.)).flex_shrink_0().child(
                     col()
                         .relative()
                         .size_full()
                         .p(px(20.))
                         .justify_center()
                         .gap(px(7.))
-                        .child(bold(self.tr("System tray"), 27., TEXT))
+                        .child(
+                            row()
+                                .justify_between()
+                                .child(bold(self.tr("System tray"), 27., TEXT))
+                                .child(
+                                    row()
+                                        .rounded_full()
+                                        .bg(rgba(0x0c1025cf))
+                                        .gap(px(8.))
+                                        .h(px(32.))
+                                        .px(px(15.))
+                                        .child(
+                                            div()
+                                                .size(px(7.))
+                                                .bg(rgb(if self.tools.catalog.failed {
+                                                    b
+                                                } else {
+                                                    0x7affcd
+                                                }))
+                                                .rounded_full(),
+                                        )
+                                        .child(bold(
+                                            self.tr(if !self.auto_tray {
+                                                "Independent tray"
+                                            } else {
+                                                "Automatic tray"
+                                            }),
+                                            12.,
+                                            TEXT,
+                                        )),
+                                ),
+                        )
                         .child(
                             row()
                                 .gap(px(9.))
@@ -113,7 +347,14 @@ impl Bar {
                                 .child(bold(
                                     format!(
                                         "{n}  {}    /    {}  {}",
-                                        self.tr("Live actions"),
+                                        self.tr(match &self.host {
+                                            Some(h) if h.standard => "Native host",
+                                            _ if self.tools.catalog.failed =>
+                                                "Explorer unavailable",
+                                            Some(_) if self.auto_tray => "Live actions",
+                                            Some(_) => "Direct clients",
+                                            None => "Live actions",
+                                        }),
                                         self.prefs.favorites.len(),
                                         self.tr("Pinned")
                                     ),
@@ -123,6 +364,7 @@ impl Bar {
                         ),
                 ),
             )
+            .child(filters)
             .child(
                 row()
                     .gap(px(8.))
@@ -137,6 +379,24 @@ impl Bar {
                             .child(bold(self.tr("Refresh"), 13., a))
                             .on_click(cx.listener(|s, _, _, cx| s.read_tray(None, cx))),
                     )
+                    .when(!self.host.as_ref().is_some_and(|h| h.standard), |r| {
+                        r.child(
+                            button("provider")
+                                .h_full()
+                                .px(px(15.))
+                                .bg(rgb(tint))
+                                .child(bold(
+                                    self.tr(if self.auto_tray {
+                                        "Independent tray"
+                                    } else {
+                                        "Automatic tray"
+                                    }),
+                                    13.,
+                                    a,
+                                ))
+                                .on_click(cx.listener(|s, _, _, cx| s.switch_provider(cx))),
+                        )
+                    })
                     .child(
                         button("tray-toggle")
                             .px(px(13.))
@@ -182,13 +442,29 @@ impl Bar {
                     ),
             );
         if n == 0 {
-            body = body.child(label(self.tr("No controls exposed"), 14., DIM))
+            body = body.child(label(
+                self.tr(if self.tools.trays.is_empty() {
+                    "No controls exposed"
+                } else {
+                    "No matching icons"
+                }),
+                14.,
+                DIM,
+            ))
         }
-        for y in 0..4 {
+        let page_size = n.saturating_sub(self.tools.tray_page * 12).min(12);
+        let rows = page_size.div_ceil(3);
+        if rows <= 2 {
+            body = body.child(self.quick_controls(cx))
+        }
+        for y in 0..rows {
             let mut line = row().gap(px(10.)).items_stretch().flex_1().min_h_0();
             for x in 0..3 {
                 let slot = y * 3 + x;
-                let Some(item) = self.tools.trays.get(self.tools.tray_page * 12 + slot) else {
+                if slot >= page_size && page_size < 3 {
+                    continue;
+                }
+                let Some(item) = filtered.get(self.tools.tray_page * 12 + slot).copied() else {
                     line = line.child(div().flex_1());
                     continue;
                 };
@@ -200,12 +476,14 @@ impl Bar {
                     .nth(1)
                     .map(str::to_owned)
                     .unwrap_or_else(|| {
-                        self.tr(if item.overflow {
+                        self.tr(if item.native {
+                            "Native host"
+                        } else if item.overflow {
                             "Overflow"
                         } else if pinned {
                             "Pinned"
                         } else {
-                            "System tray"
+                            "Explorer"
                         })
                         .into()
                     });
@@ -231,7 +509,7 @@ impl Bar {
                                         .size(px(40.))
                                         .flex_shrink_0()
                                         .rounded(px(11.))
-                                        .bg(rgb(0xe9ebf1))
+                                        .bg(rgb(if item.native { 0x22283b } else { 0xe9ebf1 }))
                                         .justify_center()
                                         .child(self.tray_picture(item, slot, 24.)),
                                 )
@@ -266,6 +544,25 @@ impl Bar {
             }
             body = body.child(line);
         }
+        if rows <= 1 {
+            body = body.child(
+                row()
+                    .gap(px(9.))
+                    .h(px(40.))
+                    .child(glyph("\u{e946}").text_color(rgb(a)))
+                    .child(label(
+                        self.tr(
+                            if !self.auto_tray && self.host.as_ref().is_some_and(|h| !h.standard) {
+                                "Only direct clients are registered in this session."
+                            } else {
+                                "Tray registrations refresh automatically."
+                            },
+                        ),
+                        13.,
+                        DIM,
+                    )),
+            )
+        }
         body.child(label(
             self.tr("Click to open · Right-click for menu · Pin for dock priority"),
             12.,
@@ -278,7 +575,19 @@ impl Bar {
             row()
                 .gap(px(10.))
                 .h(px(43.))
-                .child(bold(self.tr("Activity"), 22., TEXT))
+                .child(
+                    row()
+                        .gap(px(11.))
+                        .child(
+                            row()
+                                .size(px(39.))
+                                .rounded(px(11.))
+                                .bg(rgb(tint))
+                                .justify_center()
+                                .child(glyph("\u{e715}").text_color(rgb(a))),
+                        )
+                        .child(bold(self.tr("Activity"), 22., TEXT)),
+                )
                 .child(div().flex_1())
                 .child(
                     button("scan-replies")
@@ -310,6 +619,7 @@ impl Bar {
                         .child(label(self.tr("Clear all"), 13., DIM))
                         .on_click(cx.listener(|s, _, _, cx| {
                             s.tools.targets.clear();
+                            s.tools.message_app = None;
                             s.tools.reply = None;
                             s.tools.notices.clear();
                             s.tools.status.clear();
@@ -323,6 +633,45 @@ impl Bar {
         if !self.tools.status.is_empty() {
             body = body.child(label(self.tools.status.clone(), 13., b).truncate())
         }
+        let source = self
+            .tools
+            .message_app
+            .filter(|_| !self.tools.targets.is_empty());
+        let mut tabs = row().gap(px(8.)).h(px(34.)).flex_shrink_0();
+        for (i, (app, color)) in [
+            (None, a),
+            (Some("WhatsApp"), 0x86e5b3),
+            (Some("Telegram"), 0x85cbff),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let count = self
+                .tools
+                .targets
+                .iter()
+                .filter(|t| app.is_none_or(|name| t.matches_app(name)))
+                .count();
+            tabs = tabs.child(
+                button(("app-source", i))
+                    .px(px(15.))
+                    .h_full()
+                    .gap(px(9.))
+                    .bg(rgb(if source == app { tint } else { CARD }))
+                    .child(div().rounded_full().size(px(7.)).bg(rgb(color)))
+                    .child(bold(app.unwrap_or(self.tr("All")), 13., TEXT))
+                    .child(label(count.to_string(), 12., color))
+                    .on_click(cx.listener(move |s, _, _, cx| {
+                        if s.tools.reply.is_none() && !s.tools.scanning {
+                            s.tools.message_app = app;
+                            cx.notify()
+                        }
+                    })),
+            );
+        }
+        if !self.tools.targets.is_empty() {
+            body = body.child(tabs.child(label(self.tr("Reply candidates"), 12., DIM)));
+        }
         let mut feed = col()
             .id("messages")
             .flex_1()
@@ -330,12 +679,37 @@ impl Bar {
             .gap(px(9.))
             .overflow_y_scroll();
         for (i, target) in self.tools.targets.iter().enumerate() {
+            if source.is_some_and(|app| !target.matches_app(app)) {
+                continue;
+            }
             let dest = target.clone();
             feed = feed.child(
                 card()
                     .gap(px(7.))
                     .flex_shrink_0()
-                    .child(bold(target.lines[0].clone(), 15., TEXT).truncate())
+                    .bg(gradient(tint, BG))
+                    .child(
+                        row()
+                            .gap(px(10.))
+                            .child(
+                                row()
+                                    .size(px(30.))
+                                    .rounded_full()
+                                    .bg(rgb(LINE))
+                                    .justify_center()
+                                    .child(bold(
+                                        target.lines[0]
+                                            .chars()
+                                            .take(1)
+                                            .collect::<String>()
+                                            .to_uppercase(),
+                                        14.,
+                                        a,
+                                    )),
+                            )
+                            .child(bold(target.lines[0].clone(), 15., TEXT).flex_1().truncate())
+                            .child(glyph("\u{e8bd}").text_color(rgb(b))),
+                    )
                     .child(
                         label(
                             target
@@ -364,6 +738,9 @@ impl Bar {
             );
         }
         for item in &self.tools.notices {
+            if source.is_some_and(|app| !crate::surfaces::app_matches(&item.app, app)) {
+                continue;
+            }
             let id = item.id;
             let app = item.app_id.clone();
             feed = feed.child(
@@ -402,7 +779,7 @@ impl Bar {
                     ),
             );
         }
-        for (time, message) in &self.notifications {
+        for (time, message) in self.notifications.iter().filter(|_| source.is_none()) {
             feed = feed.child(
                 row()
                     .gap(px(14.))
@@ -415,9 +792,16 @@ impl Bar {
                     .child(label(message.clone(), 14., TEXT).truncate()),
             );
         }
-        if self.tools.targets.is_empty()
+        if source.is_some_and(|app| {
+            !self.tools.targets.iter().any(|t| t.matches_app(app))
+                && !self
+                    .tools
+                    .notices
+                    .iter()
+                    .any(|n| crate::surfaces::app_matches(&n.app, app))
+        }) || (self.tools.targets.is_empty()
             && self.tools.notices.is_empty()
-            && self.notifications.is_empty()
+            && self.notifications.is_empty())
         {
             feed = feed
                 .child(
@@ -438,7 +822,7 @@ impl Bar {
             card()
                 .gap(px(10.))
                 .w(relative(0.42))
-                .child(bold(self.tr("Reply"), 19., a))
+                .child(bold(self.tr("Reply from RustBar"), 19., a))
                 .child(
                     div()
                         .id("recipient")

@@ -8,6 +8,11 @@ Extract the portable archive and open `rustbar.exe`. Select **RustBar** on the d
 
 ```powershell
 .\rustbar.exe --panel
+.\rustbar.exe --standalone --tray
+.\rustbar.exe --bridge
+.\rustbar.exe --metro --panel
+.\rustbar.exe --bridge --tray
+.\rustbar.exe --coast --panel
 .\rustbar.exe --boards
 .\rustbar.exe --taskbar
 .\rustbar.exe --restore
@@ -35,7 +40,7 @@ Home shows local time, quick actions, live CPU history, the current focus sessio
 - **Load history** reads up to 25 text items from Windows clipboard history if available. Clicking a row copies the text. **Hide** clears the list in RustBar. The dashboard clears the list on navigation and close. RustBar does not log or persist clipboard content.
 - Drop a folder on **Developer** to choose a project. Refresh reads the current branch, tracked changes and ten recent commits. New terminal sessions start in this directory.
 - Start up to four local ConPTY sessions with PowerShell, CMD, Codex or Claude. Agent buttons launch the corresponding installed CLI from PATH. They use its existing account and settings. Opening the dashboard does not send prompts. Use Page Up / Down for scrollback and Ctrl+Shift+V to paste as a single line. The viewport is 94 × 23 cells with plain text output. Closing a session or quitting RustBar ends its process. Collapsing the dock leaves sessions running.
-- **Studio** offers Twilight and Aurora landscapes, an accent palette, three spacing levels and a custom landscape. Drop a PNG or JPEG up to 12 MiB onto Studio. Motion effects are controlled in **Customize**. HTTPS data sources are disabled by default. See [PLUGINS.md](PLUGINS.md).
+- **Studio** offers Twilight, Aurora, Coast and Metro landscapes, an accent palette, three spacing levels and a custom landscape. Drop a PNG or JPEG up to 12 MiB onto Studio. Use the four scene selectors on Home to change landscapes. New profiles start in Metro. Existing scene choices are preserved. Coast features animated water reflections. The other built-in scenes use a moving night sky. Motion effects are controlled in **Customize**. HTTPS data sources are disabled by default. See [PLUGINS.md](PLUGINS.md).
 
 ## Boards
 
@@ -53,11 +58,22 @@ Choose **Customize → Use as taskbar** or launch with `--taskbar`. RustBar take
 
 Choose **Restore Windows taskbar** under Customize, switch display or edge, run `rustbar.exe --restore` from the same installation, or quit RustBar to return to the native bar. Explorer stays running under RustBar. If RustBar exits unexpectedly, the native surface is immediately exposed. No replacement shell is installed.
 
-## Live system tray
+## Independent notification area
 
-RustBar displays live DWM crops of the primary notification area and any open overflow surface. Windows UI Automation provides the control identities and actions. Open **System tray** from the navigation rail or the dock chevron. Click to invoke, right-click for the context menu and use the pin to prioritize an item. The panel pages through available controls in groups of twelve. Up to three favorites appear on a floating dock. Taskbar mode shows up to 32 entries depending on available width. Pin labels are saved locally.
+The tray provider and the full-width taskbar layout are separate choices. Open **System tray → Independent tray** or use `--standalone --tray`. The control in the panel saves the preference. The command line overrides it for one run. Choose **Automatic tray** or launch with `--bridge` to return to the Windows integration.
 
-Explorer remains the registration host. Providers that do not expose an invoke pattern, closed overflow windows, apps with inaccessible context menus and secondary notification areas can require the native taskbar. Use **Restore Windows taskbar** if needed.
+- **No existing shell tray at startup.** RustBar creates its own Windows tray host and accepts standard Shell_NotifyIcon registrations. It stores icons, tooltips, visibility, notification versions and callback identifiers in memory. It routes clicks to the owning window and retires dead clients. This mode does not need Explorer, UI Automation or DWM thumbnail crops for tray items.
+- **Explorer already running.** The independent provider uses the separate RustBar_TrayHost endpoint. Only direct clients and RustBar itself appear. Existing Explorer registrations cannot migrate automatically. A sample is included in [examples/direct_client.rs](examples/direct_client.rs). While RustBar is running in this mode, run `cargo run --release --example direct_client` from the source checkout or launch `examples\direct_client.exe` from the portable package.
+- **Display area.** In independent mode, `--taskbar` places a full-width strip at the bottom of the primary work area. It leaves the system work area unchanged. RustBar does not stop Explorer, modify the Windows shell registry or install a system-wide hook.
+- **Compatibility.** The transport uses Windows-specific, undocumented notification packet layouts. The tested paths include add, modify, delete, hide, show, version 4, basic balloon text and callback dispatch. Full legacy shell services, appbar negotiation, every balloon event and icon rectangle queries are outside this implementation. See [TRAY.md](TRAY.md).
+
+The compact control panel includes master volume, mute, power and connectivity information when there are six or fewer items on the page. Volume changes only when you use a control.
+
+## Automatic tray
+
+With Explorer running, **Automatic tray** combines existing Windows controls with direct registrations by default, even while the dashboard is closed. Switching modes retains direct clients. RustBar displays live DWM crops of the primary notification area and any open overflow surface. Windows UI Automation provides the control identities and actions. Open **System tray** from the navigation rail or the dock chevron. Click to invoke, right-click for the context menu and use the pin to prioritize an item. The panel pages through available controls in groups of twelve. Filter by source or pinned status, type to search tooltips and press Escape to clear. Left and Right change pages. A floating dock prioritizes favorites and fills spare slots with live controls, up to five on wide displays. Taskbar mode shows up to 32 entries depending on available width. Pin labels are saved locally.
+
+Explorer retains ownership of its registrations. Providers that do not expose an invoke pattern, closed overflow windows, apps with inaccessible context menus and secondary notification areas can require the native taskbar. Use **Restore Windows taskbar** if needed.
 
 ## Desktop workflow
 
@@ -73,7 +89,7 @@ Explorer remains the registration host. Providers that do not expose an invoke p
 ## Reply from RustBar
 
 1. Open **Activity → Find replies**. RustBar briefly opens Windows Notification Center with Win+N and inspects visible notification cards. This can temporarily move focus. No background scan of messages runs.
-2. Select **Reply** on a candidate. RustBar locates that card again, expands it if needed and checks for a writable reply field with an English or Turkish send action. A card listed in Notification Center may not support replies.
+2. Use **All**, **WhatsApp** or **Telegram** to filter the results by notification source. Counts show candidates before validation. Select **Reply** on a candidate. RustBar locates that card again, expands it if needed and checks for a writable reply field with an English or Turkish send action. A card listed in Notification Center may not support replies.
 3. Review the recipient and text, type or paste a single-line draft up to 1,000 characters, then click **Send**. Escape cancels. Enter never sends. RustBar checks for a unique matching card and an unchanged field before invoking the native action. An existing, different draft is preserved.
 4. **Send invoked** means the native control was invoked. Only the source app can confirm network delivery. Check the conversation before retrying.
 
@@ -108,7 +124,10 @@ This produces an unsigned package. Installation requires appropriate signing and
 Run the following separately in an interactive Windows desktop session. Ordinary tests skip desktop fixtures and real model sessions.
 
 ```powershell
+cargo test --release --locked real_explorer_merge -- --ignored --nocapture
 cargo test --release --locked tray_inventory -- --ignored --nocapture
+cargo test --release --locked native_shell_cycle -- --ignored --nocapture
+cargo test --release --locked messaging_preflight -- --ignored --nocapture
 .\packaging\test-reply.ps1
 .\packaging\test-toast.ps1
 cargo test --release --locked interactive_startup -- --ignored --nocapture
@@ -116,7 +135,7 @@ cargo test --release --locked console::live_agents::codex -- --ignored --nocaptu
 cargo test --release --locked console::live_agents::claude -- --ignored --nocapture
 ```
 
-The local fixture checks stale-target and empty-text rejection. The toast fixture temporarily registers a unique per-user test AppUserModelID, posts a silent Windows notification and checks the exact reply in a local callback. It only targets its own unique marker. It removes its registration on exit. The two live model tests each use the installed CLI, existing sign-in and model quota for one synthetic request in a temporary directory. They do not submit project files. The interactive startup test opens the actual CLIs without answering trust prompts.
+The native tray test creates a disposable Windows desktop, leaves the current desktop visible and verifies a second client process. The messaging preflight only looks for an exact “RustBar test” marker under recognized self-chat labels. It does not send anything. Zero matches means no live messaging test was possible. The local fixture checks stale-target and empty-text rejection. The toast fixture temporarily registers a unique per-user test AppUserModelID, posts a silent Windows notification and checks the exact reply in a local callback. It only targets its own unique marker. It removes its registration on exit. The two live model tests each use the installed CLI, existing sign-in and model quota for one synthetic request in a temporary directory. They do not submit project files. The interactive startup test opens the actual CLIs without answering trust prompts.
 
 ## Source map
 
@@ -127,6 +146,9 @@ The local fixture checks stale-target and empty-text rejection. The toast fixtur
 | src/integrations.rs | Windows clipboard history and notification listener |
 | src/workbench.rs and src/view/studio.rs | Workspace state, dashboard, shell, shelf, Git tools and theme controls |
 | src/services.rs | Opt-in HTTPS feeds and JSON field mapping |
+| src/tray_catalog.rs | Automatic discovery results, ordering and stale scan rejection |
+| src/native_tray.rs | Native registration host, tray protocol and isolated desktop tests |
+| src/controls.rs | Audio endpoint, power and network status |
 | src/taskbar.rs | Taskbar mode and visibility recovery |
 | src/main.rs | GPUI lifecycle, input, event delivery and dashboard state |
 | src/desktop.rs | Window discovery, icon cache, CPU and memory samples, displays and positioning |

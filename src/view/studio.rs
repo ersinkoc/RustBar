@@ -118,7 +118,11 @@ impl Bar {
             )
         }
         if self.prefs.motion && self.prefs.wallpaper.is_none() {
-            scene = scene.child(crate::art::sky())
+            scene = if self.prefs.coast {
+                scene.child(crate::art::reflections())
+            } else {
+                scene.child(crate::art::sky())
+            }
         }
         scene.child(
             div()
@@ -133,7 +137,7 @@ impl Bar {
         )
     }
     pub(super) fn home(&self, cx: &mut Context<Self>) -> Div {
-        let (a, b, tint) = self.colors();
+        let (a, _, tint) = self.colors();
         let now = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
         let day = self.tr([
             "Sunday",
@@ -144,10 +148,68 @@ impl Bar {
             "Friday",
             "Saturday",
         ][now.wDayOfWeek as usize]);
-        let date = format!(
-            "{}  ·  {:02} / {:02} / {}",
-            day, now.wDay, now.wMonth, now.wYear
-        );
+        let month = self.tr([
+            "January",
+            "February",
+            "March",
+            "April",
+            "May",
+            "June",
+            "July",
+            "August",
+            "September",
+            "October",
+            "November",
+            "December",
+        ][now.wMonth as usize - 1]);
+        let date = format!("{day}   ·   {} {month}", now.wDay);
+        let mut seconds = row().gap(px(3.));
+        for tick in 0..60 {
+            seconds = seconds.child(
+                div()
+                    .rounded_full()
+                    .w(px(2.))
+                    .h(px(if tick % 5 == 0 { 10. } else { 5. }))
+                    .bg(rgba(if tick <= now.wSecond {
+                        (a << 8) | 255
+                    } else {
+                        0xffffff46
+                    })),
+            );
+        }
+        let mut scenes = row()
+            .gap(px(7.))
+            .h(px(32.))
+            .px(px(11.))
+            .rounded_full()
+            .bg(rgba(0x0d152cbb))
+            .when(self.prefs.wallpaper.is_none(), |r| {
+                r.child(
+                    bold(
+                        self.tr(["Twilight", "Aurora", "Coast", "Metro"][self.prefs.scene()]),
+                        12.,
+                        TEXT,
+                    )
+                    .mr(px(4.)),
+                )
+            });
+        for n in 0..4 {
+            let active = self.prefs.wallpaper.is_none() && self.prefs.scene() == n;
+            scenes = scenes.child(
+                row()
+                    .cursor_pointer()
+                    .id(("hero-scene", n))
+                    .h(px(25.))
+                    .child(
+                        div()
+                            .rounded_full()
+                            .w(px(if active { 23. } else { 7. }))
+                            .h(px(7.))
+                            .bg(rgba(if active { 0xffffffff } else { 0xffffff66 })),
+                    )
+                    .on_click(cx.listener(move |s, _, _, cx| s.select_scene(n, cx))),
+            );
+        }
         let hero = self.landscape().flex_1().min_h_0().child(
             col()
                 .relative()
@@ -156,138 +218,239 @@ impl Bar {
                 .justify_between()
                 .child(
                     row()
-                        .gap(px(9.))
-                        .child(div().size(px(7.)).bg(rgb(b)).rounded_full())
-                        .child(bold(date, 14., TEXT)),
+                        .justify_between()
+                        .child(
+                            row()
+                                .gap(px(10.))
+                                .child(glyph("\u{e787}").text_color(rgb(a)))
+                                .child(bold(date, 15., TEXT)),
+                        )
+                        .child(scenes),
                 )
-                .child(bold(self.state.time.clone(), 67., TEXT).line_height(px(75.)))
+                .child(
+                    col()
+                        .gap(px(3.))
+                        .child(
+                            row()
+                                .items_end()
+                                .gap(px(9.))
+                                .child(
+                                    bold(self.state.time.clone(), 80., TEXT).line_height(px(88.)),
+                                )
+                                .child(
+                                    bold(format!("{:02}", now.wSecond), 24., a)
+                                        .font_family("Cascadia Mono")
+                                        .mb(px(10.)),
+                                ),
+                        )
+                        .child(seconds),
+                )
                 .child(
                     row()
                         .gap(px(9.))
                         .child(
                             button("search")
-                                .px(px(15.))
-                                .h(px(36.))
-                                .gap(px(10.))
+                                .px(px(17.))
+                                .h(px(40.))
+                                .gap(px(12.))
                                 .rounded_full()
-                                .bg(rgba(0x141b32d8))
+                                .bg(rgba(0x101222d9))
                                 .border_1()
                                 .border_color(rgba(0xffffff44))
                                 .child(glyph("\u{e721}"))
-                                .child(label(self.tr("Search apps and commands"), 13., TEXT))
-                                .on_click(cx.listener(|s, _, _, cx| {
-                                    s.open_tab(3);
-                                    cx.notify()
-                                })),
+                                .child(label(self.tr("Search apps and commands"), 14., TEXT))
+                                .child(label("/", 14., DIM))
+                                .on_click(cx.listener(|s, _, _, cx| s.navigate(3, cx))),
                         )
                         .child(
                             button("style")
-                                .size(px(36.))
+                                .size(px(40.))
                                 .rounded_full()
-                                .bg(rgba(0x141b32d8))
+                                .border_1()
+                                .border_color(rgba(0xffffff44))
+                                .bg(rgba(0x101222d9))
                                 .child(glyph("\u{e790}"))
-                                .on_click(cx.listener(|s, _, _, cx| {
-                                    s.open_tab(10);
-                                    cx.notify()
-                                })),
+                                .on_click(cx.listener(|s, _, _, cx| s.navigate(10, cx))),
+                        )
+                        .child(div().flex_1())
+                        .child(
+                            button("hero-activity")
+                                .h(px(39.))
+                                .rounded_full()
+                                .gap(px(9.))
+                                .px(px(15.))
+                                .bg(rgba(0x0d152ce8))
+                                .child(glyph("\u{e7f4}"))
+                                .child(bold(self.tr("Activity"), 13., TEXT))
+                                .when(self.unread, |s| {
+                                    s.child(div().size(px(7.)).rounded_full().bg(rgb(a)))
+                                })
+                                .on_click(cx.listener(|s, _, _, cx| s.navigate(1, cx))),
                         ),
                 ),
         );
-        let mut apps = row().gap(px(9.)).h(px(48.));
-        for (index, title, code, count) in [
+        let mut ribbon = row().gap(px(7.)).h(px(51.)).flex_shrink_0();
+        for (i, title, code, count) in [
             (0, "Windows", "\u{e737}", self.state.tasks.len()),
-            (3, "Launcher", "\u{e721}", self.apps.len()),
             (4, "Boards", "\u{e80a}", self.prefs.boards.len()),
             (6, "Shelf", "\u{e8b7}", self.prefs.shelf.len()),
+            (9, "System tray", "\u{e74c}", self.tools.trays.len()),
             (8, "Terminal", "\u{e756}", self.tools.sessions.len()),
         ] {
-            apps = apps.child(
-                button(("jump", index))
-                    .flex_1()
-                    .gap(px(10.))
-                    .px(px(13.))
-                    .h(px(43.))
-                    .bg(rgb(CARD))
-                    .child(glyph(code).text_color(rgb(a)))
-                    .child(bold(self.tr(title), 13., TEXT))
-                    .child(div().flex_1())
-                    .child(label(count.to_string(), 13., DIM))
-                    .on_click(cx.listener(move |s, _, _, cx| {
-                        s.open_tab(index);
-                        cx.notify()
-                    })),
-            );
-        }
-        let mut cards = row().items_stretch().gap(px(12.)).h(px(169.));
-        for (i, name) in ["System", "Focus", "Tasks"].iter().enumerate() {
-            let color = [b, a, 0xffac89][i];
-            cards = cards.child(
-                card()
+            let hue = match i {
+                4 => 0xd3c2ff,
+                6 => 0xffca93,
+                9 => 0x86e5dc,
+                8 => 0xffa4af,
+                _ => a,
+            };
+            ribbon = ribbon.child(
+                button(("jump", i))
                     .flex_1()
                     .min_w_0()
-                    .gap(px(7.))
-                    .bg(gradient([0x153439, tint, 0x38212b][i], BG))
+                    .gap(px(8.))
+                    .px(px(10.))
+                    .h_full()
+                    .rounded(px(14.))
+                    .border_1()
+                    .border_color(rgba((hue << 8) | 38))
+                    .bg(gradient(0x202637, 0x151925))
+                    .child(
+                        row()
+                            .size(px(28.))
+                            .justify_center()
+                            .rounded(px(9.))
+                            .bg(rgba((hue << 8) | 26))
+                            .child(glyph(code).text_color(rgb(hue))),
+                    )
+                    .child(bold(self.tr(title), 13., TEXT))
+                    .child(div().flex_1())
+                    .child(label(
+                        if i == 9 && count == 0 {
+                            "›".into()
+                        } else {
+                            count.to_string()
+                        },
+                        13.,
+                        DIM,
+                    ))
+                    .on_click(cx.listener(move |s, _, _, cx| s.navigate(i, cx))),
+            );
+        }
+        let mut cards = row()
+            .items_stretch()
+            .gap(px(13.))
+            .h(px(197.))
+            .flex_shrink_0();
+        for (i, name) in ["System", "Focus", "Tasks"].iter().enumerate() {
+            let color = [0x86e5dc, a, 0xd3c2ff][i];
+            let mut tile = card()
+                .flex_1()
+                .min_w_0()
+                .gap(px(9.))
+                .bg(gradient([0x12383e, tint, 0x2d2447][i], 0x111521))
+                .child(
+                    row()
+                        .gap(px(9.))
+                        .child(
+                            glyph(["\u{e9d9}", "\u{e916}", "\u{e9d5}"][i]).text_color(rgb(color)),
+                        )
+                        .child(bold(self.tr(name), 15., TEXT))
+                        .child(div().flex_1())
+                        .child(
+                            button(("go", i))
+                                .size(px(24.))
+                                .child(glyph("\u{e8a7}").text_color(rgb(color)))
+                                .on_click(cx.listener(move |s, _, _, cx| {
+                                    s.navigate(if i == 2 { 4 } else { 0 }, cx)
+                                })),
+                        ),
+                );
+            if i == 0 {
+                tile = tile
                     .child(
                         row()
                             .justify_between()
-                            .child(overline(self.tr(name), color))
-                            .child(
-                                button(("go", i))
-                                    .size(px(24.))
-                                    .child(glyph("\u{e8a7}"))
-                                    .on_click(cx.listener(move |s, _, _, cx| {
-                                        s.open_tab(if i == 2 { 4 } else { 0 });
-                                        cx.notify()
-                                    })),
-                            ),
+                            .child(bold(
+                                format!("{}%", self.state.usage.unwrap_or(0)),
+                                28.,
+                                color,
+                            ))
+                            .child(label("CPU   /   40 s", 12., DIM)),
                     )
-                    .child(self.tile_content(name, i, cx)),
-            );
+                    .child(crate::art::trace(self.history, color))
+                    .child(
+                        row()
+                            .gap(px(12.))
+                            .child(label(self.tr("Memory"), 12., DIM))
+                            .child(div().flex_1().child(meter(self.state.ram, color)))
+                            .child(bold(format!("{}%", self.state.ram), 12., TEXT)),
+                    );
+            } else if i == 1 {
+                let mut times = row().gap(px(6.));
+                for minutes in [15, 25, 50] {
+                    times = times.child(
+                        button(("preset", minutes as usize))
+                            .h(px(26.))
+                            .flex_1()
+                            .rounded_full()
+                            .bg(rgba(0xffffff0d))
+                            .when(self.minutes == minutes, |s| s.bg(rgb(color)))
+                            .child(bold(
+                                format!("{minutes} min"),
+                                12.,
+                                if self.minutes == minutes { BG } else { DIM },
+                            ))
+                            .on_click(cx.listener(move |s, _, _, cx| {
+                                if s.minutes != minutes {
+                                    s.minutes = minutes;
+                                    s.focus = Focus::Ready;
+                                    cx.notify()
+                                }
+                            })),
+                    );
+                }
+                tile = tile.child(self.tile_content(name, i, cx)).child(times);
+            } else {
+                tile = tile.child(self.tile_content(name, i, cx))
+            }
+            cards = cards.child(tile);
         }
-        let footer = row()
-            .gap(px(10.))
-            .h(px(39.))
-            .child(glyph("\u{e9d9}"))
-            .child(label(
-                format!("{}  {}%", self.tr("Memory"), self.state.ram),
-                12.,
-                DIM,
-            ))
-            .child(div().w(px(95.)).child(meter(self.state.ram, b)))
-            .child(div().flex_1())
-            .child(label(
-                format!("{}   ×   {}", self.tr("Display"), self.screens.len()),
-                12.,
-                DIM,
-            ))
-            .child(
-                button("status-feed")
-                    .h(px(32.))
-                    .gap(px(9.))
-                    .px(px(9.))
-                    .child(glyph("\u{e7f4}"))
-                    .child(label(self.notifications.len().to_string(), 13., a))
-                    .on_click(cx.listener(|s, _, _, cx| {
-                        s.open_tab(1);
-                        cx.notify()
-                    })),
-            );
         col()
             .size_full()
-            .gap(px(11.))
+            .gap(px(13.))
             .child(if self.prefs.motion {
                 hero.with_animation(
-                    "sunrise",
-                    Animation::new(std::time::Duration::from_millis(460)).with_easing(ease_in_out),
-                    |d, t| d.opacity(0.63 + 0.37 * t),
+                    "scene-entrance",
+                    Animation::new(std::time::Duration::from_millis(450)).with_easing(ease_in_out),
+                    |d, t| d.opacity(0.5 + 0.5 * t),
                 )
                 .into_any_element()
             } else {
                 hero.into_any_element()
             })
-            .child(apps)
+            .child(ribbon)
             .child(cards)
-            .child(footer)
+    }
+    fn select_scene(&mut self, n: usize, cx: &mut Context<Self>) {
+        self.prefs.choose_scene(n);
+        self.save();
+        cx.spawn(async move |this, cx| {
+            let hero = cx
+                .background_executor()
+                .spawn(async move { crate::workbench::landscape(None, n) })
+                .await;
+            let _ = this.update(cx, |s, cx| {
+                if s.prefs.wallpaper.is_none() && s.prefs.scene() == n {
+                    if let Some(old) = s.tools.hero.take() {
+                        cx.drop_image(old, None)
+                    }
+                    s.tools.hero = hero;
+                    cx.notify();
+                }
+            });
+        })
+        .detach()
     }
 
     pub(super) fn shelf(&self, cx: &mut Context<Self>) -> Div {
@@ -647,29 +810,23 @@ impl Bar {
                 }
             }));
         let mut scenes = row().gap(px(8.));
-        for (i, title) in ["Twilight", "Aurora"].into_iter().enumerate() {
+        for (i, title) in ["Twilight", "Aurora", "Coast", "Metro"]
+            .into_iter()
+            .enumerate()
+        {
             scenes = scenes.child(
                 button(("scene", i))
                     .px(px(15.))
                     .h(px(33.))
-                    .bg(rgb(if self.prefs.aurora == (i == 1) {
-                        self.colors().2
-                    } else {
-                        BG
-                    }))
+                    .bg(rgb(
+                        if self.prefs.wallpaper.is_none() && self.prefs.scene() == i {
+                            self.colors().2
+                        } else {
+                            BG
+                        },
+                    ))
                     .child(bold(self.tr(title), 13., a))
-                    .on_click(cx.listener(move |s, _, _, cx| {
-                        s.prefs.aurora = i == 1;
-                        s.prefs.wallpaper = None;
-                        s.prefs.theme = i;
-                        s.prefs.accent = None;
-                        if let Some(old) = s.tools.hero.take() {
-                            cx.drop_image(old, None)
-                        }
-                        s.tools.hero = crate::workbench::landscape(None, s.prefs.aurora);
-                        s.save();
-                        cx.notify()
-                    })),
+                    .on_click(cx.listener(move |s, _, _, cx| s.select_scene(i, cx))),
             );
         }
         let options = card()
@@ -685,15 +842,7 @@ impl Bar {
                     |s, _, _, cx| {
                         s.prefs.accent = None;
                         s.prefs.density = 1;
-                        s.prefs.wallpaper = None;
-                        s.prefs.aurora = true;
-                        if let Some(old) = s.tools.hero.take() {
-                            cx.drop_image(old, None)
-                        }
-                        s.tools.hero = crate::workbench::landscape(None, true);
-                        s.prefs.theme = 1;
-                        s.save();
-                        cx.notify()
+                        s.select_scene(3, cx)
                     },
                 )),
             );

@@ -39,6 +39,11 @@ pub struct Lease {
     source: isize,
 }
 impl Lease {
+    pub fn standalone(screen: crate::desktop::Screen) -> Self {
+        let mut bounds = screen.work;
+        bounds.top = bounds.bottom - (52. * screen.scale).round() as i32;
+        Self { bounds, source: 0 }
+    }
     pub fn acquire() -> Option<Self> {
         let h = native()?;
         let mut bounds = RECT::default();
@@ -57,6 +62,9 @@ impl Lease {
         })
     }
     pub fn healthy(&self) -> bool {
+        if self.source == 0 {
+            return true;
+        }
         let mut rect = RECT::default();
         native().is_some_and(|h| unsafe {
             self.source == h.0 as isize
@@ -66,6 +74,9 @@ impl Lease {
         })
     }
     pub fn covered_by_explorer(&self) -> bool {
+        if self.source == 0 {
+            return false;
+        }
         let p = POINT {
             x: self.bounds.left + 12,
             y: (self.bounds.top + self.bounds.bottom) / 2,

@@ -79,6 +79,7 @@ impl Bar {
             (0xc4b3ff, 0x68ebcd, 0x39305e),
             (0x76ebdd, 0xa7ceff, 0x123e4b),
             (0xffbd92, 0xff8caf, 0x54283e),
+            (0x9bdcff, 0xff9f90, 0x243b62),
         ][self.prefs.theme];
         if let Some(c) = self.prefs.accent {
             (c, b, ((c >> 2) & 0x3f3f3f) + 0x080c16)
@@ -96,6 +97,11 @@ impl Bar {
                 .filter(|i| self.prefs.favorites.contains(&i.label()))
                 .count()
                 .min(3)
+        };
+        let capacity = if self.auto_tray && self.takeover.is_none() && width > 970. {
+            capacity.max(if width >= 1400. { 5 } else { 3 })
+        } else {
+            capacity
         };
         capacity.min(self.tools.trays.len())
     }
@@ -859,7 +865,7 @@ impl Bar {
             (
                 "Color",
                 self.prefs.theme,
-                &["Violet", "Lagoon", "Ember"][..],
+                &["Violet", "Lagoon", "Ember", "Metro"][..],
             ),
             (
                 "Surface",
@@ -880,7 +886,7 @@ impl Bar {
             let mut options = row().gap(px(4.));
             for (i, key) in values.iter().enumerate() {
                 options = options.child(
-                    button(("choice", index * 3 + i))
+                    button(("choice", index * 4 + i))
                         .h(px(33.))
                         .px(px(11.))
                         .when(i == current, |s| s.bg(rgb(tint)))
@@ -1252,8 +1258,7 @@ impl Render for Bar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let width = f32::from(window.viewport_size().width);
         let visible = if self.expanded && self.tab == 9 {
-            self.tools
-                .trays
+            self.filtered_tray()
                 .len()
                 .saturating_sub(self.tools.tray_page * 12)
                 .min(12)

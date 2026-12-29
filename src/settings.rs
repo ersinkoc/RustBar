@@ -6,6 +6,11 @@ use std::{fs, io, path::PathBuf};
 pub struct Settings {
     pub top: bool,
     pub aurora: bool,
+    #[serde(default)]
+    pub coast: bool,
+    #[serde(default)]
+    pub metro: bool,
+    pub standalone: bool,
     pub favorites: Vec<String>,
     pub wallpaper: Option<PathBuf>,
     pub project: Option<PathBuf>,
@@ -41,11 +46,14 @@ impl Default for Settings {
             layout: vec![],
             spotlight: None,
             top: false,
-            aurora: true,
+            aurora: false,
+            coast: false,
+            metro: true,
+            standalone: false,
             favorites: vec![],
             screen: 0,
             material: 0,
-            theme: 1,
+            theme: 3,
             widgets: [true; 4],
             motion: true,
             pins: Vec::new(),
@@ -57,6 +65,23 @@ fn file() -> io::Result<PathBuf> {
     Ok(PathBuf::from(home).join("RustBar").join("settings.json"))
 }
 impl Settings {
+    pub fn scene(&self) -> usize {
+        if self.metro {
+            3
+        } else if self.coast {
+            2
+        } else {
+            usize::from(self.aurora)
+        }
+    }
+    pub fn choose_scene(&mut self, n: usize) {
+        self.metro = n == 3;
+        self.coast = n == 2;
+        self.aurora = n == 1;
+        self.theme = n % 4;
+        self.accent = None;
+        self.wallpaper = None
+    }
     pub fn load() -> Self {
         let mut s: Self = file()
             .ok()
@@ -64,7 +89,7 @@ impl Settings {
             .and_then(|data| serde_json::from_slice(&data).ok())
             .unwrap_or_default();
         s.language %= 2;
-        s.theme %= 3;
+        s.theme %= 4;
         if s.boards.is_empty() {
             s.boards = crate::boards::defaults()
         }
@@ -96,4 +121,22 @@ impl Settings {
 fn older_settings_keep_defaults() {
     let s: Settings = serde_json::from_str(r#"{"top":true}"#).unwrap();
     assert!(s.top && s.motion && s.widgets[0]);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn scene_defaults_keep_existing_preferences() {
+        assert_eq!(Settings::default().scene(), 3);
+        let mut old: Settings = serde_json::from_str(r#"{"coast":true,"theme":2}"#).unwrap();
+        assert_eq!(old.scene(), 2);
+        for n in [3, 0, 1, 2] {
+            old.choose_scene(n);
+            let restored: Settings =
+                serde_json::from_str(&serde_json::to_string(&old).unwrap()).unwrap();
+            assert_eq!(restored.scene(), n);
+            assert_eq!(restored.theme, n);
+        }
+    }
 }

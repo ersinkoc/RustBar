@@ -9,6 +9,7 @@ mod settings;
 mod shell;
 mod surfaces;
 mod taskbar;
+mod tray_catalog;
 mod view;
 mod workbench;
 use settings::Settings;
@@ -37,6 +38,8 @@ struct Bar {
     selected: Option<isize>,
     preview: Rc<RefCell<shell::Preview>>,
     tray: Option<shell::Tray>,
+    host: Option<native_tray::Host>,
+    auto_tray: bool,
     media: std::sync::mpsc::Sender<u8>,
     track: media::Track,
     notifications: Vec<(String, String)>,
@@ -70,11 +73,11 @@ impl Bar {
         })
         .detach();
         let wallpaper = prefs.wallpaper.clone();
-        let aurora = prefs.aurora;
+        let scene = prefs.scene();
         cx.spawn(async move |this, cx| {
             let hero = cx
                 .background_executor()
-                .spawn(async move { workbench::landscape(wallpaper.as_deref(), aurora) })
+                .spawn(async move { workbench::landscape(wallpaper.as_deref(), scene) })
                 .await;
             let _ = this.update(cx, |bar, cx| {
                 bar.tools.hero = hero;
@@ -163,11 +166,18 @@ impl Bar {
                                 bar.refresh_services(cx)
                             }
                             bar.workspace.invalid = invalid;
-                            if bar.takeover.is_some()
-                                || !bar.prefs.favorites.is_empty()
-                                || (bar.expanded && bar.tab == 9)
-                            {
-                                bar.read_tray(None, cx)
+                            bar.read_tray(None, cx);
+                        } else if bar.host.is_some() {
+                            bar.reconcile_tray(cx)
+                        }
+                        if bar.tab == 9 && bar.expanded {
+                            bar.controls(controls::Change::Read, cx)
+                        }
+
+                        if let Some(host) = &bar.host {
+                            let notes = host.drain_notices();
+                            for message in notes {
+                                bar.note(message)
                             }
                         }
                         for task in &bar.state.tasks {
@@ -228,6 +238,37 @@ impl Bar {
             })
             .detach();
         }
+        let standalone = std::env::args().any(|arg| arg == "--standalone")
+            || (prefs.standalone && !std::env::args().any(|arg| arg == "--bridge"));
+        let host = native_tray::Host::start();
+        let auto_tray = !standalone && !host.as_ref().is_some_and(|h| h.standard);
+        if !auto_tray && host.is_none() {
+            cx.quit()
+        }
+        #[cfg(feature = "visual-tests")]
+        if std::env::args().any(|a| a == "--visual-test") {
+            cx.spawn_in(window, async move |this, cx| {
+                cx.background_executor().timer(Duration::from_secs(5)).await;
+                let _ = this.update_in(cx, |s, w, cx| {
+                    if s.expanded && (s.tab == 5 || (s.tab == 9 && !s.auto_tray)) {
+                        let frame = w.render_to_image().expect("Render test image");
+                        let h = frame
+                            .height()
+                            .saturating_sub((w.scale_factor() * 68.) as u32);
+                        image::imageops::crop_imm(&frame, 0, 0, frame.width(), h)
+                            .to_image()
+                            .save(if s.tab == 9 {
+                                "target/standalone-preview.png"
+                            } else {
+                                "target/home-preview.png"
+                            })
+                            .expect("Save home preview");
+                    }
+                    cx.quit();
+                });
+            })
+            .detach();
+        }
         let keyboard = cx.focus_handle();
         keyboard.focus(window, cx);
         Self {
@@ -249,7 +290,9 @@ impl Bar {
             screens: desktop::screens(),
             icons: prefs.pins.iter().map(|p| desktop::pin_icon(p)).collect(),
             prefs,
-            tab: if std::env::args().any(|a| a == "--boards") {
+            tab: if std::env::args().any(|a| a == "--tray") {
+                9
+            } else if std::env::args().any(|a| a == "--boards") {
                 4
             } else {
                 5
@@ -258,7 +301,9 @@ impl Bar {
             apps: vec![],
             selected: None,
             preview: Default::default(),
-            tray: shell::Tray::install(id),
+            auto_tray,
+            tray: shell::Tray::install(id, host.as_ref()),
+            host,
             media,
             track: Default::default(),
             notifications: vec![],
@@ -332,6 +377,40 @@ impl Bar {
             && key.key.chars().count() == 1
         {
             self.open_tab(3)
+        }
+        if self.tab == 9
+            && self.expanded
+            && !key.modifiers.control
+            && !key.modifiers.alt
+            && !key.modifiers.platform
+        {
+            match key.key.as_str() {
+                "escape" if self.query.is_empty() => self.toggle(),
+                "escape" => self.query.clear(),
+                "backspace" => {
+                    self.query.pop();
+                }
+                "left" | "right" => {
+                    let n = self.filtered_tray().len().div_ceil(12).max(1);
+                    self.tools.tray_page =
+                        (self.tools.tray_page + if key.key == "right" { 1 } else { n - 1 }) % n;
+                    cx.notify();
+                    return;
+                }
+                _ => {
+                    let ch = if key.key == "space" {
+                        " "
+                    } else {
+                        key.key_char.as_deref().unwrap_or(&key.key)
+                    };
+                    if ch.chars().count() == 1 && self.query.len() < 80 {
+                        self.query.push_str(ch)
+                    }
+                }
+            }
+            self.tools.tray_page = 0;
+            cx.notify();
+            return;
         }
         if self.tab != 0 && self.tab != 3 && key.key != "escape" {
             return;
@@ -436,6 +515,8 @@ impl Bar {
         self.tools.notices.clear();
         self.tools.clip_epoch += 1;
         self.tab = index;
+        self.tools.tray_page = 0;
+        self.tools.tray_filter = 0;
         self.page = 0;
         self.query.clear();
         self.workspace.edit = None;
@@ -462,11 +543,43 @@ impl Bar {
         self.preview.borrow_mut().clear();
         self.place();
     }
+    fn switch_provider(&mut self, cx: &mut gpui::Context<Self>) {
+        if self.host.as_ref().is_some_and(|host| host.standard) {
+            return;
+        }
+        if self.host.is_none() {
+            self.note(self.tr("Tray action unavailable").into());
+            return;
+        }
+        let full = self.takeover.is_some();
+        if full {
+            self.change_mode()
+        }
+        self.auto_tray = !self.auto_tray;
+        self.tools.catalog.invalidate();
+        for tile in &self.tools.tray_tiles {
+            tile.borrow_mut().clear()
+        }
+        self.tools.tray_page = 0;
+        self.tools.tray_filter = 0;
+        self.query.clear();
+        self.prefs.standalone = !self.auto_tray;
+        self.save();
+        if full {
+            self.change_mode()
+        }
+        self.read_tray(None, cx);
+        cx.notify();
+    }
     fn change_mode(&mut self) {
         if self.takeover.is_some() {
             self.takeover = None;
             self.top = self.prefs.top;
-        } else if let Some(lease) = taskbar::Lease::acquire() {
+        } else if let Some(lease) = if !self.auto_tray {
+            Some(taskbar::Lease::standalone(self.screens[0]))
+        } else {
+            taskbar::Lease::acquire()
+        } {
             self.top = false;
             self.takeover = Some(lease)
         } else {
@@ -545,8 +658,14 @@ fn main() {
     if std::env::args().any(|a| a == "--restore") {
         return taskbar::restore();
     }
-    let expanded = std::env::args().any(|a| a == "--panel" || a == "--boards");
+    let expanded = std::env::args().any(|a| a == "--panel" || a == "--boards" || a == "--tray");
     let mut prefs = Settings::load();
+    if std::env::args().any(|a| a == "--coast") {
+        prefs.choose_scene(2)
+    }
+    if std::env::args().any(|a| a == "--metro") {
+        prefs.choose_scene(3)
+    }
     if std::env::args().any(|a| a == "--top") {
         prefs.top = true
     }
@@ -591,5 +710,7 @@ fn main() {
 
 mod art;
 mod console;
+mod controls;
 mod integrations;
+mod native_tray;
 mod services;

@@ -42,7 +42,7 @@ unsafe extern "system" fn callback(
     unsafe { DefSubclassProc(h, m, w, l) }
 }
 
-pub struct Tray(NOTIFYICONDATAW);
+pub struct Tray(NOTIFYICONDATAW, bool);
 impl Tray {
     pub fn reposition(&self, screen: usize, expanded: bool, top: bool) -> bool {
         // Avoid re-entering the GPUI renderer during a pointer callback.
@@ -56,7 +56,7 @@ impl Tray {
             .is_ok()
         }
     }
-    pub fn install(id: isize) -> Option<Self> {
+    pub fn install(id: isize, host: Option<&crate::native_tray::Host>) -> Option<Self> {
         let mut pixels = [0u32; 32 * 32];
         for (i, height) in [14, 26, 19, 10].into_iter().enumerate() {
             for x in 3 + i * 7..8 + i * 7 {
@@ -88,9 +88,12 @@ impl Tray {
             for (dst, c) in data.szTip.iter_mut().zip("RustBar".encode_utf16()) {
                 *dst = c
             }
-            let tray = Self(data);
+            let tray = Self(data, host.is_none());
             if SetWindowSubclass(data.hWnd, Some(callback), 1, 0).as_bool()
-                && Shell_NotifyIconW(NIM_ADD, &data).as_bool()
+                && host.map_or_else(
+                    || Shell_NotifyIconW(NIM_ADD, &data).as_bool(),
+                    |h| h.local(data.hWnd, icon, MESSAGE),
+                )
             {
                 Some(tray)
             } else {
@@ -102,7 +105,9 @@ impl Tray {
 impl Drop for Tray {
     fn drop(&mut self) {
         unsafe {
-            let _ = Shell_NotifyIconW(NIM_DELETE, &self.0);
+            if self.1 {
+                let _ = Shell_NotifyIconW(NIM_DELETE, &self.0);
+            }
             let _ = RemoveWindowSubclass(self.0.hWnd, Some(callback), 1);
             let _ = DestroyIcon(self.0.hIcon);
         }

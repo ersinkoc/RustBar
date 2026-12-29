@@ -268,6 +268,16 @@ impl Bar {
                     .overflow_y_scroll()
                     .flex_1()
                     .gap(px(3.));
+                if self.prefs.tasks.is_empty() {
+                    tasks = tasks.child(
+                        row()
+                            .size_full()
+                            .justify_center()
+                            .gap(px(8.))
+                            .child(glyph("\u{e73e}").opacity(0.55))
+                            .child(label(self.tr("No tasks yet"), 13., DIM)),
+                    )
+                }
                 for (j, text) in self.prefs.tasks.iter().enumerate() {
                     tasks = tasks.child(
                         button(("done", i * 10000 + j))
