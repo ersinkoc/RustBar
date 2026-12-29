@@ -1,0 +1,382 @@
+use gpui::RenderImage;
+use image::{Frame, RgbaImage};
+use std::{collections::HashMap, mem::size_of, path::Path, sync::Arc};
+use windows::{
+    Win32::{
+        Foundation::*,
+        Graphics::{Dwm::*, Gdi::*},
+        System::{SystemInformation::*, Threading::*},
+        UI::{HiDpi::*, Shell::ExtractIconExW, WindowsAndMessaging::*},
+    },
+    core::{BOOL, PCWSTR, PWSTR},
+};
+
+#[derive(Clone)]
+pub struct Task {
+    pub id: isize,
+    pub pid: u32,
+    pub title: String,
+    pub name: String,
+    pub path: String,
+    pub icon: Option<Arc<RenderImage>>,
+    pub active: bool,
+    pub minimized: bool,
+}
+
+#[derive(Default)]
+pub struct Snapshot {
+    pub tasks: Vec<Task>,
+    pub time: String,
+    pub date: String,
+    pub ram: u32,
+    pub usage: Option<u8>,
+}
+
+#[derive(Default)]
+pub struct Monitor {
+    apps: HashMap<u32, AppInfo>,
+    times: Option<(u64, u64)>,
+    last: isize,
+    order: Vec<isize>,
+}
+
+impl Monitor {
+    pub fn read(&mut self) -> Snapshot {
+        let mut tasks: Vec<Task> = vec![];
+        // EnumWindows calls collect synchronously with this live, exclusive buffer.
+        unsafe {
+            let _ = EnumWindows(Some(collect), LPARAM((&raw mut tasks) as isize));
+            let fg = GetForegroundWindow();
+            if owner(fg) != std::process::id() {
+                self.last = fg.0 as isize
+            }
+        }
+        self.apps
+            .retain(|pid, _| tasks.iter().any(|t| t.pid == *pid));
+        self.order.retain(|id| tasks.iter().any(|t| t.id == *id));
+        for t in &mut tasks {
+            if !self.order.contains(&t.id) {
+                self.order.push(t.id)
+            }
+            t.active = t.id == self.last && !t.minimized;
+            (t.name, t.path, t.icon) = self
+                .apps
+                .entry(t.pid)
+                .or_insert_with(|| app_info(t.pid))
+                .clone();
+        }
+        tasks.sort_by_key(|t| self.order.iter().position(|id| *id == t.id));
+        let now = unsafe { GetLocalTime() };
+        let mut mem = MEMORYSTATUSEX {
+            dwLength: size_of::<MEMORYSTATUSEX>() as u32,
+            ..Default::default()
+        };
+        let _ = unsafe { GlobalMemoryStatusEx(&mut mem) };
+        let usage = times().and_then(|next| {
+            self.times
+                .replace(next)
+                .and_then(|prev| crate::model::cpu(prev, next))
+        });
+
+        Snapshot {
+            tasks,
+            usage,
+            ram: mem.dwMemoryLoad,
+            time: format!("{:02}:{:02}", now.wHour, now.wMinute),
+            date: format!("{:02} / {:02}", now.wDay, now.wMonth),
+        }
+    }
+}
+
+fn times() -> Option<(u64, u64)> {
+    let (mut idle, mut kernel, mut user) = Default::default();
+    unsafe { GetSystemTimes(Some(&mut idle), Some(&mut kernel), Some(&mut user)).ok()? };
+    let n = |v: FILETIME| ((v.dwHighDateTime as u64) << 32) | v.dwLowDateTime as u64;
+    Some((n(idle), n(kernel) + n(user)))
+}
+
+fn owner(h: HWND) -> u32 {
+    let mut pid = 0;
+    unsafe { GetWindowThreadProcessId(h, Some(&mut pid)) };
+    pid
+}
+
+unsafe extern "system" fn collect(h: HWND, data: LPARAM) -> BOOL {
+    // Only the synchronous enumeration in Monitor::read supplies this pointer.
+    unsafe {
+        let pid = owner(h);
+        let style = GetWindowLongPtrW(h, GWL_EXSTYLE) as u32;
+        if pid == std::process::id()
+            || !IsWindowVisible(h).as_bool()
+            || h == GetShellWindow()
+            || style & WS_EX_TOOLWINDOW.0 != 0
+            || (style & WS_EX_APPWINDOW.0 == 0 && GetWindow(h, GW_OWNER).is_ok())
+        {
+            return BOOL(1);
+        }
+        let mut hidden = 0u32;
+        let _ = DwmGetWindowAttribute(h, DWMWA_CLOAKED, (&raw mut hidden).cast(), 4);
+        let mut title = [0u16; 512];
+        let len = GetWindowTextW(h, &mut title);
+        if hidden == 0 && len > 0 {
+            let out = &mut *(data.0 as *mut Vec<Task>);
+            out.push(Task {
+                id: h.0 as isize,
+                pid,
+                title: String::from_utf16_lossy(&title[..len as usize]),
+                name: String::new(),
+                path: String::new(),
+                icon: None,
+                active: false,
+                minimized: IsIconic(h).as_bool(),
+            });
+        }
+        BOOL(1)
+    }
+}
+
+type AppInfo = (String, String, Option<Arc<RenderImage>>);
+fn app_info(pid: u32) -> AppInfo {
+    let mut buf = vec![0u16; 32768];
+    let mut len = buf.len() as u32;
+    unsafe {
+        let Ok(handle) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
+            return ("App".into(), String::new(), None);
+        };
+        let result = QueryFullProcessImageNameW(
+            handle,
+            PROCESS_NAME_WIN32,
+            PWSTR(buf.as_mut_ptr()),
+            &mut len,
+        );
+        let _ = CloseHandle(handle);
+        if result.is_err() {
+            return ("App".into(), String::new(), None);
+        }
+        let path = String::from_utf16_lossy(&buf[..len as usize]);
+        let name = Path::new(&path)
+            .file_stem()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_string();
+        (name, path, path_icon(&buf))
+    }
+}
+pub fn pin_icon(path: &str) -> Option<Arc<RenderImage>> {
+    let buf = path.encode_utf16().chain([0]).collect::<Vec<_>>();
+    path_icon(&buf)
+}
+fn path_icon(buf: &[u16]) -> Option<Arc<RenderImage>> {
+    unsafe {
+        let mut icon = HICON::default();
+        if ExtractIconExW(PCWSTR(buf.as_ptr()), 0, Some(&mut icon), None, 1) != 1 {
+            return None;
+        }
+        let image = render_icon(icon);
+        let _ = DestroyIcon(icon);
+        image
+    }
+}
+
+fn render_icon(icon: HICON) -> Option<Arc<RenderImage>> {
+    // A top-down 32-bit DIB uses GPUI's BGRA byte order. Copy before releasing GDI objects.
+    unsafe {
+        let info = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: 32,
+                biHeight: -32,
+                biPlanes: 1,
+                biBitCount: 32,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut bits = std::ptr::null_mut();
+        let bitmap = CreateDIBSection(None, &info, DIB_RGB_COLORS, &mut bits, None, 0).ok()?;
+        let dc = CreateCompatibleDC(None);
+        let old = SelectObject(dc, bitmap.into());
+        let mut result = None;
+        if !bits.is_null() && !old.0.is_null() {
+            bits.write_bytes(0, 4096);
+            if DrawIconEx(dc, 0, 0, icon, 32, 32, 0, None, DI_NORMAL).is_ok() {
+                let _ = GdiFlush();
+                let bytes = std::slice::from_raw_parts(bits.cast::<u8>(), 4096);
+                if bytes.as_chunks::<4>().0.iter().any(|p| p[3] != 0) {
+                    result = RgbaImage::from_raw(32, 32, bytes.to_vec())
+                        .map(|img| Arc::new(RenderImage::new([Frame::new(img)])));
+                }
+            }
+            SelectObject(dc, old);
+        }
+        let _ = DeleteDC(dc);
+        let _ = DeleteObject(bitmap.into());
+        result
+    }
+}
+
+pub fn select(task: &Task) -> bool {
+    let h = HWND(task.id as _);
+    if owner(h) != task.pid {
+        return false;
+    }
+    unsafe {
+        if IsIconic(h).as_bool() {
+            let _ = ShowWindowAsync(h, SW_RESTORE);
+        } else if task.active {
+            return ShowWindowAsync(h, SW_MINIMIZE).as_bool();
+        }
+        SetForegroundWindow(h).as_bool()
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Screen {
+    pub work: RECT,
+    pub scale: f32,
+    pub primary: bool,
+}
+unsafe extern "system" fn screen(h: HMONITOR, _: HDC, _: *mut RECT, data: LPARAM) -> BOOL {
+    let mut info = MONITORINFO {
+        cbSize: size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    unsafe {
+        if GetMonitorInfoW(h, &mut info).as_bool() {
+            let (mut x, mut y) = (96, 96);
+            let _ = GetDpiForMonitor(h, MDT_EFFECTIVE_DPI, &mut x, &mut y);
+            let screens = &mut *(data.0 as *mut Vec<Screen>);
+            screens.push(Screen {
+                work: info.rcWork,
+                scale: x.max(1) as f32 / 96.,
+                primary: info.dwFlags & 1 != 0,
+            });
+        }
+    }
+    BOOL(1)
+}
+pub fn screens() -> Vec<Screen> {
+    let mut out: Vec<Screen> = vec![];
+    unsafe {
+        let _ = EnumDisplayMonitors(None, None, Some(screen), LPARAM((&raw mut out) as isize));
+        if out.is_empty() {
+            out.push(Screen {
+                work: RECT {
+                    left: 0,
+                    top: 0,
+                    right: GetSystemMetrics(SM_CXSCREEN),
+                    bottom: GetSystemMetrics(SM_CYSCREEN),
+                },
+                primary: true,
+                scale: GetDpiForSystem() as f32 / 96.,
+            })
+        }
+    }
+    out.sort_by_key(|s| (!s.primary, s.work.left, s.work.top));
+    out
+}
+pub fn geometry(expanded: bool, top: bool, screen: Screen) -> (i32, i32, i32, i32, f32) {
+    let r = screen.work;
+    let scale = screen.scale;
+    let w = ((1080. * scale).round() as i32).min(r.right - r.left - 16);
+    let h =
+        (((if expanded { 548. } else { 68. }) * scale).round() as i32).min(r.bottom - r.top - 20);
+    (
+        (r.left + r.right - w) / 2,
+        if top { r.top + 10 } else { r.bottom - h - 10 },
+        w,
+        h,
+        scale,
+    )
+}
+pub fn snap(t: &Task, screen: Screen, position: usize) -> bool {
+    let h = HWND(t.id as _);
+    if owner(h) != t.pid {
+        return false;
+    }
+    let r = screen.work;
+    let mid = (r.left + r.right) / 2;
+    let (left, right) = match position {
+        0 => (r.left, mid),
+        1 => (mid, r.right),
+        _ => (r.left, r.right),
+    };
+    unsafe {
+        if IsZoomed(h).as_bool() || IsIconic(h).as_bool() {
+            let _ = ShowWindowAsync(h, SW_RESTORE);
+        }
+        SetWindowPos(
+            h,
+            None,
+            left,
+            r.top,
+            right - left,
+            r.bottom - r.top,
+            SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS,
+        )
+        .is_ok()
+    }
+}
+pub fn place(id: isize, expanded: bool, top: bool, screen: Screen) {
+    let (x, y, w, h, _) = geometry(expanded, top, screen);
+    unsafe {
+        let hwnd = HWND(id as _);
+        let mut outer = RECT::default();
+        let mut inner = RECT::default();
+        // GPUI popup frames have invisible resize borders on Windows.
+        let (dw, dh) =
+            if GetWindowRect(hwnd, &mut outer).is_ok() && GetClientRect(hwnd, &mut inner).is_ok() {
+                (
+                    outer.right - outer.left - inner.right,
+                    outer.bottom - outer.top - inner.bottom,
+                )
+            } else {
+                (0, 0)
+            };
+        let _ = SetWindowPos(
+            HWND(id as _),
+            Some(HWND_TOPMOST),
+            x - dw / 2,
+            y,
+            w + dw,
+            h + dh,
+            SWP_NOACTIVATE,
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn aligns_to_negative_origin_monitor_with_scaling() {
+        let screen = Screen {
+            work: RECT {
+                left: -2560,
+                right: 0,
+                top: 0,
+                bottom: 1400,
+            },
+            scale: 1.5,
+            primary: false,
+        };
+        let (x, y, w, h, _) = geometry(true, false, screen);
+        assert_eq!((x, y, w, h), (-2090, 568, 1620, 822));
+        let (_, top, _, small, _) = geometry(false, true, screen);
+        assert_eq!((top, small), (10, 102));
+    }
+    #[test]
+    fn stays_in_small_work_area() {
+        let screen = Screen {
+            work: RECT {
+                left: 100,
+                right: 900,
+                top: 10,
+                bottom: 510,
+            },
+            scale: 1.,
+            primary: false,
+        };
+        assert_eq!(geometry(true, false, screen), (108, 20, 784, 480, 1.));
+    }
+}

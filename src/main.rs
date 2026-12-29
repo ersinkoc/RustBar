@@ -1,0 +1,365 @@
+#![windows_subsystem = "windows"]
+mod desktop;
+mod i18n;
+mod launcher;
+mod media;
+mod model;
+mod settings;
+mod shell;
+mod view;
+use settings::Settings;
+use std::{cell::RefCell, rc::Rc, sync::Arc};
+
+use desktop::{Monitor, Snapshot};
+use gpui::{App, Bounds, WindowBounds, WindowKind, WindowOptions, point, prelude::*, px, size};
+use model::Focus;
+use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use std::time::{Duration, Instant};
+
+struct Bar {
+    id: isize,
+    keyboard: gpui::FocusHandle,
+    query: String,
+    expanded: bool,
+    top: bool,
+    state: Snapshot,
+    prefs: Settings,
+    screens: Vec<desktop::Screen>,
+    tab: usize,
+    apps: Vec<launcher::Entry>,
+    selected: Option<isize>,
+    preview: Rc<RefCell<shell::Preview>>,
+    tray: Option<shell::Tray>,
+    media: std::sync::mpsc::Sender<u8>,
+    track: media::Track,
+    notifications: Vec<(String, String)>,
+    unread: bool,
+    icons: Vec<Option<Arc<gpui::RenderImage>>>,
+    history: [u8; 40],
+    focus: Focus,
+    minutes: u64,
+    page: usize,
+    error: bool,
+}
+
+impl Bar {
+    fn new(
+        window: &mut gpui::Window,
+        id: isize,
+        expanded: bool,
+        prefs: Settings,
+        cx: &mut gpui::Context<Self>,
+    ) -> Self {
+        cx.spawn(async move |this, cx| {
+            let apps = cx
+                .background_executor()
+                .spawn(async { launcher::scan() })
+                .await;
+            let _ = this.update(cx, |bar, cx| {
+                bar.apps = apps;
+                cx.notify()
+            });
+        })
+        .detach();
+        let (media, updates) = media::start();
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(150))
+                    .await;
+                let event = shell::event();
+                let update = updates.try_recv().ok();
+                if event == 0 && update.is_none() {
+                    if this.upgrade().is_none() {
+                        break;
+                    }
+                    continue;
+                }
+                if this
+                    .update(cx, |bar, cx| {
+                        if event != 0 {
+                            if event == 1 || !bar.expanded {
+                                bar.toggle()
+                            }
+                            bar.tab = if event == 2 { 2 } else { 0 };
+                        }
+                        if let Some((track, failed)) = update {
+                            if failed {
+                                bar.note(bar.tr("Media control unavailable").into())
+                            } else if !track.title.is_empty() && track.title != bar.track.title {
+                                bar.note(track.title.clone())
+                            }
+                            bar.track = track;
+                        }
+                        cx.notify()
+                    })
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        })
+        .detach();
+        cx.spawn(async move |this, cx| {
+            let mut monitor = Monitor::default();
+            let executor = cx.background_executor().clone();
+            loop {
+                let (next, snapshot) = executor
+                    .spawn(async move {
+                        let snapshot = monitor.read();
+                        (monitor, snapshot)
+                    })
+                    .await;
+                monitor = next;
+                if this
+                    .update(cx, |bar, cx| {
+                        for task in &bar.state.tasks {
+                            if let Some(icon) = &task.icon
+                                && !snapshot.tasks.iter().any(|t| t.pid == task.pid)
+                            {
+                                cx.drop_image(icon.clone(), None);
+                            }
+                        }
+                        if let Some(cpu) = snapshot.usage {
+                            bar.history.rotate_left(1);
+                            bar.history[39] = cpu;
+                        }
+                        bar.state = snapshot;
+                        bar.page = bar.page.min(bar.results().len().saturating_sub(1) / 5);
+                        let running = matches!(bar.focus, Focus::Running(_));
+                        bar.focus.tick(Instant::now());
+                        if running && matches!(bar.focus, Focus::Done) {
+                            bar.note(bar.tr("Focus complete").into())
+                        }
+                        let screens = desktop::screens();
+                        if bar.screens != screens {
+                            bar.screens = screens;
+                            bar.prefs.screen %= bar.screens.len();
+                            bar.place()
+                        }
+                        cx.notify();
+                    })
+                    .is_err()
+                {
+                    break;
+                }
+                executor.timer(Duration::from_secs(1)).await;
+            }
+        })
+        .detach();
+        let keyboard = cx.focus_handle();
+        keyboard.focus(window, cx);
+        Self {
+            keyboard,
+            query: String::new(),
+            id,
+            expanded,
+            top: prefs.top,
+            screens: desktop::screens(),
+            icons: prefs.pins.iter().map(|p| desktop::pin_icon(p)).collect(),
+            prefs,
+            tab: 0,
+            apps: vec![],
+            selected: None,
+            preview: Default::default(),
+            tray: shell::Tray::install(id),
+            media,
+            track: Default::default(),
+            notifications: vec![],
+            unread: false,
+            state: Snapshot::default(),
+            history: [0; 40],
+            focus: Focus::Ready,
+            minutes: 25,
+            page: 0,
+            error: false,
+        }
+    }
+    fn results(&self) -> Vec<usize> {
+        let q = model::normalize(&self.query);
+        self.state
+            .tasks
+            .iter()
+            .enumerate()
+            .filter(|(_, t)| {
+                q.is_empty()
+                    || model::normalize(&t.title).contains(&q)
+                    || model::normalize(&t.name).contains(&q)
+            })
+            .map(|(i, _)| i)
+            .collect()
+    }
+    fn key(
+        &mut self,
+        event: &gpui::KeyDownEvent,
+        _: &mut gpui::Window,
+        cx: &mut gpui::Context<Self>,
+    ) {
+        let key = &event.keystroke;
+        if self.tab != 0 && self.tab != 3 && key.key != "escape" {
+            return;
+        }
+        if !self.expanded || key.modifiers.control || key.modifiers.alt || key.modifiers.platform {
+            return;
+        }
+        match key.key.as_str() {
+            "escape" if self.query.is_empty() => self.toggle(),
+            "escape" => self.query.clear(),
+            "backspace" => {
+                self.query.pop();
+            }
+            "enter" if self.tab == 3 => {
+                if let Some(&i) = launcher::matches(&self.apps, &self.query).first() {
+                    self.run_app(i)
+                }
+            }
+            "enter" => {
+                if let Some(&i) = self.results().get(self.page * 5) {
+                    self.switch(self.state.tasks[i].id)
+                }
+            }
+            "left" => {
+                self.page = self.page.saturating_sub(1);
+                cx.notify();
+                return;
+            }
+            "right" => {
+                self.page = (self.page + 1).min(self.results().len().saturating_sub(1) / 5);
+                cx.notify();
+                return;
+            }
+            _ => {
+                let text = key.key_char.as_deref().unwrap_or(&key.key);
+                if text.chars().count() != 1 || self.query.len() > 100 {
+                    return;
+                }
+                self.query.push_str(text);
+            }
+        }
+        self.page = 0;
+        cx.notify();
+    }
+    fn run_app(&mut self, i: usize) {
+        if launcher::launch(&self.apps[i]) {
+            self.toggle()
+        } else {
+            self.note(self.tr("Could not launch this app").into())
+        }
+    }
+    fn toggle(&mut self) {
+        self.query.clear();
+        self.page = 0;
+        self.expanded = !self.expanded;
+        self.tab = 0;
+        self.selected = None;
+        self.preview.borrow_mut().clear();
+        self.place();
+    }
+    fn place(&self) {
+        if self
+            .tray
+            .as_ref()
+            .is_some_and(|tray| tray.reposition(self.prefs.screen, self.expanded, self.top))
+        {
+            return;
+        }
+        desktop::place(
+            self.id,
+            self.expanded,
+            self.top,
+            self.screens[self.prefs.screen % self.screens.len()],
+        )
+    }
+    fn save(&mut self) {
+        self.prefs.top = self.top;
+        if self.prefs.save().is_err() {
+            self.note(self.tr("Could not save preferences").into())
+        }
+    }
+    fn note(&mut self, message: String) {
+        self.notifications
+            .insert(0, (self.state.time.clone(), message));
+        self.notifications.truncate(24);
+        self.unread = self.tab != 1 || !self.expanded;
+    }
+    fn pin(&mut self, path: String) {
+        if let Some(i) = self.prefs.pins.iter().position(|p| *p == path) {
+            self.prefs.pins.remove(i);
+            self.icons.remove(i);
+        } else if self.prefs.pins.len() < 6 && !path.is_empty() {
+            self.icons.push(desktop::pin_icon(&path));
+            self.prefs.pins.push(path);
+        } else {
+            self.note(self.tr("Pin up to six desktop apps").into());
+            return;
+        }
+        self.save()
+    }
+    fn launch(&mut self, path: &str) {
+        if let Some(t) = self.state.tasks.iter().find(|t| t.path == path) {
+            self.switch(t.id)
+        } else if std::process::Command::new(path).spawn().is_err() {
+            self.note(self.tr("Could not launch this app").into())
+        } else if self.expanded {
+            self.toggle()
+        }
+    }
+    fn switch(&mut self, id: isize) {
+        if let Some(task) = self.state.tasks.iter().find(|t| t.id == id) {
+            self.error = !desktop::select(task);
+            if self.error {
+                self.note(self.tr("Windows blocked the switch").into())
+            }
+            if self.expanded && !self.error {
+                self.toggle()
+            }
+        }
+    }
+}
+
+fn main() {
+    let expanded = std::env::args().any(|a| a == "--panel");
+    let mut prefs = Settings::load();
+    if std::env::args().any(|a| a == "--top") {
+        prefs.top = true
+    }
+    if std::env::args().any(|a| a == "--bottom") {
+        prefs.top = false
+    }
+    let screens = desktop::screens();
+    prefs.screen %= screens.len();
+    let screen = screens[prefs.screen];
+    let top = prefs.top;
+    gpui_platform::application().run(move |cx: &mut App| {
+        let (x, y, w, h, s) = desktop::geometry(expanded, top, screen);
+        let unit = |v: i32| px(v as f32 / s);
+        let bounds = Bounds::new(point(unit(x), unit(y)), size(unit(w), unit(h)));
+        cx.on_window_closed(|cx, _| cx.quit()).detach();
+        cx.open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                titlebar: None,
+                window_background: prefs.appearance(),
+                kind: WindowKind::PopUp,
+                focus: false,
+                is_resizable: false,
+                is_movable: false,
+                ..Default::default()
+            },
+            move |window, cx| {
+                window.set_window_title("RustBar");
+                let RawWindowHandle::Win32(handle) =
+                    HasWindowHandle::window_handle(window).unwrap().as_raw()
+                else {
+                    unreachable!()
+                };
+                let id = handle.hwnd.get();
+                desktop::place(id, expanded, top, screen);
+                cx.new(|cx| Bar::new(window, id, expanded, prefs, cx))
+            },
+        )
+        .detach_and_log_err(cx);
+    });
+}
+
+mod art;

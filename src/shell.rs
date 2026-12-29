@@ -1,0 +1,187 @@
+use std::sync::atomic::{AtomicU8, Ordering};
+use windows::Win32::{
+    Foundation::*,
+    Graphics::Dwm::*,
+    UI::{Shell::*, WindowsAndMessaging::*},
+};
+
+static EVENT: AtomicU8 = AtomicU8::new(0);
+const REPOSITION: u32 = WM_APP + 212;
+const MESSAGE: u32 = WM_APP + 211;
+pub fn event() -> u8 {
+    EVENT.swap(0, Ordering::Relaxed)
+}
+
+unsafe extern "system" fn callback(
+    h: HWND,
+    m: u32,
+    w: WPARAM,
+    l: LPARAM,
+    _: usize,
+    _: usize,
+) -> LRESULT {
+    if m == REPOSITION {
+        let screens = crate::desktop::screens();
+        let screen = screens[w.0 % screens.len()];
+        crate::desktop::place(h.0 as isize, l.0 & 1 != 0, l.0 & 2 != 0, screen);
+        return LRESULT(0);
+    }
+    if m == MESSAGE {
+        match l.0 as u32 {
+            WM_LBUTTONUP => EVENT.store(1, Ordering::Relaxed),
+            WM_RBUTTONUP => EVENT.store(2, Ordering::Relaxed),
+            _ => {}
+        }
+        return LRESULT(0);
+    }
+    unsafe { DefSubclassProc(h, m, w, l) }
+}
+
+pub struct Tray(NOTIFYICONDATAW);
+impl Tray {
+    pub fn reposition(&self, screen: usize, expanded: bool, top: bool) -> bool {
+        // Avoid re-entering the GPUI renderer during a pointer callback.
+        unsafe {
+            PostMessageW(
+                Some(self.0.hWnd),
+                REPOSITION,
+                WPARAM(screen),
+                LPARAM(expanded as isize + 2 * top as isize),
+            )
+            .is_ok()
+        }
+    }
+    pub fn install(id: isize) -> Option<Self> {
+        let mut pixels = [0u32; 32 * 32];
+        for (i, height) in [14, 26, 19, 10].into_iter().enumerate() {
+            for x in 3 + i * 7..8 + i * 7 {
+                for y in 16 - height / 2..16 + height / 2 {
+                    pixels[y * 32 + x] = if i == 3 { 0xff56ebc4 } else { 0xffaa9aff };
+                }
+            }
+        }
+        unsafe {
+            let icon = CreateIcon(
+                None,
+                32,
+                32,
+                1,
+                32,
+                [0u8; 128].as_ptr(),
+                pixels.as_ptr().cast(),
+            )
+            .ok()?;
+            let mut data = NOTIFYICONDATAW {
+                cbSize: size_of::<NOTIFYICONDATAW>() as u32,
+                hWnd: HWND(id as _),
+                uID: 1,
+                uFlags: NIF_ICON | NIF_TIP | NIF_MESSAGE,
+                uCallbackMessage: MESSAGE,
+                hIcon: icon,
+                ..Default::default()
+            };
+            for (dst, c) in data.szTip.iter_mut().zip("RustBar".encode_utf16()) {
+                *dst = c
+            }
+            let tray = Self(data);
+            if SetWindowSubclass(data.hWnd, Some(callback), 1, 0).as_bool()
+                && Shell_NotifyIconW(NIM_ADD, &data).as_bool()
+            {
+                Some(tray)
+            } else {
+                None
+            }
+        }
+    }
+}
+impl Drop for Tray {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = Shell_NotifyIconW(NIM_DELETE, &self.0);
+            let _ = RemoveWindowSubclass(self.0.hWnd, Some(callback), 1);
+            let _ = DestroyIcon(self.0.hIcon);
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct Preview {
+    handle: isize,
+    source: isize,
+    rect: RECT,
+}
+impl Preview {
+    pub fn clear(&mut self) {
+        if self.handle != 0 {
+            unsafe {
+                let _ = DwmUnregisterThumbnail(self.handle);
+            }
+        }
+        self.handle = 0;
+        self.source = 0;
+        self.rect = RECT::default()
+    }
+    pub fn draw(&mut self, dest: isize, source: isize, b: gpui::Bounds<gpui::Pixels>, scale: f32) {
+        let px = |v: gpui::Pixels| (f32::from(v) * scale).round() as i32;
+        let (x, y, w, h) = (
+            px(b.origin.x),
+            px(b.origin.y),
+            px(b.size.width),
+            px(b.size.height),
+        );
+        unsafe {
+            if source != self.source {
+                self.clear();
+                let Ok(handle) = DwmRegisterThumbnail(HWND(dest as _), HWND(source as _)) else {
+                    return;
+                };
+                self.source = source;
+                self.handle = handle;
+            }
+            let Ok(size) = DwmQueryThumbnailSourceSize(self.handle) else {
+                self.clear();
+                return;
+            };
+            if size.cx <= 0 || size.cy <= 0 {
+                return;
+            }
+            let ratio = (w as f32 / size.cx as f32).min(h as f32 / size.cy as f32);
+            let (a, b) = (
+                (size.cx as f32 * ratio) as i32,
+                (size.cy as f32 * ratio) as i32,
+            );
+            let left = x + (w - a) / 2;
+            let top = y + (h - b) / 2;
+            let rect = RECT {
+                left,
+                top,
+                right: left + a,
+                bottom: top + b,
+            };
+            if rect == self.rect {
+                return;
+            }
+            let props = DWM_THUMBNAIL_PROPERTIES {
+                dwFlags: DWM_TNP_RECTDESTINATION | DWM_TNP_VISIBLE | DWM_TNP_OPACITY,
+                rcDestination: rect,
+                fVisible: true.into(),
+                opacity: 255,
+                ..Default::default()
+            };
+            if DwmUpdateThumbnailProperties(self.handle, &props).is_ok() {
+                self.rect = rect
+            } else {
+                self.clear()
+            }
+        }
+    }
+}
+impl Drop for Preview {
+    fn drop(&mut self) {
+        if self.handle != 0 {
+            unsafe {
+                let _ = DwmUnregisterThumbnail(self.handle);
+            }
+        }
+    }
+}
