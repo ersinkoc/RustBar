@@ -5,6 +5,10 @@ use std::{fs, io, path::PathBuf};
 #[serde(default)]
 pub struct Settings {
     pub top: bool,
+    pub boards: Vec<crate::boards::Board>,
+    pub tasks: Vec<String>,
+    pub layout: Vec<crate::desktop::Seat>,
+    pub spotlight: Option<String>,
     pub language: usize,
     pub screen: usize,
     pub material: usize,
@@ -18,6 +22,10 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             language: 0,
+            boards: crate::boards::defaults(),
+            tasks: vec![],
+            layout: vec![],
+            spotlight: None,
             top: false,
             screen: 0,
             material: 0,
@@ -41,6 +49,10 @@ impl Settings {
             .unwrap_or_default();
         s.language %= 2;
         s.theme %= 3;
+        if s.boards.is_empty() {
+            s.boards = crate::boards::defaults()
+        }
+        s.boards.truncate(12);
         s.material %= 3;
         s.pins.retain(|p| {
             std::path::Path::new(p).is_absolute() && p.to_ascii_lowercase().ends_with(".exe")

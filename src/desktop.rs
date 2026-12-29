@@ -318,7 +318,18 @@ pub fn snap(t: &Task, screen: Screen, position: usize) -> bool {
     }
 }
 pub fn place(id: isize, expanded: bool, top: bool, screen: Screen) {
-    let (x, y, w, h, _) = geometry(expanded, top, screen);
+    let (x, y, w, h, _) = if let Some(r) = crate::taskbar::AREA.get() {
+        let scale = screens()[0].scale;
+        let h = r.bottom - r.top
+            + if expanded {
+                (480. * scale).round() as i32
+            } else {
+                0
+            };
+        (r.left, r.bottom - h, r.right - r.left, h, scale)
+    } else {
+        geometry(expanded, top, screen)
+    };
     unsafe {
         let hwnd = HWND(id as _);
         let mut outer = RECT::default();
@@ -343,6 +354,99 @@ pub fn place(id: isize, expanded: bool, top: bool, screen: Screen) {
             SWP_NOACTIVATE,
         );
     }
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+pub struct Seat {
+    path: String,
+    monitor: usize,
+    rect: [f32; 4],
+    maximized: bool,
+}
+fn proportional(r: RECT, area: RECT) -> [f32; 4] {
+    let x = |v: i32| (v - area.left) as f32 / (area.right - area.left).max(1) as f32;
+    let y = |v: i32| (v - area.top) as f32 / (area.bottom - area.top).max(1) as f32;
+    [x(r.left), y(r.top), x(r.right), y(r.bottom)]
+}
+pub fn capture(tasks: &[Task], screens: &[Screen]) -> Vec<Seat> {
+    tasks
+        .iter()
+        .filter_map(|task| {
+            if task.path.is_empty() || task.minimized {
+                return None;
+            }
+            let h = HWND(task.id as _);
+            let mut r = RECT::default();
+            unsafe {
+                GetWindowRect(h, &mut r).ok()?;
+                let monitor = screens
+                    .iter()
+                    .enumerate()
+                    .max_by_key(|(_, s)| {
+                        let a = s.work;
+                        (r.right.min(a.right) - r.left.max(a.left)).max(0) as i64
+                            * (r.bottom.min(a.bottom) - r.top.max(a.top)).max(0) as i64
+                    })?
+                    .0;
+                Some(Seat {
+                    monitor,
+                    path: task.path.clone(),
+                    rect: proportional(r, screens[monitor].work),
+                    maximized: IsZoomed(h).as_bool(),
+                })
+            }
+        })
+        .collect()
+}
+pub fn restore_layout(seats: &[Seat], tasks: &[Task], screens: &[Screen]) -> usize {
+    let mut matched = std::collections::HashSet::new();
+    let mut count = 0;
+    for seat in seats {
+        let Some(t) = tasks
+            .iter()
+            .find(|t| t.path == seat.path && !matched.contains(&t.id))
+        else {
+            continue;
+        };
+        matched.insert(t.id);
+        let h = HWND(t.id as _);
+        if owner(h) != t.pid {
+            continue;
+        }
+        let area = screens.get(seat.monitor).unwrap_or(&screens[0]).work;
+        let [l, t, r, b] = seat.rect.map(|v| v.clamp(0., 1.));
+        let width = (area.right - area.left) as f32;
+        let height = (area.bottom - area.top) as f32;
+        let x = area.left + (l * width).round() as i32;
+        let y = area.top + (t * height).round() as i32;
+        let w = ((r - l) * width).round() as i32;
+        let height = ((b - t) * height).round() as i32;
+        if w < 60 || height < 40 {
+            continue;
+        }
+        unsafe {
+            if IsZoomed(h).as_bool() || IsIconic(h).as_bool() {
+                let _ = ShowWindowAsync(h, SW_RESTORE);
+            }
+            if SetWindowPos(
+                h,
+                None,
+                x,
+                y,
+                w,
+                height,
+                SWP_NOACTIVATE | SWP_NOZORDER | SWP_ASYNCWINDOWPOS,
+            )
+            .is_ok()
+            {
+                if seat.maximized {
+                    let _ = ShowWindowAsync(h, SW_MAXIMIZE);
+                }
+                count += 1;
+            }
+        }
+    }
+    count
 }
 
 #[cfg(test)]

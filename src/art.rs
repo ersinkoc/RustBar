@@ -56,3 +56,119 @@ pub fn horizon(theme: usize) -> impl IntoElement {
     .absolute()
     .inset_0()
 }
+
+pub fn dial(progress: f32, accent: u32) -> impl IntoElement {
+    canvas(
+        |_, _, _| (),
+        move |bounds, _, window, _| {
+            let center = bounds.center();
+            for n in 0..60 {
+                let theta = (n as f32 / 60. - 0.25) * std::f32::consts::TAU;
+                let position = |r: f32| center + point(px(theta.cos() * r), px(theta.sin() * r));
+                let mut tick = PathBuilder::stroke(px(if n % 5 == 0 { 2.6 } else { 1.4 }));
+                tick.move_to(position(if n % 5 == 0 { 33. } else { 37. }));
+                tick.line_to(position(41.));
+                if let Ok(path) = tick.build() {
+                    window.paint_path(
+                        path,
+                        rgba(
+                            (accent << 8)
+                                | if n as f32 <= progress * 60. {
+                                    255
+                                } else if n % 5 == 0 {
+                                    160
+                                } else {
+                                    70
+                                },
+                        ),
+                    )
+                }
+            }
+            let mut ring = PathBuilder::stroke(px(2.5));
+            for n in 0..=120 {
+                let theta = (n as f32 / 120. * progress - 0.25) * std::f32::consts::TAU;
+                let p = center + point(px(theta.cos() * 29.), px(theta.sin() * 29.));
+                if n == 0 {
+                    ring.move_to(p)
+                } else {
+                    ring.line_to(p)
+                }
+            }
+            if progress > 0.
+                && let Ok(path) = ring.build()
+            {
+                window.paint_path(path, rgb(accent))
+            }
+        },
+    )
+    .absolute()
+    .inset_0()
+}
+
+pub fn trace(history: [u8; 40], color: u32) -> impl IntoElement {
+    canvas(
+        |_, _, _| (),
+        move |bounds, _, window, _| {
+            let xy = |x: f32, y: f32| {
+                point(
+                    bounds.origin.x + x * bounds.size.width,
+                    bounds.origin.y + y * bounds.size.height,
+                )
+            };
+            for n in 1..=3 {
+                let mut line = PathBuilder::stroke(px(1.));
+                line.move_to(xy(0., n as f32 / 4.));
+                line.line_to(xy(1., n as f32 / 4.));
+                if let Ok(path) = line.build() {
+                    window.paint_path(path, rgba(0xffffff12))
+                }
+            }
+            for area in [true, false] {
+                let mut path = if area {
+                    PathBuilder::fill()
+                } else {
+                    PathBuilder::stroke(px(2.))
+                };
+                let y = |i: usize| 0.94 - history[i] as f32 * 0.88 / 100.;
+                path.move_to(xy(0., y(0)));
+                for n in 1..40 {
+                    let middle = (n as f32 - 0.5) / 39.;
+                    path.cubic_bezier_to(
+                        xy(n as f32 / 39., y(n)),
+                        xy(middle, y(n - 1)),
+                        xy(middle, y(n)),
+                    );
+                }
+                if area {
+                    path.line_to(xy(1., 1.));
+                    path.line_to(xy(0., 1.));
+                    path.close()
+                }
+                if let Ok(p) = path.build() {
+                    if area {
+                        window.paint_path(
+                            p,
+                            linear_gradient(
+                                180.,
+                                linear_color_stop(rgba((color << 8) | 110), 0.),
+                                linear_color_stop(rgba((color << 8) | 3), 1.),
+                            ),
+                        )
+                    } else {
+                        window.paint_path(p, rgb(color))
+                    }
+                }
+            }
+            let end = xy(1., 0.94 - history[39] as f32 * 0.88 / 100.);
+            window.paint_quad(
+                fill(
+                    Bounds::new(end - point(px(3.), px(3.)), size(px(6.), px(6.))),
+                    rgb(color),
+                )
+                .corner_radii(px(3.)),
+            );
+        },
+    )
+    .w_full()
+    .h(px(58.))
+}

@@ -1,0 +1,665 @@
+use super::*;
+use crate::boards::{self, Action, Edit};
+
+#[derive(Clone)]
+pub(super) struct Drag {
+    pub index: usize,
+    pub title: String,
+}
+impl Render for Drag {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        row()
+            .rounded(px(12.))
+            .bg(rgb(ACTIVE))
+            .p(px(13.))
+            .gap(px(10.))
+            .child(glyph("\u{e700}"))
+            .child(bold(self.title.clone(), 14., TEXT))
+    }
+}
+#[derive(Clone)]
+pub(super) struct PinDrag(pub usize);
+impl Render for PinDrag {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        row()
+            .rounded(px(10.))
+            .bg(rgb(ACTIVE))
+            .p(px(12.))
+            .child(glyph("\u{e718}"))
+    }
+}
+fn bars(values: &[u8], accent: u32) -> Div {
+    let mut chart = row().h(px(45.)).items_end().gap(px(3.));
+    for v in values {
+        chart = chart.child(
+            div()
+                .flex_1()
+                .rounded_full()
+                .bg(gradient(accent, LINE))
+                .h(px(3. + *v as f32 * 0.42)),
+        );
+    }
+    chart
+}
+impl Bar {
+    fn board_page(&mut self, step: usize) {
+        self.workspace.index = (self.workspace.index + step) % self.prefs.boards.len();
+        self.workspace.edit = None;
+        self.workspace.confirm = false;
+        self.workspace.picker = None;
+        self.query.clear()
+    }
+    pub(crate) fn board_key(&mut self, key: &Keystroke) {
+        if let Some(edit) = self.workspace.edit {
+            match key.key.as_str() {
+                "enter" | "escape" => {
+                    if key.key == "enter" && !self.query.trim().is_empty() {
+                        let text = self.query.trim().to_owned();
+                        match edit {
+                            Edit::Title => self.prefs.boards[self.workspace.index].name = text,
+                            Edit::Task => self.prefs.tasks.insert(0, text),
+                        }
+                        self.save();
+                    }
+                    self.query.clear();
+                    self.workspace.edit = None;
+                }
+                "backspace" => {
+                    self.query.pop();
+                }
+                _ => {
+                    let text = key.key_char.as_deref().unwrap_or(&key.key);
+                    let limit = if matches!(edit, Edit::Task) { 120 } else { 24 };
+                    if text.chars().count() == 1 && self.query.chars().count() < limit {
+                        self.query.push_str(text)
+                    }
+                }
+            }
+        } else {
+            match key.key.as_str() {
+                "left" => self.board_page(self.prefs.boards.len() - 1),
+                "right" => self.board_page(1),
+                "escape" if self.workspace.picker.is_some() => self.workspace.picker = None,
+                "escape" => self.toggle(),
+                _ => {}
+            }
+        }
+    }
+    fn tile_name(&self, key: &str) -> String {
+        if let Some(plugin) = self.workspace.catalog.get(key) {
+            return plugin.title.clone();
+        }
+        boards::BUILTINS
+            .iter()
+            .find(|k| **k == key)
+            .map(|name| self.tr(name).to_owned())
+            .unwrap_or_else(|| self.tr("Choose widget").into())
+    }
+    fn tile_content(&self, key: &str, i: usize, cx: &mut Context<Self>) -> Div {
+        let (a, b, tint) = self.colors();
+        let body = col().flex_1().min_h_0().justify_between();
+        match key {
+            "Time" => body
+                .relative()
+                .overflow_hidden()
+                .rounded(px(12.))
+                .bg(gradient(tint, BG))
+                .child(crate::art::horizon(self.prefs.theme))
+                .child(
+                    bold(self.state.time.clone(), 37., TEXT)
+                        .relative()
+                        .ml(px(14.))
+                        .mt(px(6.)),
+                )
+                .child(
+                    bold(self.state.date.clone(), 12., TEXT)
+                        .relative()
+                        .ml(px(15.))
+                        .mb(px(9.)),
+                ),
+            "System" => body
+                .child(
+                    row()
+                        .justify_between()
+                        .child(bold(format!("{}%", self.state.usage.unwrap_or(0)), 29., b))
+                        .child(label("CPU   /   40 s", 12., DIM)),
+                )
+                .child(crate::art::trace(self.history, b)),
+            "Memory" => body
+                .child(bold(format!("{}%", self.state.ram), 35., a))
+                .child(meter(self.state.ram, a))
+                .child(label(
+                    format!("{}%  {}", 100 - self.state.ram, self.tr("Available")),
+                    12.,
+                    DIM,
+                )),
+            "Focus" => {
+                let progress = 1.
+                    - self
+                        .focus
+                        .remaining(Instant::now(), self.minutes)
+                        .as_secs_f32()
+                        / (self.minutes * 60) as f32;
+                body.justify_center().child(
+                    row()
+                        .justify_between()
+                        .child(
+                            col()
+                                .gap(px(5.))
+                                .child(bold(self.timer(), 35., TEXT))
+                                .child(label(
+                                    format!(
+                                        "{} min   ·   {}%",
+                                        self.minutes,
+                                        (progress * 100.) as u32
+                                    ),
+                                    13.,
+                                    a,
+                                )),
+                        )
+                        .child(
+                            row()
+                                .relative()
+                                .size(px(92.))
+                                .justify_center()
+                                .child(crate::art::dial(progress, a))
+                                .child(
+                                    button(("focus-action", i))
+                                        .size(px(46.))
+                                        .rounded_full()
+                                        .bg(rgb(tint))
+                                        .child(glyph(if matches!(self.focus, Focus::Running(_)) {
+                                            "\u{e769}"
+                                        } else {
+                                            "\u{e768}"
+                                        }))
+                                        .on_click(cx.listener(|s, _, _, cx| {
+                                            s.focus.toggle(Instant::now(), s.minutes);
+                                            cx.notify()
+                                        })),
+                                ),
+                        ),
+                )
+            }
+            "Windows" => body
+                .child(bold(self.state.tasks.len().to_string(), 32., a))
+                .child(
+                    row()
+                        .gap(px(8.))
+                        .children(self.state.tasks.iter().take(7).map(icon)),
+                )
+                .child(
+                    button(("switcher", i))
+                        .h(px(25.))
+                        .child(label(self.tr("Overview"), 12., b))
+                        .on_click(cx.listener(|s, _, _, cx| {
+                            s.tab = 0;
+                            cx.notify()
+                        })),
+                ),
+            "Layout" => body
+                .child(bold(
+                    format!("{}  {}", self.prefs.layout.len(), self.tr("Windows")),
+                    21.,
+                    TEXT,
+                ))
+                .child(
+                    row()
+                        .gap(px(10.))
+                        .child(
+                            row()
+                                .gap(px(3.))
+                                .w(px(49.))
+                                .h(px(28.))
+                                .border_1()
+                                .border_color(rgb(a))
+                                .p(px(3.))
+                                .rounded(px(5.))
+                                .child(div().h_full().flex_1().rounded(px(2.)).bg(rgb(a)))
+                                .child(
+                                    col()
+                                        .flex_1()
+                                        .h_full()
+                                        .gap(px(2.))
+                                        .child(div().flex_1().bg(rgb(b)))
+                                        .child(div().flex_1().bg(rgb(tint))),
+                                ),
+                        )
+                        .child(
+                            label(self.tr("Save visible window positions"), 12., DIM).truncate(),
+                        ),
+                )
+                .child(
+                    row()
+                        .gap(px(8.))
+                        .child(
+                            button(("capture", i))
+                                .h(px(33.))
+                                .flex_1()
+                                .bg(rgb(tint))
+                                .child(bold(self.tr("Save"), 13., a))
+                                .on_click(cx.listener(|s, _, _, cx| {
+                                    s.prefs.layout =
+                                        crate::desktop::capture(&s.state.tasks, &s.screens);
+                                    s.save();
+                                    cx.notify()
+                                })),
+                        )
+                        .child(
+                            button(("apply", i))
+                                .h(px(33.))
+                                .flex_1()
+                                .bg(rgb(LINE))
+                                .child(bold(self.tr("Restore"), 13., TEXT))
+                                .on_click(cx.listener(|s, _, _, cx| {
+                                    let n = crate::desktop::restore_layout(
+                                        &s.prefs.layout,
+                                        &s.state.tasks,
+                                        &s.screens,
+                                    );
+                                    s.note(format!("{} · {n}", s.tr("Windows matched")));
+                                    cx.notify()
+                                })),
+                        ),
+                ),
+            "Tasks" => {
+                let mut tasks = col()
+                    .id(("todos", i))
+                    .overflow_y_scroll()
+                    .flex_1()
+                    .gap(px(3.));
+                for (j, text) in self.prefs.tasks.iter().enumerate() {
+                    tasks = tasks.child(
+                        button(("done", i * 10000 + j))
+                            .flex_shrink_0()
+                            .h(px(22.))
+                            .justify_start()
+                            .px(px(6.))
+                            .gap(px(9.))
+                            .child(
+                                div()
+                                    .size(px(13.))
+                                    .rounded_full()
+                                    .border_1()
+                                    .border_color(rgb(b)),
+                            )
+                            .child(label(text.clone(), 13., TEXT).truncate())
+                            .on_click(cx.listener(move |s, _, _, cx| {
+                                if j < s.prefs.tasks.len() {
+                                    s.prefs.tasks.remove(j);
+                                    s.save();
+                                    cx.notify()
+                                }
+                            })),
+                    );
+                }
+                body.child(tasks).child(
+                    button(("add", i))
+                        .bg(rgb(tint))
+                        .h(px(30.))
+                        .child(bold(self.tr("Add task"), 13., a))
+                        .on_click(cx.listener(|s, _, _, cx| {
+                            s.query.clear();
+                            s.workspace.edit = Some(Edit::Task);
+                            cx.notify()
+                        })),
+                )
+            }
+            "Uptime" => {
+                let minutes =
+                    unsafe { windows::Win32::System::SystemInformation::GetTickCount64() } / 60000;
+                body.justify_center().child(bold(
+                    format!(
+                        "{}d  {}h  {}m",
+                        minutes / 1440,
+                        minutes / 60 % 24,
+                        minutes % 60
+                    ),
+                    28.,
+                    b,
+                ))
+            }
+            "Calendar" => {
+                let now = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+                let start = (now.wDayOfWeek + 36 - now.wDay) % 7;
+                let days = boards::days_in_month(now.wYear, now.wMonth);
+                let mut grid = body;
+                for week in 0..(start + days).div_ceil(7) {
+                    let mut line = row();
+                    for j in 0..7 {
+                        let day = (week * 7 + j + 1).saturating_sub(start);
+                        line = line.child(
+                            row()
+                                .flex_1()
+                                .justify_center()
+                                .rounded(px(6.))
+                                .when(day == now.wDay, |d| d.bg(rgb(tint)))
+                                .child(bold(
+                                    if day == 0 || day > days {
+                                        String::new()
+                                    } else {
+                                        day.to_string()
+                                    },
+                                    11.,
+                                    if day == now.wDay { a } else { TEXT },
+                                )),
+                        );
+                    }
+                    grid = grid.child(line)
+                }
+                grid
+            }
+            "Media" => body.child(self.player(cx).h_full().p(px(6.)).border_0()),
+            _ => {
+                let Some(plugin) = self.workspace.catalog.get(key) else {
+                    return body.child(label(self.tr("Choose widget"), 14., DIM));
+                };
+                let mut content = body
+                    .child(bold(plugin.value.clone(), 24., a).truncate())
+                    .child(label(plugin.detail.clone(), 12., DIM).truncate());
+                if !plugin.series.is_empty() {
+                    content = content.child(bars(&plugin.series, b).h(px(32.)).overflow_hidden())
+                } else if let Some(value) = plugin.progress {
+                    content = content.child(meter(value as u32, b))
+                }
+                if let Some(action) = plugin.action.clone() {
+                    let name = match action {
+                        Action::Activity => "Activity",
+                        Action::Launcher => "Launcher",
+                        Action::Overview => "Overview",
+                        Action::Focus => "Focus",
+                    };
+                    content = content.child(
+                        button(("plugin", i))
+                            .h(px(24.))
+                            .child(bold(self.tr(name), 12., b))
+                            .on_click(cx.listener(move |s, _, _, cx| {
+                                match action {
+                                    Action::Focus => s.focus.toggle(Instant::now(), s.minutes),
+                                    Action::Activity => {
+                                        s.tab = 1;
+                                        s.unread = false
+                                    }
+                                    Action::Launcher => s.tab = 3,
+                                    Action::Overview => s.tab = 0,
+                                }
+                                cx.notify()
+                            })),
+                    );
+                }
+                content
+            }
+        }
+    }
+    fn picker(&self, index: usize, cx: &mut Context<Self>) -> Div {
+        let (a, b, tint) = self.colors();
+        let mut list = col().id("catalog").flex_1().gap(px(5.)).overflow_y_scroll();
+        for (i, key) in boards::BUILTINS
+            .iter()
+            .map(|s| s.to_string())
+            .chain(self.workspace.catalog.keys().cloned())
+            .enumerate()
+        {
+            let name = self.tile_name(&key);
+            let custom = self.workspace.catalog.contains_key(&key);
+            let p = key.clone();
+            let pinned = self.prefs.spotlight.as_ref() == Some(&key);
+            list = list.child(
+                row()
+                    .h(px(43.))
+                    .flex_shrink_0()
+                    .gap(px(10.))
+                    .rounded(px(11.))
+                    .bg(rgb(CARD))
+                    .child(
+                        button(("choose", i))
+                            .flex_1()
+                            .h_full()
+                            .gap(px(15.))
+                            .px(px(15.))
+                            .justify_start()
+                            .child(label(format!("{:02}", i + 1), 12., a))
+                            .child(bold(name, 14., TEXT))
+                            .child(div().flex_1())
+                            .child(label(if custom { "JSON" } else { "RustBar" }, 12., DIM))
+                            .on_click(cx.listener(move |s, _, _, cx| {
+                                s.prefs.boards[s.workspace.index].cells[index] = key.clone();
+                                s.workspace.picker = None;
+                                s.save();
+                                cx.notify()
+                            })),
+                    )
+                    .when(custom, |r| {
+                        r.child(
+                            button(("spotlight", i))
+                                .h_full()
+                                .px(px(14.))
+                                .child(bold(self.tr(if pinned { "Pinned" } else { "Pin" }), 13., b))
+                                .on_click(cx.listener(move |s, _, _, cx| {
+                                    s.prefs.spotlight = if pinned { None } else { Some(p.clone()) };
+                                    s.save();
+                                    cx.notify()
+                                })),
+                        )
+                    }),
+            );
+        }
+        col()
+            .size_full()
+            .gap(px(10.))
+            .child(
+                row()
+                    .gap(px(14.))
+                    .child(
+                        button("back")
+                            .size(px(34.))
+                            .bg(rgb(tint))
+                            .child(glyph("\u{e72b}"))
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                s.workspace.picker = None;
+                                cx.notify()
+                            })),
+                    )
+                    .child(bold(self.tr("Choose widget"), 17., TEXT))
+                    .child(label(
+                        format!(
+                            "{} {}   ·   {} {}",
+                            self.workspace.catalog.len(),
+                            self.tr("Plugins"),
+                            self.workspace.invalid,
+                            self.tr("Invalid")
+                        ),
+                        13.,
+                        DIM,
+                    ))
+                    .child(div().flex_1())
+                    .child(
+                        button("folder")
+                            .h(px(34.))
+                            .bg(rgb(tint))
+                            .px(px(13.))
+                            .child(bold(self.tr("Open plugins folder"), 13., a))
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                if let Some(path) = boards::folder()
+                                    && std::fs::create_dir_all(&path)
+                                        .and_then(|_| {
+                                            std::process::Command::new("explorer.exe")
+                                                .arg(path)
+                                                .spawn()
+                                        })
+                                        .is_err()
+                                {
+                                    s.note(s.tr("Could not launch this app").into());
+                                    cx.notify()
+                                }
+                            })),
+                    ),
+            )
+            .child(list)
+    }
+    pub(super) fn board(&self, cx: &mut Context<Self>) -> Div {
+        if let Some(i) = self.workspace.picker {
+            return self.picker(i, cx);
+        }
+        let (a, b, tint) = self.colors();
+        let board = &self.prefs.boards[self.workspace.index];
+        let count = self.prefs.boards.len();
+        let mut header = row().gap(px(7.)).h(px(34.));
+        if let Some(edit) = self.workspace.edit {
+            header = header
+                .child(bold(
+                    self.tr(match edit {
+                        Edit::Task => "Add task",
+                        Edit::Title => "Rename",
+                    }),
+                    14.,
+                    a,
+                ))
+                .child(
+                    bold(format!("{}│", self.query), 15., TEXT)
+                        .flex_1()
+                        .truncate(),
+                )
+                .child(label("Enter   /   Esc", 13., DIM));
+        } else {
+            header = header
+                .child(
+                    button("previous-board")
+                        .size(px(32.))
+                        .child(glyph("\u{e76b}"))
+                        .on_click(cx.listener(move |s, _, _, cx| {
+                            s.board_page(count - 1);
+                            cx.notify()
+                        })),
+                )
+                .child(bold(
+                    format!("{} / {}", self.workspace.index + 1, count),
+                    13.,
+                    DIM,
+                ))
+                .child(
+                    button("next-board")
+                        .size(px(32.))
+                        .child(glyph("\u{e76c}"))
+                        .on_click(cx.listener(|s, _, _, cx| {
+                            s.board_page(1);
+                            cx.notify()
+                        })),
+                )
+                .child(
+                    button("rename")
+                        .gap(px(9.))
+                        .px(px(10.))
+                        .h(px(32.))
+                        .child(bold(board.name.clone(), 16., TEXT).truncate())
+                        .child(glyph("\u{e70f}"))
+                        .on_click(cx.listener(|s, _, _, cx| {
+                            s.workspace.edit = Some(Edit::Title);
+                            s.query.clear();
+                            cx.notify()
+                        })),
+                )
+                .child(div().flex_1())
+                .child(label(self.tr("Drag cards to rearrange"), 12., DIM))
+                .when(count < 12, |h| {
+                    h.child(
+                        button("add-board")
+                            .bg(rgb(tint))
+                            .px(px(12.))
+                            .h(px(32.))
+                            .child(bold(self.tr("New board"), 13., a))
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                s.prefs.boards.push(boards::Board::new(
+                                    &format!("{} {}", s.tr("Board"), s.prefs.boards.len() + 1),
+                                    ["Time", "Calendar", "Tasks", "Focus", "Layout", "Media"],
+                                ));
+                                s.workspace.index = s.prefs.boards.len() - 1;
+                                s.workspace.confirm = false;
+                                s.save();
+                                cx.notify()
+                            })),
+                    )
+                })
+                .when(count > 1, |h| {
+                    h.child(
+                        button("delete-board")
+                            .px(px(11.))
+                            .h(px(32.))
+                            .child(if self.workspace.confirm {
+                                bold(self.tr("Confirm delete"), 12., 0xff9999)
+                            } else {
+                                glyph("\u{e74d}")
+                            })
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                if s.workspace.confirm {
+                                    s.prefs.boards.remove(s.workspace.index);
+                                    s.workspace.index = 0;
+                                    s.save()
+                                }
+                                s.workspace.confirm = !s.workspace.confirm;
+                                cx.notify()
+                            })),
+                    )
+                });
+        }
+        let mut grid = col().size_full().gap(px(11.)).child(header);
+        for y in 0..2 {
+            let mut line = row().items_stretch().gap(px(12.)).flex_1().min_h_0();
+            for x in 0..3 {
+                let i = y * 3 + x;
+                let key = &board.cells[i];
+                let title = self.tile_name(key);
+                let drag = Drag {
+                    index: i,
+                    title: title.clone(),
+                };
+                let tile = card()
+                    .id(("tile", i))
+                    .flex_1()
+                    .min_w_0()
+                    .p(px(13.))
+                    .gap(px(7.))
+                    .bg(gradient(if i == 1 || i == 3 { tint } else { CARD }, BG))
+                    .drag_over::<Drag>(move |style, _, _, _| {
+                        style.border_color(rgb(b)).bg(rgb(tint))
+                    })
+                    .on_drop(cx.listener(move |s, item: &Drag, _, cx| {
+                        s.prefs.boards[s.workspace.index].cells.swap(item.index, i);
+                        s.save();
+                        cx.notify()
+                    }))
+                    .child(
+                        row()
+                            .h(px(25.))
+                            .gap(px(9.))
+                            .child(
+                                row()
+                                    .id(("grip", i))
+                                    .cursor_move()
+                                    .gap(px(10.))
+                                    .flex_1()
+                                    .h_full()
+                                    .child(glyph("\u{e700}").opacity(0.65))
+                                    .child(bold(title, 13., a).truncate())
+                                    .on_drag(drag, |item, _, _, cx| cx.new(|_| item.clone())),
+                            )
+                            .child(
+                                button(("edit", i))
+                                    .size(px(27.))
+                                    .child(glyph("\u{e712}"))
+                                    .on_click(cx.listener(move |s, _, _, cx| {
+                                        s.workspace.edit = None;
+                                        s.query.clear();
+                                        s.workspace.picker = Some(i);
+                                        cx.notify()
+                                    })),
+                            ),
+                    )
+                    .child(self.tile_content(key, i, cx));
+                line = line.child(tile);
+            }
+            grid = grid.child(line);
+        }
+        grid
+    }
+}

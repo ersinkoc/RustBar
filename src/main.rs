@@ -1,4 +1,5 @@
 #![windows_subsystem = "windows"]
+mod boards;
 mod desktop;
 mod i18n;
 mod launcher;
@@ -6,6 +7,7 @@ mod media;
 mod model;
 mod settings;
 mod shell;
+mod taskbar;
 mod view;
 use settings::Settings;
 use std::{cell::RefCell, rc::Rc, sync::Arc};
@@ -18,6 +20,7 @@ use std::time::{Duration, Instant};
 
 struct Bar {
     id: isize,
+    takeover: Option<taskbar::Lease>,
     keyboard: gpui::FocusHandle,
     query: String,
     expanded: bool,
@@ -26,6 +29,7 @@ struct Bar {
     prefs: Settings,
     screens: Vec<desktop::Screen>,
     tab: usize,
+    workspace: boards::Workspace,
     apps: Vec<launcher::Entry>,
     selected: Option<isize>,
     preview: Rc<RefCell<shell::Preview>>,
@@ -34,6 +38,7 @@ struct Bar {
     track: media::Track,
     notifications: Vec<(String, String)>,
     unread: bool,
+    last_notice: Option<Instant>,
     icons: Vec<Option<Arc<gpui::RenderImage>>>,
     history: [u8; 40],
     focus: Focus,
@@ -81,13 +86,22 @@ impl Bar {
                             if event == 1 || !bar.expanded {
                                 bar.toggle()
                             }
-                            bar.tab = if event == 2 { 2 } else { 0 };
+                            if event == 2 {
+                                bar.open_tab(2)
+                            } else {
+                                bar.tab = 0;
+                            }
                         }
                         if let Some((track, failed)) = update {
                             if failed {
                                 bar.note(bar.tr("Media control unavailable").into())
                             } else if !track.title.is_empty() && track.title != bar.track.title {
                                 bar.note(track.title.clone())
+                            }
+                            if let Some(old) = &bar.track.art
+                                && !track.art.as_ref().is_some_and(|new| Arc::ptr_eq(old, new))
+                            {
+                                cx.drop_image(old.clone(), None)
                             }
                             bar.track = track;
                         }
@@ -102,17 +116,23 @@ impl Bar {
         .detach();
         cx.spawn(async move |this, cx| {
             let mut monitor = Monitor::default();
+            let mut refresh = true;
             let executor = cx.background_executor().clone();
             loop {
-                let (next, snapshot) = executor
+                let (next, snapshot, plugins) = executor
                     .spawn(async move {
                         let snapshot = monitor.read();
-                        (monitor, snapshot)
+                        (monitor, snapshot, refresh.then(boards::scan))
                     })
                     .await;
                 monitor = next;
+                refresh = !refresh;
                 if this
                     .update(cx, |bar, cx| {
+                        if let Some((catalog, invalid)) = plugins {
+                            bar.workspace.catalog = catalog;
+                            bar.workspace.invalid = invalid;
+                        }
                         for task in &bar.state.tasks {
                             if let Some(icon) = &task.icon
                                 && !snapshot.tasks.iter().any(|t| t.pid == task.pid)
@@ -132,6 +152,12 @@ impl Bar {
                             bar.note(bar.tr("Focus complete").into())
                         }
                         let screens = desktop::screens();
+                        if bar.takeover.as_mut().is_some_and(|lease| !lease.healthy())
+                            || (bar.takeover.is_some() && screens != bar.screens)
+                        {
+                            bar.change_mode();
+                            taskbar::restore()
+                        }
                         if bar.screens != screens {
                             bar.screens = screens;
                             bar.prefs.screen %= bar.screens.len();
@@ -147,9 +173,22 @@ impl Bar {
             }
         })
         .detach();
+        if std::env::args().any(|a| a == "--taskbar") {
+            cx.spawn(async move |this, cx| {
+                cx.background_executor()
+                    .timer(Duration::from_millis(500))
+                    .await;
+                let _ = this.update(cx, |bar, cx| {
+                    bar.change_mode();
+                    cx.notify()
+                });
+            })
+            .detach();
+        }
         let keyboard = cx.focus_handle();
         keyboard.focus(window, cx);
         Self {
+            takeover: None,
             keyboard,
             query: String::new(),
             id,
@@ -158,7 +197,12 @@ impl Bar {
             screens: desktop::screens(),
             icons: prefs.pins.iter().map(|p| desktop::pin_icon(p)).collect(),
             prefs,
-            tab: 0,
+            tab: if std::env::args().any(|a| a == "--boards") {
+                4
+            } else {
+                0
+            },
+            workspace: Default::default(),
             apps: vec![],
             selected: None,
             preview: Default::default(),
@@ -167,6 +211,7 @@ impl Bar {
             track: Default::default(),
             notifications: vec![],
             unread: false,
+            last_notice: None,
             state: Snapshot::default(),
             history: [0; 40],
             focus: Focus::Ready,
@@ -196,6 +241,16 @@ impl Bar {
         cx: &mut gpui::Context<Self>,
     ) {
         let key = &event.keystroke;
+        if self.tab == 4
+            && self.expanded
+            && !key.modifiers.control
+            && !key.modifiers.alt
+            && !key.modifiers.platform
+        {
+            self.board_key(key);
+            cx.notify();
+            return;
+        }
         if self.tab != 0 && self.tab != 3 && key.key != "escape" {
             return;
         }
@@ -246,16 +301,48 @@ impl Bar {
             self.note(self.tr("Could not launch this app").into())
         }
     }
+    fn open_tab(&mut self, index: usize) {
+        if !self.expanded {
+            self.toggle()
+        }
+        self.tab = index;
+        self.page = 0;
+        self.query.clear();
+        self.workspace.edit = None;
+        self.workspace.picker = None;
+        self.workspace.confirm = false;
+        if index == 1 {
+            self.unread = false
+        }
+    }
     fn toggle(&mut self) {
         self.query.clear();
         self.page = 0;
+        self.workspace.edit = None;
+        self.workspace.picker = None;
+        self.workspace.confirm = false;
         self.expanded = !self.expanded;
         self.tab = 0;
         self.selected = None;
         self.preview.borrow_mut().clear();
         self.place();
     }
+    fn change_mode(&mut self) {
+        if self.takeover.is_some() {
+            self.takeover = None;
+            taskbar::restore();
+            self.top = self.prefs.top;
+        } else if let Some(lease) = taskbar::Lease::acquire() {
+            self.top = false;
+            self.takeover = Some(lease)
+        } else {
+            self.note(self.tr("Taskbar unavailable").into());
+            return;
+        }
+        self.place()
+    }
     fn place(&self) {
+        taskbar::AREA.set(self.takeover.as_ref().map(|t| t.bounds));
         if self
             .tray
             .as_ref()
@@ -271,7 +358,9 @@ impl Bar {
         )
     }
     fn save(&mut self) {
-        self.prefs.top = self.top;
+        if self.takeover.is_none() {
+            self.prefs.top = self.top;
+        }
         if self.prefs.save().is_err() {
             self.note(self.tr("Could not save preferences").into())
         }
@@ -280,6 +369,7 @@ impl Bar {
         self.notifications
             .insert(0, (self.state.time.clone(), message));
         self.notifications.truncate(24);
+        self.last_notice = Some(Instant::now());
         self.unread = self.tab != 1 || !self.expanded;
     }
     fn pin(&mut self, path: String) {
@@ -318,7 +408,13 @@ impl Bar {
 }
 
 fn main() {
-    let expanded = std::env::args().any(|a| a == "--panel");
+    if std::env::args().any(|a| a == "--visibility-guard") {
+        return taskbar::guard();
+    }
+    if std::env::args().any(|a| a == "--restore") {
+        return taskbar::restore();
+    }
+    let expanded = std::env::args().any(|a| a == "--panel" || a == "--boards");
     let mut prefs = Settings::load();
     if std::env::args().any(|a| a == "--top") {
         prefs.top = true

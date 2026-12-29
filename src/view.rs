@@ -1,3 +1,4 @@
+mod board;
 use super::Bar;
 use crate::{desktop::Task, model::Focus};
 use gpui::{prelude::*, *};
@@ -89,7 +90,12 @@ impl Bar {
             })));
         }
         let count = self.state.tasks.len();
-        let limit = (((width - 398.) / 46.) as usize).max(1);
+        let reserve = if self.takeover.is_some() {
+            if width > 1400. { 890. } else { 540. }
+        } else {
+            488.
+        };
+        let limit = (((width - reserve) / 46.) as usize).max(1);
         let mut apps = row()
             .flex_1()
             .gap(px(4.))
@@ -104,6 +110,18 @@ impl Bar {
                 .unwrap_or_else(|| glyph("\u{e718}").into_any_element());
             apps = apps.child(
                 button(("pinned", i))
+                    .on_drag(board::PinDrag(i), |d, _, _, cx| cx.new(|_| d.clone()))
+                    .drag_over::<board::PinDrag>(move |s, _, _, _| {
+                        s.border_1().border_color(rgb(a))
+                    })
+                    .on_drop(cx.listener(move |s, d: &board::PinDrag, _, cx| {
+                        if d.0 < s.prefs.pins.len() && i < s.prefs.pins.len() {
+                            s.prefs.pins.swap(i, d.0);
+                            s.icons.swap(i, d.0);
+                            s.save();
+                            cx.notify()
+                        }
+                    }))
                     .size(px(42.))
                     .bg(rgb(tint))
                     .child(picture)
@@ -184,7 +202,13 @@ impl Bar {
         if count == 0 && pins == 0 {
             apps = apps.child(label(self.tr("Desktop"), 13., DIM))
         }
-        let status = if self.unread {
+        let plugin = self
+            .prefs
+            .spotlight
+            .as_ref()
+            .and_then(|k| self.workspace.catalog.get(k));
+        let alert = self.unread && self.last_notice.is_some_and(|t| t.elapsed().as_secs() < 8);
+        let status = if alert {
             self.notifications
                 .first()
                 .map(|n| n.1.clone())
@@ -193,13 +217,19 @@ impl Bar {
             self.timer()
         } else if self.track.playing && self.prefs.widgets[2] {
             self.track.title.clone()
+        } else if let Some(p) = plugin {
+            format!("{}  ·  {}", p.value, p.title)
         } else if self.prefs.widgets[0] {
             format!("CPU  {}%", self.state.usage.unwrap_or(0))
         } else {
             self.tr("Activity").into()
         };
         row()
-            .h(px(66.))
+            .h(px(if let Some(t) = &self.takeover {
+                (t.bounds.bottom - t.bounds.top) as f32 / self.screens[0].scale - 2.
+            } else {
+                66.
+            }))
             .flex_shrink_0()
             .px(px(12.))
             .gap(px(8.))
@@ -222,27 +252,82 @@ impl Bar {
                     })),
             )
             .child(apps)
+            .when(self.takeover.is_some() && width > 1400., |dock| {
+                dock.child(
+                    button("native-return")
+                        .h(px(36.))
+                        .gap(px(8.))
+                        .px(px(13.))
+                        .child(glyph("\u{e73f}"))
+                        .child(label(self.tr("Restore Windows taskbar"), 12., DIM))
+                        .on_click(cx.listener(|s, _, _, cx| {
+                            s.change_mode();
+                            cx.notify()
+                        })),
+                )
+            })
+            .when(self.takeover.is_some(), |dock| {
+                dock.child(
+                    button("center")
+                        .size(px(38.))
+                        .child(glyph("\u{e713}"))
+                        .on_click(cx.listener(|s, _, _, cx| {
+                            s.open_tab(2);
+                            cx.notify()
+                        })),
+                )
+            })
+            .child(
+                button("boards")
+                    .size(px(39.))
+                    .child(glyph("\u{e80a}"))
+                    .on_click(cx.listener(|s, _, _, cx| {
+                        s.open_tab(4);
+                        cx.notify()
+                    })),
+            )
+            .child(
+                button("launch-grid")
+                    .size(px(39.))
+                    .child(glyph("\u{e721}"))
+                    .on_click(cx.listener(|s, _, _, cx| {
+                        s.open_tab(3);
+                        cx.notify()
+                    })),
+            )
             .child(
                 button("status")
                     .h(px(40.))
-                    .max_w(px(144.))
+                    .max_w(px(if width > 1400. { 280. } else { 157. }))
                     .px(px(11.))
                     .gap(px(8.))
                     .bg(rgb(CARD))
-                    .child(div().size(px(7.)).flex_shrink_0().rounded_full().bg(rgb(b)))
+                    .child(
+                        div()
+                            .size(px(7.))
+                            .flex_shrink_0()
+                            .rounded_full()
+                            .bg(rgb(if self.unread { 0xffb375 } else { b })),
+                    )
                     .child(bold(status, 12., b).truncate())
                     .on_click(cx.listener(|s, _, _, cx| {
                         if !s.expanded {
                             s.toggle()
                         }
-                        s.tab = 1;
-                        s.unread = false;
+                        let target = if s.unread {
+                            1
+                        } else if s.prefs.spotlight.is_some() {
+                            4
+                        } else {
+                            0
+                        };
+                        s.open_tab(target);
                         cx.notify()
                     })),
             )
             .child(
                 button("clock")
-                    .h(px(49.))
+                    .h(px(44.))
                     .w(px(74.))
                     .flex_col()
                     .child(bold(self.state.time.clone(), 17., TEXT))
@@ -434,7 +519,11 @@ impl Bar {
                             if let Some(t) = s.state.tasks.iter().find(|t| t.id == id)
                                 && !crate::desktop::snap(
                                     t,
-                                    s.screens[s.prefs.screen],
+                                    s.screens[if s.takeover.is_some() {
+                                        0
+                                    } else {
+                                        s.prefs.screen
+                                    }],
                                     if i == 1 { 2 } else { i / 2 },
                                 )
                             {
@@ -484,7 +573,7 @@ impl Bar {
                 wave.child(bar)
             };
         }
-        let mut controls = row().gap(px(8.));
+        let mut controls = row().gap(px(2.));
         for (i, code) in [
             "\u{e892}",
             if self.track.playing {
@@ -510,12 +599,47 @@ impl Bar {
                     })),
             );
         }
+        let art = if let Some(pic) = &self.track.art {
+            img(pic.clone())
+                .size(px(46.))
+                .rounded(px(11.))
+                .into_any_element()
+        } else {
+            wave.into_any_element()
+        };
+        let duration = self.track.duration;
+        let elapsed = self.track.elapsed.min(duration);
+        let mut transport = row().items_center();
+        if duration > 0 {
+            transport = transport.child(
+                button("rewind")
+                    .h(px(26.))
+                    .w(px(25.))
+                    .child(label("−10", 11., a))
+                    .on_click(cx.listener(|s, _, _, _| {
+                        let _ = s.media.send(4);
+                    })),
+            )
+        }
+        transport = transport.child(controls);
+        if duration > 0 {
+            transport = transport.child(
+                button("forward")
+                    .h(px(26.))
+                    .w(px(25.))
+                    .child(label("+10", 11., a))
+                    .on_click(cx.listener(|s, _, _, _| {
+                        let _ = s.media.send(5);
+                    })),
+            )
+        }
         card()
             .h(px(126.))
-            .gap(px(9.))
-            .bg(gradient(tint, CARD))
+            .p(px(12.))
+            .gap(px(6.))
+            .bg(gradient(self.track.accent.unwrap_or(tint), CARD))
             .child(
-                row().gap(px(12.)).child(wave).child(
+                row().gap(px(12.)).child(art).child(
                     col()
                         .flex_1()
                         .min_w_0()
@@ -534,19 +658,33 @@ impl Bar {
                         ),
                 ),
             )
+            .when(duration > 0, |s| {
+                s.child(meter((100 * elapsed / duration) as u32, b))
+            })
             .child(
                 row()
                     .justify_between()
                     .child(label(
-                        self.tr(if self.track.playing {
-                            "Now playing"
+                        if duration > 0 {
+                            format!(
+                                "{}:{:02} / {}:{:02}",
+                                elapsed / 60,
+                                elapsed % 60,
+                                duration / 60,
+                                duration % 60
+                            )
                         } else {
-                            "Media"
-                        }),
-                        12.,
+                            self.tr(if self.track.playing {
+                                "Now playing"
+                            } else {
+                                "Media"
+                            })
+                            .into()
+                        },
+                        11.,
                         b,
                     ))
-                    .child(controls),
+                    .child(transport),
             )
     }
     fn focus_card(&self, cx: &mut Context<Self>) -> Div {
@@ -639,16 +777,7 @@ impl Bar {
     }
     fn system(&self) -> Div {
         let (a, b, _) = self.colors();
-        let mut chart = row().h(px(50.)).items_end().gap(px(2.));
-        for &v in &self.history {
-            chart = chart.child(
-                div()
-                    .flex_1()
-                    .rounded_full()
-                    .bg(gradient(if v == 0 { LINE } else { b }, 0x286364))
-                    .h(px(3. + v as f32 * 0.47)),
-            );
-        }
+        let chart = crate::art::trace(self.history, b);
         card()
             .h(px(167.))
             .justify_between()
@@ -819,6 +948,9 @@ impl Bar {
                                     window.set_background_appearance(s.prefs.appearance())
                                 }
                                 2 => {
+                                    if s.takeover.is_some() {
+                                        s.change_mode()
+                                    }
                                     s.top = i == 0;
                                     s.place()
                                 }
@@ -852,12 +984,33 @@ impl Bar {
                             a,
                         ))
                         .on_click(cx.listener(|s, _, _, cx| {
+                            if s.takeover.is_some() {
+                                s.change_mode()
+                            }
                             s.prefs.screen = (s.prefs.screen + 1) % s.screens.len();
                             s.place();
                             s.save();
                             cx.notify()
                         })),
                 ),
+        );
+        choices = choices.child(
+            button("mode")
+                .h(px(34.))
+                .bg(rgb(tint))
+                .child(bold(
+                    self.tr(if self.takeover.is_some() {
+                        "Restore Windows taskbar"
+                    } else {
+                        "Use as taskbar"
+                    }),
+                    13.,
+                    a,
+                ))
+                .on_click(cx.listener(|s, _, _, cx| {
+                    s.change_mode();
+                    cx.notify()
+                })),
         );
         let mut widgets = card()
             .flex_1()
@@ -1016,7 +1169,7 @@ impl Bar {
             .gap(px(6.))
             .h(px(44.))
             .child(bold("RustBar", 21., TEXT).mr(px(16.)));
-        for (i, key) in ["Overview", "Activity", "Customize", "Launcher"]
+        for (i, key) in ["Overview", "Activity", "Customize", "Launcher", "Boards"]
             .into_iter()
             .enumerate()
         {
@@ -1032,6 +1185,9 @@ impl Bar {
                     })
                     .on_click(cx.listener(move |s, _, _, cx| {
                         s.tab = i;
+                        s.workspace.edit = None;
+                        s.workspace.picker = None;
+                        s.workspace.confirm = false;
                         s.query.clear();
                         s.page = 0;
                         if i == 1 {
@@ -1054,6 +1210,7 @@ impl Bar {
             1 => self.activity(cx),
             2 => self.settings(cx),
             3 => self.launcher(cx),
+            4 => self.board(cx),
             _ => {
                 let [system, focus, media, preview] = self.prefs.widgets;
                 let mut body = row()
@@ -1136,7 +1293,18 @@ impl Render for Bar {
             self.preview.borrow_mut().clear()
         }
         if self.expanded {
-            let panel = self.panel(width, cx);
+            let panel = row()
+                .justify_center()
+                .items_stretch()
+                .flex_1()
+                .min_h_0()
+                .child(
+                    div()
+                        .w(px(width.min(1140.) - 2.))
+                        .flex()
+                        .flex_col()
+                        .child(self.panel(width.min(1140.), cx)),
+                );
             let panel = if self.prefs.motion {
                 panel
                     .with_animation(

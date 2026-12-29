@@ -9,19 +9,83 @@ use windows::{
     core::Result,
 };
 
-#[derive(Clone, Default, PartialEq)]
+#[derive(Clone, Default)]
 pub struct Track {
     pub title: String,
     pub artist: String,
     pub playing: bool,
+    pub elapsed: u64,
+    pub duration: u64,
+    pub art: Option<std::sync::Arc<gpui::RenderImage>>,
+    pub accent: Option<u32>,
 }
 
-fn session(manager: &Manager, command: u8) -> Result<Track> {
+fn cover(
+    meta: &windows::Media::Control::GlobalSystemMediaTransportControlsSessionMediaProperties,
+) -> Option<(std::sync::Arc<gpui::RenderImage>, u32)> {
+    let stream = meta.Thumbnail().ok()?.OpenReadAsync().ok()?.join().ok()?;
+    let size = stream.Size().ok()?;
+    if !(1..=4_194_304).contains(&size) {
+        return None;
+    }
+    let reader =
+        windows::Storage::Streams::DataReader::CreateDataReader(&stream.GetInputStreamAt(0).ok()?)
+            .ok()?;
+    if reader.LoadAsync(size as u32).ok()?.join().ok()? != size as u32 {
+        return None;
+    }
+    let mut bytes = vec![0; size as usize];
+    reader.ReadBytes(&mut bytes).ok()?;
+    let mut decoder = image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()?;
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(4096);
+    limits.max_image_height = Some(4096);
+    limits.max_alloc = Some(80 * 1024 * 1024);
+    decoder.limits(limits);
+    let mut pixels = decoder.decode().ok()?.thumbnail(240, 240).to_rgba8();
+    let mut sum = [0u64; 3];
+    let count = pixels.len() as u64 / 4;
+    for p in pixels.pixels_mut() {
+        for i in 0..3 {
+            sum[i] += p[i] as u64
+        }
+        p.0.swap(0, 2)
+    }
+    let color = sum.into_iter().fold(0u32, |acc, c| {
+        (acc << 8) | ((c / count.max(1)) as u32 / 2 + 12)
+    });
+    Some((
+        std::sync::Arc::new(gpui::RenderImage::new([image::Frame::new(pixels)])),
+        color,
+    ))
+}
+fn session(manager: &Manager, command: u8, last: &Track) -> Result<Track> {
     let session = manager.GetCurrentSession()?;
     let success = match command {
         1 => session.TrySkipPreviousAsync()?.join()?,
         2 => session.TryTogglePlayPauseAsync()?.join()?,
         3 => session.TrySkipNextAsync()?.join()?,
+        4 | 5 => {
+            let line = session.GetTimelineProperties()?;
+            let delta = if command == 4 {
+                -100_000_000
+            } else {
+                100_000_000
+            };
+            let start = line.StartTime()?.duration;
+            let end = line.EndTime()?.duration;
+            end > start
+                && session
+                    .TryChangePlaybackPositionAsync(
+                        line.Position()?
+                            .duration
+                            .saturating_add(delta)
+                            .clamp(start, end),
+                    )?
+                    .join()?
+        }
         _ => true,
     };
     if !success {
@@ -30,9 +94,34 @@ fn session(manager: &Manager, command: u8) -> Result<Track> {
         ));
     }
     let meta = session.TryGetMediaPropertiesAsync()?.join()?;
+    let title = meta.Title()?.to_string_lossy();
+    let artist = meta.Artist()?.to_string_lossy();
+    let (art, accent) = if title == last.title && artist == last.artist {
+        (last.art.clone(), last.accent)
+    } else if let Some((pic, color)) = cover(&meta) {
+        (Some(pic), Some(color))
+    } else {
+        (None, None)
+    };
+    let (elapsed, duration) = session
+        .GetTimelineProperties()
+        .ok()
+        .and_then(|line| {
+            let start = line.StartTime().ok()?.duration;
+            let secs = |v: i64| v.saturating_sub(start).max(0) as u64 / 10_000_000;
+            Some((
+                secs(line.Position().ok()?.duration),
+                secs(line.EndTime().ok()?.duration),
+            ))
+        })
+        .unwrap_or_default();
     Ok(Track {
-        title: meta.Title()?.to_string_lossy(),
-        artist: meta.Artist()?.to_string_lossy(),
+        title,
+        artist,
+        art,
+        accent,
+        elapsed,
+        duration,
         playing: session.GetPlaybackInfo()?.PlaybackStatus()? == Status::Playing,
     })
 }
@@ -49,14 +138,20 @@ pub fn start() -> (Sender<u8>, Receiver<(Track, bool)>) {
             let mut action = 0;
             let mut last = Track::default();
             loop {
-                let result = session(&manager, action);
+                let result = session(&manager, action, &last);
                 let failed = action != 0 && result.is_err();
                 let track = if failed {
                     last.clone()
                 } else {
                     result.unwrap_or_default()
                 };
-                if track != last || failed {
+                if track.title != last.title
+                    || track.artist != last.artist
+                    || track.playing != last.playing
+                    || track.elapsed != last.elapsed
+                    || track.duration != last.duration
+                    || failed
+                {
                     last = track.clone();
                     if updates.send((track, failed)).is_err() {
                         break;
