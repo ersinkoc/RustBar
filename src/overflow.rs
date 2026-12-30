@@ -68,6 +68,60 @@ impl Key {
         String::from_utf16(&words).ok()
     }
 }
+const ICON_SETTINGS: *const u16 = w!("Control Panel\\NotifyIconSettings");
+
+struct Signal(windows_sys::Win32::Foundation::HANDLE);
+impl Drop for Signal {
+    fn drop(&mut self) {
+        unsafe {
+            windows_sys::Win32::Foundation::CloseHandle(self.0);
+        }
+    }
+}
+
+/// Read-only metadata invalidation. The key must close before the event.
+pub struct Watch {
+    key: Key,
+    signal: Signal,
+}
+impl Watch {
+    pub fn open() -> Option<Self> {
+        let key = Key::open(HKEY_CURRENT_USER, ICON_SETTINGS)?;
+        let raw =
+            unsafe { windows_sys::Win32::System::Threading::CreateEventW(null(), 0, 0, null()) };
+        if raw.is_null() {
+            return None;
+        }
+        let watch = Self {
+            key,
+            signal: Signal(raw),
+        };
+        watch.arm().then_some(watch)
+    }
+    fn arm(&self) -> bool {
+        unsafe {
+            RegNotifyChangeKeyValue(
+                self.key.0,
+                1,
+                REG_NOTIFY_CHANGE_NAME | REG_NOTIFY_CHANGE_LAST_SET | REG_NOTIFY_THREAD_AGNOSTIC,
+                self.signal.0,
+                1,
+            ) == 0
+        }
+    }
+    pub fn changed(&self) -> Option<bool> {
+        use windows_sys::Win32::{
+            Foundation::{WAIT_OBJECT_0, WAIT_TIMEOUT},
+            System::Threading::WaitForSingleObject,
+        };
+        match unsafe { WaitForSingleObject(self.signal.0, 0) } {
+            WAIT_TIMEOUT => Some(false),
+            WAIT_OBJECT_0 => self.arm().then_some(true),
+            _ => None,
+        }
+    }
+}
+
 fn expand(path: &str) -> Option<String> {
     let (base, tail) = path.split_once('\\')?;
     let dir = match base.to_ascii_uppercase().as_str() {
@@ -83,10 +137,51 @@ fn expand(path: &str) -> Option<String> {
     Some(format!("{dir}\\{tail}").to_lowercase())
 }
 
-pub fn scan(live: bool) -> Vec<Item> {
+/// Keep only scalar identifiers across worker threads. A recycled HWND must
+/// still belong to the same process before it can count as live.
+#[derive(Clone, Copy)]
+pub struct LiveKey {
+    window: isize,
+    pid: u32,
+    uid: u32,
+    guid: windows::core::GUID,
+}
+impl LiveKey {
+    #[cfg(test)]
+    pub fn matches_guid(&self, guid: windows::core::GUID) -> bool {
+        self.guid == guid
+    }
+    pub fn from_id(id: &NOTIFYICONIDENTIFIER) -> Self {
+        let mut pid = 0;
+        if !id.hWnd.0.is_null() {
+            unsafe { GetWindowThreadProcessId(id.hWnd, Some(&mut pid)) };
+        }
+        Self {
+            window: id.hWnd.0 as isize,
+            pid,
+            uid: id.uID,
+            guid: id.guidItem,
+        }
+    }
+    pub fn present(&self) -> bool {
+        let id = NOTIFYICONIDENTIFIER {
+            cbSize: size_of::<NOTIFYICONIDENTIFIER>() as u32,
+            hWnd: HWND(self.window as _),
+            uID: self.uid,
+            guidItem: self.guid,
+        };
+        if self.window != 0 && (self.pid == 0 || Self::from_id(&id).pid != self.pid) {
+            return false;
+        }
+        unsafe { Shell_NotifyIconGetRect(&id).is_ok() }
+    }
+}
+
+pub fn scan(live: bool) -> (Vec<Item>, Vec<LiveKey>) {
     let mut list = vec![];
-    let Some(root) = Key::open(HKEY_CURRENT_USER, w!("Control Panel\\NotifyIconSettings")) else {
-        return list;
+    let mut probes = Vec::new();
+    let Some(root) = Key::open(HKEY_CURRENT_USER, ICON_SETTINGS) else {
+        return (list, probes);
     };
     let running = WindowIndex::read(live);
     let mut seen = HashSet::new();
@@ -142,20 +237,20 @@ pub fn scan(live: bool) -> Vec<Item> {
             continue;
         }
 
-        let Some(icon) = k.value(w!("IconSnapshot"), RRF_RT_REG_BINARY, 262144) else {
-            continue;
-        };
-        if !icon.starts_with(b"\x89PNG\r\n\x1a\n")
-            || icon.len() < 24
-            || [16, 20]
-                .iter()
-                .any(|&i| u32::from_be_bytes(icon[i..i + 4].try_into().unwrap()) > 256)
-        {
+        let picture = k
+            .value(w!("IconSnapshot"), RRF_RT_REG_BINARY, 262144)
+            .filter(|icon| {
+                icon.starts_with(b"\x89PNG\r\n\x1a\n")
+                    && icon.len() >= 24
+                    && [16, 20].iter().all(|&i| {
+                        (1..=256).contains(&u32::from_be_bytes(icon[i..i + 4].try_into().unwrap()))
+                    })
+            })
+            .and_then(|icon| crate::workbench::picture(&icon));
+        // A live Shell identity remains actionable without a cached bitmap.
+        if !confirmed && picture.is_none() {
             continue;
         }
-        let Some(pic) = crate::workbench::picture(&icon) else {
-            continue;
-        };
         let Some(stem) = std::path::Path::new(&path)
             .file_stem()
             .and_then(|s| s.to_str())
@@ -167,6 +262,7 @@ pub fn scan(live: bool) -> Vec<Item> {
             first.make_ascii_uppercase()
         }
         if confirmed {
+            probes.push(LiveKey::from_id(&identities[0]));
             paths.insert(path.clone());
         } else {
             seen.insert(path.clone());
@@ -183,7 +279,7 @@ pub fn scan(live: bool) -> Vec<Item> {
                 runtime: name[..len as usize].iter().map(|&v| v as i32).collect(),
             },
             crop: Default::default(),
-            picture: Some(pic),
+            picture,
             code: "\u{e74c}",
         });
         if list.len() == 128 {
@@ -203,7 +299,7 @@ pub fn scan(live: bool) -> Vec<Item> {
             item.name = format!("{} · {}", item.name, ordinal)
         }
     }
-    list
+    (list, probes)
 }
 /// Revalidate the cached record on the worker that also performs the UIA
 /// operation. The cache alone never supplies a window or callback address.
@@ -220,7 +316,7 @@ fn record(id: &Identity, path: &str) -> Option<Key> {
         return None;
     }
     name.push(0);
-    let root = Key::open(HKEY_CURRENT_USER, w!("Control Panel\\NotifyIconSettings"))?;
+    let root = Key::open(HKEY_CURRENT_USER, ICON_SETTINGS)?;
     let key = Key::open(root.0, name.as_ptr())?;
     if expand(&key.string(w!("ExecutablePath"))?)? != path {
         return None;
@@ -407,7 +503,7 @@ fn verdict(
     "No matching ID"
 }
 pub fn inspect() -> windows::core::Result<Report> {
-    let closed = scan(true);
+    let (closed, _) = scan(true);
     crate::surfaces::inspect_overflow(|items| {
         let index = WindowIndex::read(true);
         let mut rows = Vec::new();
@@ -531,7 +627,12 @@ mod tests {
     #[test]
     #[ignore = "Uses the interactive user's local tray metadata"]
     fn closed_inventory() {
-        let cached = scan(true);
+        let (cached, probes) = scan(true);
+        assert_eq!(probes.len(), cached.iter().filter(|v| v.confirmed).count());
+        eprintln!(
+            "Rechecked live registrations={}",
+            probes.iter().filter(|p| p.present()).count()
+        );
         eprintln!(
             "Windows-confirmed overflow records={}",
             cached.iter().filter(|v| v.confirmed).count()
@@ -545,7 +646,7 @@ mod tests {
         assert!(
             cached
                 .iter()
-                .all(|i| i.snapshot.is_some() && i.picture.is_some() && !i.native)
+                .all(|i| i.snapshot.is_some() && (i.confirmed || i.picture.is_some()) && !i.native)
         );
         let mut cat = crate::tray_catalog::Catalog::default();
         cat.finish(0, Some(live));

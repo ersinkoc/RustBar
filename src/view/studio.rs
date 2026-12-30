@@ -50,6 +50,7 @@ impl Bar {
         for (i, name, code) in [
             (5, "Home", "\u{e80f}"),
             (0, "Windows", "\u{e737}"),
+            (13, "Overview", "\u{e8a9}"),
             (3, "Launcher", "\u{e721}"),
             (4, "Boards", "\u{e80a}"),
             (6, "Shelf", "\u{e8b7}"),
@@ -312,6 +313,7 @@ impl Bar {
                                 .on_click(cx.listener(|s, _, _, cx| s.navigate(10, cx))),
                         )
                         .child(div().flex_1())
+                        .child(self.home_tray(cx))
                         .child(
                             button("hero-activity")
                                 .h(px(39.))

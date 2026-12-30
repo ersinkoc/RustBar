@@ -61,13 +61,28 @@ fn cover(
         color,
     ))
 }
-fn session(manager: &Manager, command: u8, last: &Track) -> Result<Track> {
+#[derive(Clone, Copy)]
+pub enum Command {
+    Transport(u8),
+    Seek(f32),
+}
+
+fn position(start: i64, end: i64, fraction: f32) -> Option<i64> {
+    if end <= start || !fraction.is_finite() {
+        return None;
+    }
+    let span = i128::from(end) - i128::from(start);
+    let offset = (span as f64 * f64::from(fraction.clamp(0., 1.))).round() as i128;
+    Some((i128::from(start) + offset.clamp(0, span)) as i64)
+}
+
+fn session(manager: &Manager, command: Command, last: &Track) -> Result<Track> {
     let session = manager.GetCurrentSession()?;
     let success = match command {
-        1 => session.TrySkipPreviousAsync()?.join()?,
-        2 => session.TryTogglePlayPauseAsync()?.join()?,
-        3 => session.TrySkipNextAsync()?.join()?,
-        4 | 5 => {
+        Command::Transport(1) => session.TrySkipPreviousAsync()?.join()?,
+        Command::Transport(2) => session.TryTogglePlayPauseAsync()?.join()?,
+        Command::Transport(3) => session.TrySkipNextAsync()?.join()?,
+        Command::Transport(command @ (4 | 5)) => {
             let line = session.GetTimelineProperties()?;
             let delta = if command == 4 {
                 -100_000_000
@@ -85,6 +100,24 @@ fn session(manager: &Manager, command: u8, last: &Track) -> Result<Track> {
                             .clamp(start, end),
                     )?
                     .join()?
+        }
+        Command::Seek(fraction) => {
+            let meta = session.TryGetMediaPropertiesAsync()?.join()?;
+            let line = session.GetTimelineProperties()?;
+            let start = line.StartTime()?.duration;
+            let end = line.EndTime()?.duration;
+            if last.title.is_empty()
+                || last.duration == 0
+                || meta.Title()?.to_string_lossy() != last.title
+                || meta.Artist()?.to_string_lossy() != last.artist
+                || end.saturating_sub(start).max(0) as u64 / 10_000_000 != last.duration
+            {
+                false
+            } else if let Some(target) = position(start, end, fraction) {
+                session.TryChangePlaybackPositionAsync(target)?.join()?
+            } else {
+                false
+            }
         }
         _ => true,
     };
@@ -126,7 +159,7 @@ fn session(manager: &Manager, command: u8, last: &Track) -> Result<Track> {
     })
 }
 
-pub fn start() -> (Sender<u8>, Receiver<(Track, bool)>) {
+pub fn start() -> (Sender<Command>, Receiver<(Track, bool)>) {
     let (send, commands) = mpsc::channel();
     let (updates, receive) = mpsc::channel();
     std::thread::spawn(move || {
@@ -135,11 +168,11 @@ pub fn start() -> (Sender<u8>, Receiver<(Track, bool)>) {
             return;
         }
         if let Ok(manager) = Manager::RequestAsync().and_then(|op| op.join()) {
-            let mut action = 0;
+            let mut action = Command::Transport(0);
             let mut last = Track::default();
             loop {
                 let result = session(&manager, action, &last);
-                let failed = action != 0 && result.is_err();
+                let failed = !matches!(action, Command::Transport(0)) && result.is_err();
                 let track = if failed {
                     last.clone()
                 } else {
@@ -160,11 +193,22 @@ pub fn start() -> (Sender<u8>, Receiver<(Track, bool)>) {
                 action = match commands.recv_timeout(Duration::from_secs(2)) {
                     Ok(n) => n,
                     Err(mpsc::RecvTimeoutError::Disconnected) => break,
-                    _ => 0,
+                    _ => Command::Transport(0),
                 };
             }
         }
         unsafe { RoUninitialize() };
     });
     (send, receive)
+}
+
+#[test]
+fn seek_uses_session_range() {
+    assert_eq!(position(500, 1500, 0.25), Some(750));
+    assert_eq!(position(-500, 500, -1.), Some(-500));
+    assert_eq!(position(-500, 500, 2.), Some(500));
+    assert_eq!(position(i64::MIN, i64::MAX, 1.), Some(i64::MAX));
+    assert!(position(1, 1, 0.).is_none());
+    assert!(position(10, 9, 0.5).is_none());
+    assert!(position(0, 10, f32::NAN).is_none());
 }

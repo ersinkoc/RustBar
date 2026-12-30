@@ -33,7 +33,11 @@ pub struct Settings {
     pub material: usize,
     pub theme: usize,
     pub widgets: [bool; 4],
+    pub all_displays: bool,
+    pub hide_mode: usize,
+    pub radial_player: bool,
     pub motion: bool,
+    pub island_popups: bool,
     pub pins: Vec<String>,
 }
 
@@ -65,7 +69,11 @@ impl Default for Settings {
             material: 0,
             theme: 5,
             widgets: [true; 4],
+            all_displays: false,
+            hide_mode: 0,
+            radial_player: false,
             motion: true,
+            island_popups: false,
             pins: Vec::new(),
         }
     }
@@ -81,6 +89,17 @@ impl Settings {
             self.favorites.retain(|v| v != label);
             self.hidden_from_dock.push(label.to_owned());
         }
+    }
+    pub fn prioritize(&mut self, label: &str) -> bool {
+        if label.trim().is_empty()
+            || (self.favorites.len() >= 12 && !self.favorites.iter().any(|p| p == label))
+        {
+            return false;
+        }
+        self.set_dock_hidden(label, false);
+        self.favorites.retain(|p| p != label);
+        self.favorites.insert(0, label.to_owned());
+        true
     }
     pub fn scene(&self) -> usize {
         if self.orbit {
@@ -112,6 +131,7 @@ impl Settings {
             .and_then(|data| serde_json::from_slice(&data).ok())
             .unwrap_or_default();
         s.language %= 2;
+        s.hide_mode %= 3;
         s.theme %= 6;
         if s.boards.is_empty() {
             s.boards = crate::boards::defaults()
@@ -161,6 +181,22 @@ mod tests {
             serde_json::from_str(&serde_json::to_string(&prefs).unwrap()).unwrap();
         saved.set_dock_hidden("Sync", false);
         assert!(saved.hidden_from_dock.is_empty());
+    }
+    #[test]
+    fn priority_moves_without_evicting_unrelated_pins() {
+        let mut s = Settings::default();
+        for n in 0..12 {
+            assert!(s.prioritize(&format!("Tool {n}")))
+        }
+        let previous = s.favorites.clone();
+        assert!(!s.prioritize("Extra"));
+        assert_eq!(s.favorites, previous);
+        assert!(s.prioritize("Tool 1"));
+        assert_eq!(s.favorites[0], "Tool 1");
+        assert_eq!(s.favorites.len(), 12);
+        s.set_dock_hidden("Tool 1", true);
+        assert!(s.prioritize("Tool 1"));
+        assert!(s.hidden_from_dock.is_empty());
     }
     #[test]
     fn scene_defaults_keep_existing_preferences() {

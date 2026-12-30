@@ -101,7 +101,10 @@ impl Bar {
                     .when(i == 1, |r| r.bg(rgb(0xf1f6ff)))
                     .child(glyph(key).text_color(rgb(if i == 1 { BG } else { TEXT })))
                     .on_click(cx.listener(move |s, _, _, cx| {
-                        if s.media.send(i as u8 + 1).is_err() {
+                        if s.media
+                            .send(crate::media::Command::Transport(i as u8 + 1))
+                            .is_err()
+                        {
                             s.note(s.tr("Media control unavailable").into())
                         }
                         cx.notify()

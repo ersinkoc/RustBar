@@ -1,6 +1,69 @@
 use super::*;
 use crate::surfaces::Item;
 
+// Each strand represents one source. Motion encodes the distribution, not event traffic.
+fn strands(counts: [usize; 3], colors: [u32; 3], motion: bool) -> AnyElement {
+    let draw = move |phase: f32| {
+        canvas(
+            |_, _, _| (),
+            move |bounds, _, window, _| {
+                let width = f32::from(bounds.size.width);
+                let total = counts.iter().sum::<usize>().max(1) as f32;
+                for (i, n) in counts.into_iter().enumerate() {
+                    let at = |t: f32| {
+                        bounds.origin
+                            + point(
+                                px(t * width),
+                                px(55. + (i as f32 - 1.) * 38. * t * t * (3. - 2. * t)),
+                            )
+                    };
+                    let ink = colors[i] << 8;
+                    let weight = 1. + 4. * n as f32 / total;
+                    for (thickness, alpha) in [(weight + 9., 12), (weight + 3., 30), (weight, 190)]
+                    {
+                        let mut path = PathBuilder::stroke(px(thickness));
+                        path.move_to(at(0.));
+                        for j in 1..=48 {
+                            path.line_to(at(j as f32 / 48.));
+                        }
+                        if let Ok(p) = path.build() {
+                            window.paint_path(p, rgba(ink | if n == 0 { alpha / 5 } else { alpha }))
+                        }
+                    }
+                    for j in 0..n.min(8) {
+                        let t = (phase + j as f32 / n.min(8) as f32 + i as f32 * 0.17).fract();
+                        for (radius, c) in [(6., ink | 55), (3., ink | 255), (1.5, 0xffffffff)] {
+                            window.paint_quad(
+                                fill(
+                                    Bounds::new(
+                                        at(t) - point(px(radius), px(radius)),
+                                        size(px(radius * 2.), px(radius * 2.)),
+                                    ),
+                                    rgba(c),
+                                )
+                                .corner_radii(px(radius)),
+                            )
+                        }
+                    }
+                }
+            },
+        )
+        .size_full()
+    };
+    let layer = div().flex_1().h(px(110.)).min_w(px(45.));
+    if motion {
+        layer
+            .with_animation(
+                "tray-strands",
+                Animation::new(std::time::Duration::from_secs(6)).repeat(),
+                move |r, t| r.child(draw(t)),
+            )
+            .into_any_element()
+    } else {
+        layer.child(draw(0.)).into_any_element()
+    }
+}
+
 impl Bar {
     pub(super) fn tray_picture(&self, item: &Item, slot: usize, d: f32) -> Div {
         let live = self.tools.tray_tiles[slot].clone();
@@ -364,30 +427,26 @@ impl Bar {
             .filter(|v| v.snapshot.is_some() && !v.confirmed)
             .count();
         let mut filters = row().h(px(36.)).flex_shrink_0().gap(px(6.));
-        for (i, (name, count)) in [
+        for (i, name, count) in [
             (
+                0,
                 if self.auto_tray { "Live" } else { "All" },
                 self.live_count(),
             ),
-            ("Direct clients", direct),
+            (7, "All", all.len()),
+            (6, "On dock", all.iter().filter(|v| self.on_dock(v)).count()),
+            (3, "Pinned", pinned),
             (
-                "Explorer",
-                all.iter()
-                    .filter(|v| !v.native && (v.snapshot.is_none() || v.confirmed))
-                    .count(),
-            ),
-            ("Pinned", pinned),
-            (
+                4,
                 "Overflow",
                 all.iter()
                     .filter(|i| i.overflow && self.visible_icon(i))
                     .count(),
             ),
-            ("Cached", cached),
-        ]
-        .into_iter()
-        .enumerate()
-        {
+        ] {
+            if i == 7 && !self.auto_tray {
+                continue;
+            }
             let selected = self.tools.tray_filter == i;
             filters = filters.child(
                 button(("source", i))
@@ -483,33 +542,61 @@ impl Bar {
         };
         let counts = [direct, all.len() - cached - direct, cached];
         let colors = [0x72e7ca, 0x98caff, 0xffbb8f];
-        let mut labels = col().gap(px(2.));
-        for (i, key) in ["RustBar", "Explorer", "Cached"].into_iter().enumerate() {
+        let mut labels = col().gap(px(4.)).w(px(208.));
+        for (i, key) in ["Direct clients", "Explorer", "Cached"]
+            .into_iter()
+            .enumerate()
+        {
+            let filter = [1, 2, 5][i];
+            let selected = self.tools.tray_filter == filter;
+            let ink = colors[i];
             labels = labels.child(
-                row()
-                    .gap(px(7.))
-                    .child(div().rounded_full().size(px(6.)).bg(rgb(colors[i])))
-                    .child(label(self.tr(key), 12., TEXT).w(px(76.)))
-                    .child(bold(counts[i].to_string(), 12., colors[i])),
+                button(("tray-route", i))
+                    .w_full()
+                    .h(px(34.))
+                    .px(px(11.))
+                    .gap(px(9.))
+                    .border_1()
+                    .border_color(rgba((ink << 8) | if selected { 255 } else { 78 }))
+                    .bg(rgb(if selected { ink } else { 0x101324 }))
+                    .child(
+                        glyph(["\u{e968}", "\u{e770}", "\u{e81c}"][i])
+                            .text_color(rgb(if selected { BG } else { ink })),
+                    )
+                    .child(
+                        bold(self.tr(key), 12., if selected { BG } else { TEXT })
+                            .flex_1()
+                            .truncate(),
+                    )
+                    .child(bold(
+                        counts[i].to_string(),
+                        15.,
+                        if selected { BG } else { ink },
+                    ))
+                    .on_click(cx.listener(move |s, _, _, cx| {
+                        s.tools.tray_filter = if selected { 0 } else { filter };
+                        s.tools.tray_page = 0;
+                        cx.notify()
+                    })),
             );
         }
         let mut body = col()
             .size_full()
             .gap(px(9.))
             .child(
-                self.landscape().h(px(104.)).flex_shrink_0().child(
+                self.landscape().h(px(138.)).flex_shrink_0().child(
                     row()
                         .relative()
                         .size_full()
-                        .px(px(19.))
-                        .gap(px(15.))
+                        .px(px(16.))
+                        .gap(px(16.))
                         .child(
                             col()
-                                .gap(px(6.))
-                                .child(bold(self.tr("System tray"), 27., TEXT))
+                                .gap(px(7.))
+                                .pl(px(6.))
                                 .child(
                                     row()
-                                        .gap(px(7.))
+                                        .gap(px(8.))
                                         .child(div().rounded_full().size(px(7.)).bg(rgb(
                                             if self.tools.catalog.failed {
                                                 b
@@ -517,28 +604,62 @@ impl Bar {
                                                 colors[0]
                                             },
                                         )))
-                                        .child(bold(self.tr(owner), 12., TEXT))
-                                        .child(label(legend, 12., TEXT)),
-                                ),
+                                        .child(bold(self.tr(owner), 12., TEXT)),
+                                )
+                                .child(
+                                    row()
+                                        .gap(px(14.))
+                                        .child(bold(self.tr("System tray"), 30., TEXT))
+                                        .child(
+                                            button("arrange-tray")
+                                                .h(px(32.))
+                                                .gap(px(8.))
+                                                .px(px(11.))
+                                                .border_1()
+                                                .border_color(rgba(0xffffff4a))
+                                                .bg(rgba(0x0d152cee))
+                                                .child(glyph("\u{e8a9}").text_color(rgb(a)))
+                                                .child(bold(self.tr("Arrange"), 12., TEXT))
+                                                .on_click(cx.listener(|s, _, _, cx| {
+                                                    s.tools.arranging = true;
+                                                    cx.notify()
+                                                })),
+                                        ),
+                                )
+                                .child(label(legend, 13., TEXT)),
                         )
                         .child(div().flex_1())
                         .child(
                             row()
+                                .w(px(456.))
+                                .h(px(124.))
+                                .px(px(9.))
+                                .bg(rgba(0x070c1bcf))
                                 .rounded(px(18.))
                                 .border_1()
-                                .border_color(rgba(0xffffff29))
-                                .bg(rgba(0x0a0c1eef))
-                                .h(px(79.))
-                                .px(px(14.))
-                                .gap(px(13.))
+                                .border_color(rgba(0xffffff21))
                                 .child(
                                     row()
                                         .relative()
                                         .justify_center()
-                                        .size(px(58.))
+                                        .rounded_full()
+                                        .size(px(74.))
+                                        .bg(rgb(0x0b1122))
                                         .child(crate::art::source_ring(counts, colors))
-                                        .child(bold(self.live_count().to_string(), 18., TEXT)),
+                                        .child(
+                                            button("tray-total")
+                                                .rounded_full()
+                                                .size(px(44.))
+                                                .child(bold(all.len().to_string(), 20., TEXT))
+                                                .on_click(cx.listener(|s, _, _, cx| {
+                                                    s.tools.tray_filter =
+                                                        if s.auto_tray { 7 } else { 0 };
+                                                    s.tools.tray_page = 0;
+                                                    cx.notify()
+                                                })),
+                                        ),
                                 )
+                                .child(strands(counts, colors, self.prefs.motion))
                                 .child(labels),
                         ),
                 ),
@@ -716,15 +837,23 @@ impl Bar {
                                 .px(px(12.))
                                 .child(
                                     row()
-                                        .size(px(40.))
+                                        .size(px(42.))
                                         .flex_shrink_0()
-                                        .rounded(px(11.))
+                                        .border_1()
+                                        .border_color(rgba((color << 8) | 72))
+                                        .rounded(px(15.))
                                         .bg(rgb(
                                             if item.native
                                                 || item.snapshot.is_some()
                                                 || item.crop.right == 0
                                             {
-                                                0x22283b
+                                                if item.native {
+                                                    0x214643
+                                                } else if item.confirmed {
+                                                    0x203858
+                                                } else {
+                                                    0x372c39
+                                                }
                                             } else {
                                                 0xe9ebf1
                                             },
@@ -783,17 +912,14 @@ impl Bar {
                                         .text_color(rgb(if pinned { a } else { DIM })),
                                 )
                                 .on_click(cx.listener(move |s, _, _, cx| {
-                                    s.prefs.favorites.retain(|v| *v != title);
-                                    if !pinned {
-                                        if native {
-                                            if let Some(h) = &s.host {
-                                                h.set_overflow(&pin_key, false);
-                                            }
-                                        } else {
-                                            s.prefs.set_dock_hidden(&title, false)
-                                        }
-                                        s.prefs.favorites.insert(0, title.clone());
-                                        s.prefs.favorites.truncate(12)
+                                    if pinned {
+                                        s.prefs.favorites.retain(|v| *v != title);
+                                    } else if !s.prefs.prioritize(&title) {
+                                        s.note(s.tr("Unpin an icon first").into());
+                                        cx.notify();
+                                        return;
+                                    } else if native && let Some(h) = &s.host {
+                                        h.set_overflow(&pin_key, false);
                                     }
                                     s.save();
                                     s.read_tray(None, cx);
@@ -890,8 +1016,12 @@ impl Bar {
                         .bg(rgb(CARD))
                         .child(label(self.tr("Read notifications"), 13., TEXT))
                         .on_click(cx.listener(|s, _, _, cx| {
-                            s.tools.test_chats = false;
-                            s.sync_notices(None, cx)
+                            if !s.tools.scanning && !s.tools.sending {
+                                s.tools.watch_until = None;
+                                s.tools.stored_chats = None;
+                                s.tools.test_chats = false;
+                                s.sync_notices(None, cx)
+                            }
                         })),
                 )
                 .child(
@@ -901,6 +1031,8 @@ impl Bar {
                         .child(label(self.tr("Clear all"), 13., DIM))
                         .on_click(cx.listener(|s, _, _, cx| {
                             s.tools.targets.clear();
+                            s.tools.watch_until = None;
+                            s.tools.stored_chats = None;
                             s.tools.test_chats = false;
                             s.tools.message_app = None;
                             s.tools.reply = None;
@@ -913,6 +1045,9 @@ impl Bar {
                         })),
                 ),
         );
+        if self.tools.test_chats && self.tools.reply.is_none() {
+            return body.child(self.chat_report(cx));
+        }
         if !self.tools.status.is_empty() {
             body = body.child(label(self.tools.status.clone(), 13., b).truncate())
         }
@@ -1091,10 +1226,7 @@ impl Bar {
                     .child(label(message.clone(), 14., TEXT).truncate()),
             );
         }
-        if self.tools.test_chats && self.tools.targets.is_empty() && !self.tools.scanning {
-            feed=feed.child(self.landscape().h(px(149.)).child(col().relative().size_full().justify_end().p(px(20.)).child(bold("WhatsApp  ·  Telegram",21.,TEXT))))
-                .child(div().text_size(px(14.)).text_color(rgb(DIM)).child(self.tr("Keep a self-chat notification with the exact message RustBar test visible, then scan again. Nothing is sent automatically.")))
-        } else if source.is_some_and(|app| {
+        if source.is_some_and(|app| {
             !self.tools.targets.iter().any(|t| t.matches_app(app))
                 && !self
                     .tools

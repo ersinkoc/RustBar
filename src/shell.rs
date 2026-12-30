@@ -214,3 +214,59 @@ impl Drop for Preview {
         }
     }
 }
+
+#[test]
+#[ignore = "Creates seven hidden disposable top-level windows for a DWM lifecycle check"]
+fn six_window_previews() {
+    use windows::core::w;
+    unsafe {
+        let create = || {
+            CreateWindowExW(
+                WS_EX_TOOLWINDOW,
+                w!("STATIC"),
+                w!("RustBar thumbnail fixture"),
+                WS_POPUP,
+                0,
+                0,
+                480,
+                300,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap()
+        };
+        let dest = create();
+        let sources: [HWND; 6] = std::array::from_fn(|_| create());
+        let mut tiles: [Preview; 6] = std::array::from_fn(|_| Preview::default());
+        let rect = gpui::Bounds::new(
+            gpui::point(gpui::px(10.), gpui::px(20.)),
+            gpui::size(gpui::px(160.), gpui::px(100.)),
+        );
+        for (i, tile) in tiles.iter_mut().enumerate() {
+            tile.draw(dest.0 as isize, sources[i].0 as isize, rect, 1.);
+        }
+        let registered = tiles.iter().filter(|t| t.handle != 0).count();
+        for (i, tile) in tiles.iter_mut().enumerate() {
+            tile.draw(dest.0 as isize, sources[(i + 1) % 6].0 as isize, rect, 1.5);
+        }
+        let rebound = tiles
+            .iter()
+            .enumerate()
+            .filter(|(i, t)| {
+                t.source == sources[(*i + 1) % 6].0 as isize && t.rect.right - t.rect.left == 240
+            })
+            .count();
+        for t in &mut tiles {
+            t.clear();
+        }
+        for source in sources {
+            let _ = DestroyWindow(source);
+        }
+        let _ = DestroyWindow(dest);
+        eprintln!("DWM registered={registered}, rebound at 150%={rebound}");
+        assert_eq!((registered, rebound), (6, 6));
+        assert!(tiles.iter().all(|t| t.handle == 0));
+    }
+}

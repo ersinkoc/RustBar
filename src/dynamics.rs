@@ -1,0 +1,203 @@
+//! Closed-form damped motion, sampled from the frame clock.
+use std::time::Instant;
+
+#[derive(Default, Clone, Copy)]
+struct Spring {
+    value: f32,
+    velocity: f32,
+}
+impl Spring {
+    fn advance(&mut self, goal: f32, dt: f32) {
+        // x'' + 2*d*x' + (d*d + w*w)*(x - goal) = 0.
+        let (d, w) = (17., 18.);
+        let offset = self.value - goal;
+        let v = self.velocity;
+        let (sin, cos) = (w * dt).sin_cos();
+        let k = (-d * dt).exp();
+        self.value = goal + k * (offset * cos + (v + d * offset) / w * sin);
+        self.velocity = k * (v * cos - (d * v + (d * d + w * w) * offset) / w * sin);
+    }
+}
+pub fn entrance(t: f32) -> f32 {
+    if t >= 1. {
+        return 1.;
+    }
+    let mut spring = Spring::default();
+    spring.advance(1., t.max(0.) * 0.46);
+    spring.value
+}
+#[derive(Default)]
+pub struct Lens {
+    slots: Vec<Spring>,
+    target: Option<(usize, f32)>,
+    previous: Option<Instant>,
+}
+impl Lens {
+    pub fn point(&mut self, slot: usize, delta: f32) {
+        self.target = Some((slot, delta.clamp(-0.5, 0.5)));
+    }
+    pub fn leave(&mut self, slot: usize) {
+        if self.target.is_some_and(|(active, _)| active == slot) {
+            self.target = None;
+        }
+    }
+    pub fn get(&self, slot: usize) -> f32 {
+        self.slots.get(slot).map_or(0., |s| s.value.clamp(0., 1.06))
+    }
+    pub fn tick(&mut self, now: Instant, enabled: bool) -> bool {
+        if !enabled {
+            *self = Self::default();
+            return false;
+        }
+        let dt = self.previous.map_or(1. / 60., |p| {
+            now.saturating_duration_since(p).as_secs_f32().min(0.05)
+        });
+        if let Some((index, _)) = self.target {
+            self.slots
+                .resize(self.slots.len().max(index + 4), Spring::default())
+        }
+        let mut moving = false;
+        for (i, s) in self.slots.iter_mut().enumerate() {
+            let goal = self.target.map_or(0., |(index, dx)| {
+                let distance = (index as f32 + dx - i as f32).abs();
+                if distance >= 2.6 {
+                    0.
+                } else {
+                    (1. - (distance / 2.6).powi(2)).powi(4)
+                }
+            });
+            s.advance(goal, dt);
+            if (s.value - goal).abs() < 0.001 && s.velocity.abs() < 0.02 {
+                s.value = goal;
+                s.velocity = 0.;
+            } else {
+                moving = true
+            }
+        }
+        self.previous = moving.then_some(now);
+        if !moving && self.target.is_none() {
+            self.slots.clear()
+        }
+        moving
+    }
+    pub fn peak(&self) -> f32 {
+        self.slots
+            .iter()
+            .map(|s| s.value)
+            .fold(0., f32::max)
+            .min(1.)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Activity {
+    Media,
+    Focus,
+    System,
+    Alerts,
+    Downloads,
+    Power,
+    Agents,
+    Live,
+}
+impl Activity {
+    pub const ALL: [Self; 8] = [
+        Self::Live,
+        Self::Downloads,
+        Self::Power,
+        Self::Agents,
+        Self::Media,
+        Self::Focus,
+        Self::System,
+        Self::Alerts,
+    ];
+    pub fn next(self, forward: bool) -> Self {
+        let i = Self::ALL.iter().position(|v| *v == self).unwrap();
+        Self::ALL[(i + if forward { 1 } else { Self::ALL.len() - 1 }) % Self::ALL.len()]
+    }
+    pub fn preferred(alert: bool, focus: bool, media: bool) -> Self {
+        if alert {
+            Self::Alerts
+        } else if focus {
+            Self::Focus
+        } else if media {
+            Self::Media
+        } else {
+            Self::System
+        }
+    }
+}
+#[derive(Default)]
+pub struct Island {
+    pub page: Option<Activity>,
+    pub transient: Option<Instant>,
+    pub notice: usize,
+    pub transfer: usize,
+    pub agent: usize,
+}
+impl Island {
+    pub fn select(&mut self, page: Activity) {
+        self.page = Some(page);
+        self.transient = None;
+        self.notice = 0;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn exact_spring_is_frame_rate_independent() {
+        let mut a = Spring::default();
+        let mut b = a;
+        for _ in 0..12 {
+            a.advance(1., 1. / 60.)
+        }
+        for _ in 0..24 {
+            b.advance(1., 1. / 120.)
+        }
+        assert!((a.value - b.value).abs() < 0.00001);
+        assert!(a.value > 1. && a.value < 1.06);
+        let v = a.velocity;
+        a.advance(0., 0.);
+        assert!((a.velocity - v).abs() < 0.00001);
+        assert_eq!(entrance(1.), 1.);
+    }
+    #[test]
+    fn neighbors_fall_off_and_springs_sleep() {
+        let mut lens = Lens::default();
+        let mut now = Instant::now();
+        lens.point(4, 0.);
+        lens.leave(3);
+        for _ in 0..90 {
+            now += std::time::Duration::from_millis(16);
+            lens.tick(now, true);
+        }
+        assert_eq!(lens.get(4), 1.);
+        assert_eq!(lens.get(3), lens.get(5));
+        assert!(lens.get(3) > lens.get(2));
+        assert_eq!(lens.get(1), 0.);
+        assert!(!lens.tick(now, true));
+        lens.leave(4);
+        for _ in 0..90 {
+            now += std::time::Duration::from_millis(16);
+            lens.tick(now, true);
+        }
+        assert!(lens.slots.is_empty());
+        lens.point(2, 0.);
+        assert!(!lens.tick(now, false));
+        assert_eq!(lens.peak(), 0.);
+    }
+    #[test]
+    fn explicit_page_stops_dismissal() {
+        let mut island = Island {
+            transient: Some(Instant::now()),
+            ..Default::default()
+        };
+        island.select(Activity::Focus);
+        assert!(island.transient.is_none());
+        assert_eq!(Activity::Alerts.next(true), Activity::Live);
+        assert_eq!(Activity::Live.next(false), Activity::Alerts);
+        assert_eq!(Activity::preferred(true, true, true), Activity::Alerts);
+    }
+}

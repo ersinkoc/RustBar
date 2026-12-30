@@ -1,11 +1,18 @@
+mod arrange;
 mod board;
+mod chat;
+mod displays;
 mod glance;
 mod inspector;
+mod island;
 mod launch;
+mod live;
 mod motion;
+mod overview;
 mod pocket;
 mod studio;
 mod surfaces;
+mod turntable;
 use super::Bar;
 use crate::{desktop::Task, model::Focus};
 use gpui::{prelude::*, *};
@@ -116,6 +123,105 @@ impl Bar {
             };
         capacity.min(self.tools.trays.iter().filter(|v| self.on_dock(v)).count())
     }
+    fn lens_button(
+        &self,
+        item: Stateful<Div>,
+        slot: usize,
+        picture: AnyElement,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let zoom = self.tools.lens.get(slot);
+        let (a, b, _) = self.colors();
+        let center = std::rc::Rc::new(std::cell::Cell::new(0.));
+        let capture = center.clone();
+        let area = canvas(
+            move |bounds, _, _| capture.set(f32::from(bounds.center().x)),
+            |_, _, _, _| (),
+        )
+        .absolute()
+        .inset_0();
+        let lift = if self.takeover.is_some() {
+            0.
+        } else if self.top {
+            6.
+        } else {
+            -6.
+        };
+        item.child(area)
+            .when(zoom > 0.01, |r| {
+                r.child(
+                    canvas(
+                        |_, _, _| (),
+                        move |bounds, _, window, _| {
+                            let c = bounds.center() + point(px(0.), px(10. * zoom));
+                            for i in 0..7 {
+                                let w = (26. + i as f32 * 6.) * zoom;
+                                let h = (11. + i as f32 * 5.) * zoom;
+                                window.paint_quad(
+                                    fill(
+                                        Bounds::new(
+                                            c - point(px(w / 2.), px(h / 2.)),
+                                            size(px(w), px(h)),
+                                        ),
+                                        rgba((a << 8) | ((11. * zoom) as u32)),
+                                    )
+                                    .corner_radii(px(h / 2.)),
+                                );
+                            }
+                            let mut streak = PathBuilder::stroke(px(2.));
+                            let y = bounds.center().y + px(25. * zoom);
+                            streak.move_to(point(c.x - px(13. * zoom), y));
+                            streak.line_to(point(c.x + px(13. * zoom), y));
+                            if let Ok(path) = streak.build() {
+                                window.paint_path(path, rgba((a << 8) | ((234. * zoom) as u32)))
+                            }
+                        },
+                    )
+                    .absolute()
+                    .inset_0(),
+                )
+            })
+            .when(zoom > 0.01, |r| {
+                r.child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .rounded(px(14.))
+                        .bg(linear_gradient(
+                            145.,
+                            linear_color_stop(rgba((a << 8) | ((zoom * 88.) as u32)), 0.),
+                            linear_color_stop(rgba((b << 8) | ((zoom * 38.) as u32)), 1.),
+                        ))
+                        .border_1()
+                        .border_color(rgba((a << 8) | ((zoom * 136.) as u32))),
+                )
+            })
+            .child(
+                row()
+                    .relative()
+                    .justify_center()
+                    .flex_shrink_0()
+                    .top(px(lift * zoom))
+                    .child(picture),
+            )
+            .on_mouse_move(cx.listener(move |s, event: &MouseMoveEvent, _, cx| {
+                if s.prefs.motion {
+                    s.tools
+                        .lens
+                        .point(slot, (f32::from(event.position.x) - center.get()) / 46.);
+                    cx.notify()
+                }
+            }))
+            .on_hover(cx.listener(move |s, over: &bool, _, cx| {
+                if !*over {
+                    s.tools.lens.leave(slot);
+                    cx.notify()
+                }
+            }))
+    }
+    fn lens_size(&self, slot: usize) -> f32 {
+        26. + self.tools.lens.get(slot) * if self.takeover.is_some() { 8. } else { 16. }
+    }
     fn dock(&self, width: f32, cx: &mut Context<Self>) -> Div {
         let (a, b, tint) = self.colors();
         let mut logo = row().gap(px(3.)).w(px(25.)).justify_center();
@@ -139,6 +245,7 @@ impl Bar {
         };
         let limit = (((width - reserve - 45. - slots as f32 * 32.) / 46.) as usize).max(1);
         let mut apps = row()
+            .h_full()
             .flex_1()
             .gap(px(4.))
             .justify_center()
@@ -146,101 +253,70 @@ impl Bar {
         let pins = self.prefs.pins.len().min(limit.saturating_sub(2));
         for (i, path) in self.prefs.pins.iter().take(pins).enumerate() {
             let p = path.clone();
+            let key = crate::groups::Key::path(path);
+            let running = self.tools.groups.members.get(&key).map_or(0, Vec::len);
+            let right = key.clone();
+            let size = self.lens_size(i);
             let picture = self.icons[i]
                 .as_ref()
-                .map(|pic| img(pic.clone()).size(px(26.)).into_any_element())
-                .unwrap_or_else(|| glyph("\u{e718}").into_any_element());
+                .map(|pic| img(pic.clone()).size(px(size)).into_any_element())
+                .unwrap_or_else(|| {
+                    glyph("\u{e718}")
+                        .text_size(px(size * 0.68))
+                        .into_any_element()
+                });
             apps = apps.child(
-                button(("pinned", i))
-                    .on_drag(board::PinDrag(i), |d, _, _, cx| cx.new(|_| d.clone()))
-                    .drag_over::<board::PinDrag>(move |s, _, _, _| {
-                        s.border_1().border_color(rgb(a))
-                    })
-                    .on_drop(cx.listener(move |s, d: &board::PinDrag, _, cx| {
-                        if d.0 < s.prefs.pins.len() && i < s.prefs.pins.len() {
-                            s.prefs.pins.swap(i, d.0);
-                            s.icons.swap(i, d.0);
-                            s.save();
-                            cx.notify()
-                        }
-                    }))
-                    .size(px(42.))
-                    .bg(rgb(tint))
-                    .child(picture)
-                    .on_click(cx.listener(move |s, _, _, cx| {
+                self.lens_button(
+                    button(("pinned", i))
+                        .on_drag(board::PinDrag(i), |d, _, _, cx| cx.new(|_| d.clone()))
+                        .drag_over::<board::PinDrag>(move |s, _, _, _| {
+                            s.border_1().border_color(rgb(a))
+                        })
+                        .on_drop(cx.listener(move |s, d: &board::PinDrag, _, cx| {
+                            if d.0 < s.prefs.pins.len() && i < s.prefs.pins.len() {
+                                s.prefs.pins.swap(i, d.0);
+                                s.icons.swap(i, d.0);
+                                s.save();
+                                cx.notify()
+                            }
+                        }))
+                        .size(px(42.))
+                        .bg(rgba((a << 8) | 25))
+                        .relative(),
+                    i,
+                    picture,
+                    cx,
+                )
+                .when(running > 0, |r| {
+                    r.child(
+                        div()
+                            .absolute()
+                            .bottom(px(1.))
+                            .h(px(3.))
+                            .w(px(14.))
+                            .rounded_full()
+                            .bg(rgb(a)),
+                    )
+                })
+                .when(running > 1, |r| r.child(overview::counter(running, a)))
+                .on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(move |s, _, _, cx| s.open_group(Some(right.clone()), cx)),
+                )
+                .on_click(cx.listener(move |s, _, _, cx| {
+                    if s.tools.groups.members.contains_key(&key) {
+                        s.group_click(&key, cx)
+                    } else {
                         s.launch(&p);
-                        cx.notify()
-                    })),
+                    }
+                    cx.notify()
+                })),
             );
         }
         if pins > 0 {
             apps = apps.child(div().w(px(1.)).h(px(23.)).mx(px(3.)).bg(rgb(LINE)))
         }
-        let visible: Vec<_> = self
-            .state
-            .tasks
-            .iter()
-            .filter(|t| !self.prefs.pins[..pins].contains(&t.path))
-            .collect();
-        let n = limit - pins;
-        let shown = n - usize::from(visible.len() > n);
-        for t in visible.iter().take(shown) {
-            let id = t.id;
-            apps = apps.child(
-                button(("app", id as usize))
-                    .size(px(42.))
-                    .relative()
-                    .when(t.active, |s| s.bg(rgb(tint)))
-                    .child(icon(t))
-                    .child(
-                        div()
-                            .absolute()
-                            .bottom(px(1.))
-                            .h(px(3.))
-                            .rounded_full()
-                            .w(px(if t.active { 17. } else { 5. }))
-                            .bg(rgb(if t.active {
-                                a
-                            } else if t.minimized {
-                                LINE
-                            } else {
-                                DIM
-                            })),
-                    )
-                    .on_hover(cx.listener(move |s, over: &bool, _, cx| {
-                        if *over && s.expanded {
-                            s.selected = Some(id);
-                            cx.notify()
-                        }
-                    }))
-                    .on_click(cx.listener(move |s, _, _, cx| {
-                        s.switch(id);
-                        cx.notify()
-                    })),
-            );
-        }
-        if visible.len() > shown {
-            let offset = self
-                .state
-                .tasks
-                .iter()
-                .position(|t| t.id == visible[shown].id)
-                .unwrap_or_default();
-            apps = apps.child(
-                button("more")
-                    .size(px(42.))
-                    .child(bold(format!("+{}", visible.len() - shown), 13., a))
-                    .on_click(cx.listener(move |s, _, _, cx| {
-                        if !s.expanded {
-                            s.toggle()
-                        }
-                        s.tab = 0;
-                        s.query.clear();
-                        s.page = offset / 5;
-                        cx.notify()
-                    })),
-            );
-        }
+        apps = self.running_groups(apps, pins, limit - pins, cx);
         if count == 0 && pins == 0 {
             apps = apps.child(label(self.tr("Desktop"), 13., DIM))
         }
@@ -250,15 +326,30 @@ impl Bar {
             .as_ref()
             .and_then(|k| self.workspace.catalog.get(k));
         let alert = self.unread && self.last_notice.is_some_and(|t| t.elapsed().as_secs() < 8);
+        let live = self.live_count_island();
+        let transfer = self.tools.downloads.items.iter().find(|t| t.active());
+        let agent = self.tools.agents.iter().find(|a| !a.ended);
         let status = if alert {
             self.notifications
                 .first()
                 .map(|n| n.1.clone())
                 .unwrap_or_default()
+        } else if let Some(t) = transfer {
+            t.percent()
+                .map(|n| format!("↓ {n}%"))
+                .unwrap_or_else(|| format!("↓ {}/s", crate::downloads::bytes(t.rate as u64)))
         } else if !matches!(self.focus, Focus::Ready) && self.prefs.widgets[1] {
             self.timer()
         } else if self.track.playing && self.prefs.widgets[2] {
             self.track.title.clone()
+        } else if let Some(session) = agent {
+            format!("{} · {}", session.name, live::duration(session.elapsed))
+        } else if self.tools.controls.charging {
+            self.tools
+                .controls
+                .battery
+                .map(|n| format!("{n}%"))
+                .unwrap_or_else(|| self.tr("Charging").into())
         } else if let Some(p) = plugin {
             format!("{}  ·  {}", p.value, p.title)
         } else if self.prefs.widgets[0] {
@@ -284,17 +375,25 @@ impl Bar {
                 .rounded_full()
                 .px(px(8.))
                 .gap(px(9.))
-                .on_click(cx.listener(move |s, _, _, cx| {
-                    if alert {
-                        s.navigate(1, cx)
-                    } else {
-                        s.tools.music = s.track.playing
-                            && s.prefs.widgets[2]
-                            && matches!(s.focus, Focus::Ready);
-                        s.navigate(11, cx)
-                    }
-                }));
+                .on_click(cx.listener(|s, _, _, cx| {
+                    s.toggle_island();
+                    cx.notify()
+                }))
+                .on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(move |s, _, _, cx| {
+                        if alert {
+                            s.navigate(1, cx)
+                        } else {
+                            s.tools.music = s.track.playing
+                                && s.prefs.widgets[2]
+                                && matches!(s.focus, Focus::Ready);
+                            s.navigate(11, cx)
+                        }
+                    }),
+                );
             if !alert
+                && transfer.is_none()
                 && matches!(self.focus, Focus::Ready)
                 && self.prefs.widgets[2]
                 && self.track.playing
@@ -311,6 +410,18 @@ impl Bar {
                         .child(
                             glyph(if alert {
                                 "\u{e715}"
+                            } else if transfer.is_some() {
+                                "\u{e896}"
+                            } else if matches!(self.focus, Focus::Ready)
+                                && !self.track.playing
+                                && agent.is_some()
+                            {
+                                "\u{e756}"
+                            } else if matches!(self.focus, Focus::Ready)
+                                && !self.track.playing
+                                && self.tools.controls.charging
+                            {
+                                "\u{e945}"
                             } else if !matches!(self.focus, Focus::Ready) {
                                 "\u{e916}"
                             } else {
@@ -352,9 +463,24 @@ impl Bar {
                 .child(
                     action
                         .child(bold(status, 13., TEXT).flex_1().truncate())
-                        .child(bars),
+                        .child(if live > 1 {
+                            row()
+                                .rounded_full()
+                                .px(px(8.))
+                                .h(px(23.))
+                                .gap(px(5.))
+                                .bg(rgba(0x84f6d523))
+                                .child(div().rounded_full().size(px(5.)).bg(rgb(0x84f6d5)))
+                                .child(bold(live.to_string(), 12., 0x84f6d5))
+                        } else {
+                            bars
+                        }),
                 );
             let center = shell()
+                .h(px(50. + 14. * self.tools.lens.peak()))
+                .border_color(rgba(
+                    (a << 8) | (35 + (95. * self.tools.lens.peak()) as u32),
+                ))
                 .flex_1()
                 .min_w_0()
                 .px(px(6.))
@@ -407,7 +533,8 @@ impl Bar {
                             })),
                     );
             return row()
-                .h_full()
+                .h(px(66.))
+                .flex_shrink_0()
                 .gap(px(crate::desktop::GAP))
                 .child(start)
                 .child(center)
@@ -488,7 +615,9 @@ impl Bar {
                     .child(bold(status, 12., b).truncate())
                     .on_click(cx.listener(|s, _, _, cx| {
                         if !s.expanded {
-                            s.toggle()
+                            s.toggle_island();
+                            cx.notify();
+                            return;
                         }
                         let target = if s.unread {
                             1
@@ -528,6 +657,13 @@ impl Bar {
                 row()
                     .justify_between()
                     .h(px(30.))
+                    .child(
+                        button("overview-grid")
+                            .size(px(28.))
+                            .bg(rgb(tint))
+                            .child(glyph("\u{e80a}"))
+                            .on_click(cx.listener(|s, _, _, cx| s.open_group(None, cx))),
+                    )
                     .child(bold(
                         format!("{}   {}", self.tr("Windows"), results.len()),
                         16.,
@@ -769,7 +905,10 @@ impl Bar {
                     .when(i == 1, |s| s.bg(rgb(tint)))
                     .child(glyph(code))
                     .on_click(cx.listener(move |s, _, _, cx| {
-                        if s.media.send(i as u8 + 1).is_err() {
+                        if s.media
+                            .send(crate::media::Command::Transport(i as u8 + 1))
+                            .is_err()
+                        {
                             s.note(s.tr("Media control unavailable").into())
                         }
                         cx.notify()
@@ -794,7 +933,7 @@ impl Bar {
                     .w(px(25.))
                     .child(label("−10", 11., a))
                     .on_click(cx.listener(|s, _, _, _| {
-                        let _ = s.media.send(4);
+                        let _ = s.media.send(crate::media::Command::Transport(4));
                     })),
             )
         }
@@ -806,7 +945,7 @@ impl Bar {
                     .w(px(25.))
                     .child(label("+10", 11., a))
                     .on_click(cx.listener(|s, _, _, _| {
-                        let _ = s.media.send(5);
+                        let _ = s.media.send(crate::media::Command::Transport(5));
                     })),
             )
         }
@@ -1047,6 +1186,21 @@ impl Bar {
                 usize::from(!self.prefs.motion),
                 &["On", "Off"][..],
             ),
+            (
+                "Auto-hide",
+                self.prefs.hide_mode,
+                &["Off", "Maximized", "Always"][..],
+            ),
+            (
+                "Extra taskbars",
+                usize::from(self.prefs.all_displays),
+                &["Off", "On"][..],
+            ),
+            (
+                "Island alerts",
+                usize::from(self.prefs.island_popups),
+                &["Off", "On"][..],
+            ),
         ]
         .into_iter()
         .enumerate()
@@ -1080,7 +1234,10 @@ impl Bar {
                                     s.place()
                                 }
                                 3 => s.prefs.language = i,
-                                _ => s.prefs.motion = i == 0,
+                                4 => s.prefs.motion = i == 0,
+                                5 => s.prefs.hide_mode = i,
+                                6 => s.prefs.all_displays = i == 1,
+                                _ => s.prefs.island_popups = i == 1,
                             }
                             s.save();
                             cx.notify()
@@ -1218,6 +1375,7 @@ impl Bar {
     }
     fn panel(&self, width: f32, cx: &mut Context<Self>) -> Div {
         let body = match self.tab {
+            13 => self.overview(cx),
             1 => self.inbox(cx),
             2 => self.settings(cx),
             3 => self.launcher(cx),
@@ -1226,6 +1384,7 @@ impl Bar {
             6 => self.shelf(cx),
             7 => self.dev(cx),
             8 => self.terminal(cx),
+            9 if self.tools.arranging => self.arrange_tray(width, cx),
             9 => self.tray_panel(cx),
             10 => self.studio(cx),
             _ => {
@@ -1273,12 +1432,12 @@ impl Bar {
                     let sign = if self.top { -1. } else { 1. };
                     body.with_animation(
                         ("page", self.tab),
-                        Animation::new(std::time::Duration::from_millis(290)),
+                        Animation::new(std::time::Duration::from_millis(460)),
                         move |d, t| {
-                            let remain = (1. - t).powi(4);
+                            let remain = 1. - crate::dynamics::entrance(t);
                             d.relative()
-                                .top(px(sign * 15. * remain))
-                                .opacity(1. - 0.68 * remain)
+                                .top(px(sign * 29. * remain))
+                                .opacity((1. - 0.68 * remain).clamp(0., 1.))
                         },
                     )
                     .into_any_element()
@@ -1306,7 +1465,16 @@ fn card() -> Div {
 impl Render for Bar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let width = f32::from(window.viewport_size().width);
-        let visible = if self.expanded && matches!(self.tab, 9 | 12) && !self.tools.audit_visible {
+        let enabled = self.prefs.motion && !self.tools.tucked && !matches!(self.tab, 11 | 12);
+        if self.tools.lens.tick(Instant::now(), enabled) {
+            window.request_animation_frame()
+        }
+
+        let visible = if self.expanded
+            && matches!(self.tab, 9 | 12)
+            && !self.tools.audit_visible
+            && !self.tools.arranging
+        {
             self.filtered_tray()
                 .len()
                 .saturating_sub(self.tools.tray_page * 12)
@@ -1315,11 +1483,41 @@ impl Render for Bar {
             0
         };
         for (i, tile) in self.tools.tray_tiles.iter().enumerate() {
-            if (i >= visible && i < 12) || i >= 12 + self.tray_slots(width) {
+            if self.tools.tucked || (i >= visible && i < 12) || i >= 12 + self.tray_slots(width) {
                 tile.borrow_mut().clear()
             }
         }
-        let dock = self.dock(width, cx);
+        let visible_windows = if self.expanded && self.tab == 13 {
+            self.overview_indices()
+                .len()
+                .saturating_sub(self.tools.groups.cursor / 6 * 6)
+                .min(6)
+        } else {
+            0
+        };
+        for tile in &self.tools.window_tiles[visible_windows..] {
+            tile.borrow_mut().clear()
+        }
+        let dock = if self.tools.tucked && !self.expanded && self.takeover.is_none() {
+            let (a, b, _) = self.colors();
+            row().size_full().justify_center().child(
+                row()
+                    .w(px(136.))
+                    .h(px(16.))
+                    .rounded_full()
+                    .bg(rgb(BG))
+                    .justify_center()
+                    .gap(px(5.))
+                    .child(div().rounded_full().h(px(4.)).w(px(64.)).bg(gradient(a, b)))
+                    .child(div().rounded_full().size(px(5.)).bg(rgb(if self.unread {
+                        a
+                    } else {
+                        DIM
+                    }))),
+            )
+        } else {
+            self.dock(width, cx)
+        };
         let mut root = col()
             .id("shell-root")
             .on_drop(cx.listener(|s, paths: &ExternalPaths, _, cx| s.drop_paths(paths, cx)))
@@ -1366,16 +1564,16 @@ impl Render for Bar {
             } else {
                 root.overflow_hidden().child(layer.with_animation(
                     ("compact-page", page),
-                    Animation::new(std::time::Duration::from_millis(310)),
+                    Animation::new(std::time::Duration::from_millis(460)),
                     move |d, t| {
-                        let remain = (1. - t).powi(4);
+                        let remain = 1. - crate::dynamics::entrance(t);
                         d.relative()
                             .left(px(if page == 0 {
                                 -20. * remain
                             } else {
                                 20. * remain
                             }))
-                            .opacity(1. - 0.65 * remain)
+                            .opacity((1. - 0.65 * remain).clamp(0., 1.))
                     },
                 ))
             };
@@ -1398,11 +1596,18 @@ impl Render for Bar {
             } else {
                 root.child(panel).child(line).child(dock)
             };
+        } else if let Some(page) = self.tools.island.page {
+            let island = self.activity_island(page, cx);
+            root = if self.top {
+                root.child(dock).child(island)
+            } else {
+                root.child(island).child(dock)
+            };
         } else {
             root = root.child(dock)
         }
         if self.expanded
-            && self.tab != 1
+            && !matches!(self.tab, 1 | 13)
             && self.unread
             && self.last_notice.is_some_and(|t| t.elapsed().as_secs() < 5)
         {

@@ -164,7 +164,7 @@ impl Bar {
                     .on_click(cx.listener(move |s, _, _, cx| {
                         if !s.track.title.is_empty()
                             && (id <= 3 || s.track.duration > 0)
-                            && s.media.send(id).is_err()
+                            && s.media.send(crate::media::Command::Transport(id)).is_err()
                         {
                             s.note(s.tr("Media control unavailable").into());
                             cx.notify()
@@ -228,32 +228,77 @@ impl Bar {
                 |d, t| d.relative().top(px(7. * (1. - t))).opacity(t),
             ))
         }
+        let mut switch = row()
+            .p(px(3.))
+            .gap(px(4.))
+            .rounded(px(11.))
+            .bg(rgba(0x04071377));
+        for (i, key) in ["Vinyl", "Halo"].into_iter().enumerate() {
+            let selected = self.prefs.radial_player == (i == 1);
+            switch = switch.child(
+                button(("music-skin", i))
+                    .px(px(15.))
+                    .h(px(26.))
+                    .when(selected, |d| d.bg(rgb(color)))
+                    .child(bold(self.tr(key), 12., if selected { BG } else { TEXT }))
+                    .on_click(cx.listener(move |s, _, _, cx| {
+                        s.prefs.radial_player = i == 1;
+                        s.save();
+                        cx.notify()
+                    })),
+            );
+        }
+        let stage = if self.prefs.radial_player {
+            row()
+                .relative()
+                .h(px(230.))
+                .justify_center()
+                .child(halo(levels, color, b, progress))
+                .child(disc)
+        } else {
+            self.turntable(levels, color)
+        };
+        let stage = if self.prefs.motion {
+            stage
+                .with_animation(
+                    (
+                        "player-stage",
+                        self.tools.track_id * 2 + usize::from(self.prefs.radial_player),
+                    ),
+                    Animation::new(std::time::Duration::from_millis(440)),
+                    |d, t| {
+                        d.relative()
+                            .left(px(35. * (1. - t).powi(3)))
+                            .opacity(1. - (1. - t).powi(3))
+                    },
+                )
+                .into_any_element()
+        } else {
+            stage.into_any_element()
+        };
         col().size_full().child(
             col()
                 .id("now-playing-scroll")
                 .size_full()
                 .overflow_y_scroll()
-                .bg(gradient(shade, 0x080a13))
+                .bg(linear_gradient(
+                    165.,
+                    linear_color_stop(rgb(shade), 0.),
+                    linear_color_stop(rgb(0x080a13), 0.84),
+                ))
                 .child(
                     col()
-                        .p(px(20.))
-                        .gap(px(12.))
+                        .p(px(18.))
+                        .gap(px(8.))
                         .flex_shrink_0()
                         .child(header)
-                        .child(
-                            row()
-                                .relative()
-                                .h(px(230.))
-                                .justify_center()
-                                .child(halo(levels, color, b, progress))
-                                .child(disc),
-                        )
+                        .child(stage)
                         .child(labels)
-                        .child(div().h(px(43.)).child(spectrum(levels, color, b)))
+                        .child(div().h(px(35.)).child(spectrum(levels, color, b)))
                         .child(
                             col()
                                 .gap(px(6.))
-                                .child(meter((100. * progress) as u32, color))
+                                .child(self.timeline(progress, color, cx))
                                 .child(
                                     row()
                                         .justify_between()
@@ -269,7 +314,8 @@ impl Bar {
                                         )),
                                 ),
                         )
-                        .child(controls),
+                        .child(controls)
+                        .child(row().justify_center().child(switch)),
                 ),
         )
     }
@@ -334,8 +380,8 @@ impl Bar {
                 move |d, t| {
                     let enter = (t / 0.065).min(1.);
                     let exit = ((1. - t) / 0.05).clamp(0., 1.);
-                    let f = 1. - (1. - enter.min(exit)).powi(3);
-                    d.left(px(32. * (1. - f))).opacity(f).child(
+                    let f = crate::dynamics::entrance(enter) * (1. - (1. - exit).powi(3));
+                    d.left(px(32. * (1. - f))).opacity(f.clamp(0., 1.)).child(
                         div()
                             .absolute()
                             .bottom(px(3.))

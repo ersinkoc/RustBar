@@ -1,0 +1,519 @@
+use super::*;
+use crate::dynamics::{Activity, entrance};
+
+fn veil(ink: u32, phase: f32) -> impl IntoElement {
+    canvas(
+        |_, _, _| (),
+        move |bounds, _, window, _| {
+            for k in 0..15 {
+                let mut curve = PathBuilder::stroke(px(1.));
+                for j in 0..=72 {
+                    let u = j as f32 / 72.;
+                    let v = u * std::f32::consts::TAU + phase * std::f32::consts::TAU;
+                    let y = 0.68
+                        + 0.010 * k as f32
+                        + 0.12 * (v + 0.12 * k as f32).sin()
+                        + 0.09 * (2. * v + u).cos();
+                    let p = bounds.origin + point(bounds.size.width * u, bounds.size.height * y);
+                    if j == 0 {
+                        curve.move_to(p)
+                    } else {
+                        curve.line_to(p)
+                    }
+                }
+                if let Ok(p) = curve.build() {
+                    window.paint_path(p, rgba((ink << 8) | 23))
+                }
+            }
+        },
+    )
+    .size_full()
+}
+
+impl Bar {
+    pub(crate) fn close_island(&mut self) {
+        self.tools.island = Default::default();
+        self.place()
+    }
+    pub(crate) fn toggle_island(&mut self) {
+        if self.tools.island.page.is_some() {
+            self.close_island();
+            return;
+        }
+        let page = Activity::preferred(
+            self.unread && self.last_notice.is_some_and(|t| t.elapsed().as_secs() < 8),
+            !matches!(self.focus, Focus::Ready),
+            !self.track.title.is_empty(),
+        );
+        let page = if self.live_count_island() > 1 {
+            Activity::Live
+        } else if self.tools.downloads.items.iter().any(|t| t.active()) {
+            Activity::Downloads
+        } else if self.tools.agents.iter().any(|a| !a.ended) {
+            Activity::Agents
+        } else if self.activity_running(Activity::Power) {
+            Activity::Power
+        } else {
+            page
+        };
+        self.tools.tucked = false;
+        self.select_live_activity(page);
+        self.place()
+    }
+    pub(super) fn activity_island(&self, page: Activity, cx: &mut Context<Self>) -> AnyElement {
+        let (ink, shade) = match page {
+            Activity::Media => (0xffb5c8, 0x401e39),
+            Activity::Focus => (0xffc28c, 0x412432),
+            Activity::System => (0x77edca, 0x123644),
+            Activity::Alerts => (0xbdb3ff, 0x2d2553),
+            Activity::Live => (0x89f1e2, 0x182b48),
+            Activity::Downloads => (0x8bcaff, 0x112f58),
+            Activity::Power => (0x88f9ba, 0x103936),
+            Activity::Agents => (0xd7b5ff, 0x352052),
+        };
+        let mut tabs = row().gap(px(5.)).h(px(32.)).flex_shrink_0();
+        for p in Activity::ALL {
+            let i = p as usize;
+            let selected = p == page;
+            tabs = tabs.child(
+                button(("island-page", i))
+                    .px(px(if selected { 10. } else { 8. }))
+                    .gap(px(6.))
+                    .h_full()
+                    .rounded_full()
+                    .when(selected, |s| s.bg(rgb(ink)))
+                    .child(
+                        glyph(
+                            [
+                                "\u{e8d6}", "\u{e916}", "\u{e9d9}", "\u{e715}", "\u{e896}",
+                                "\u{e945}", "\u{e756}", "\u{e8a9}",
+                            ][i],
+                        )
+                        .text_color(rgb(if selected { BG } else { TEXT })),
+                    )
+                    .when(selected, |s| {
+                        s.child(bold(
+                            self.tr([
+                                "Media",
+                                "Focus",
+                                "System",
+                                "Activity",
+                                "Downloads",
+                                "Power",
+                                "Agents",
+                                "Live",
+                            ][i]),
+                            12.,
+                            BG,
+                        ))
+                    })
+                    .when(!selected && self.activity_running(p), |s| {
+                        s.child(div().size(px(5.)).rounded_full().bg(rgb(ink)))
+                    })
+                    .on_click(cx.listener(move |s, _, _, cx| {
+                        s.select_live_activity(p);
+                        cx.notify()
+                    })),
+            );
+        }
+        let tabs = tabs
+            .child(div().flex_1())
+            .when(
+                page == Activity::Live && self.live_count_island() > 0,
+                |r| {
+                    r.child(
+                        row()
+                            .gap(px(6.))
+                            .px(px(9.))
+                            .h(px(23.))
+                            .rounded_full()
+                            .bg(rgba(0x78edc621))
+                            .child(div().size(px(6.)).rounded_full().bg(rgb(ink)))
+                            .child(bold(self.live_count_island().to_string(), 12., ink)),
+                    )
+                },
+            )
+            .child(
+                button("island-open")
+                    .size(px(32.))
+                    .rounded_full()
+                    .child(glyph("\u{e8a7}"))
+                    .on_click(cx.listener(move |s, _, _, cx| {
+                        if page == Activity::Downloads {
+                            if let Some(path) = &s.tools.downloads.directory {
+                                crate::integrations::open(path);
+                            }
+                            return;
+                        }
+                        if page == Activity::Power {
+                            crate::integrations::open(std::path::Path::new(
+                                "ms-settings:powersleep",
+                            ));
+                            return;
+                        }
+                        if page == Activity::Agents {
+                            s.open_agent(cx);
+                            return;
+                        }
+                        if page == Activity::Media {
+                            s.tools.music = true;
+                            s.tools.agenda = false
+                        }
+                        s.navigate(
+                            match page {
+                                Activity::Media => 11,
+                                Activity::Alerts => 1,
+                                Activity::Live => 5,
+                                _ => 0,
+                            },
+                            cx,
+                        )
+                    })),
+            )
+            .child(
+                button("island-close")
+                    .size(px(32.))
+                    .rounded_full()
+                    .bg(rgba(0xffffff12))
+                    .child(glyph("\u{e711}"))
+                    .on_click(cx.listener(|s, _, _, cx| {
+                        s.close_island();
+                        cx.notify()
+                    })),
+            );
+        let mut body = row().relative().size_full().gap(px(15.));
+        match page {
+            Activity::Downloads => body = body.child(self.transfer_panel(cx)),
+            Activity::Agents => body = body.child(self.agent_panel(cx)),
+            Activity::Power => body = body.child(self.power_panel()),
+            Activity::Live => body = body.child(self.live_panel(cx)),
+            Activity::Media => {
+                let t = &self.track;
+                let present = !t.title.is_empty();
+                let title = if present {
+                    t.title.clone()
+                } else {
+                    self.tr("No active media").to_owned()
+                };
+                let artist = if present {
+                    t.artist.clone()
+                } else {
+                    self.tr("Open a media player").to_owned()
+                };
+                let mut cover = div()
+                    .relative()
+                    .size(px(126.))
+                    .rounded(px(18.))
+                    .bg(rgb(CARD))
+                    .flex_shrink_0()
+                    .shadow_lg();
+                if let Some(pic) = t.art.as_ref().or(self.tools.hero.as_ref()) {
+                    cover = cover.child(
+                        img(pic.clone())
+                            .size_full()
+                            .rounded(px(18.))
+                            .object_fit(ObjectFit::Cover),
+                    )
+                }
+                if t.duration > 0 {
+                    cover = cover.child(
+                        div()
+                            .absolute()
+                            .bottom(px(7.))
+                            .left(px(13.))
+                            .right(px(13.))
+                            .child(meter(
+                                (100. * (t.elapsed.min(t.duration) as f32 / t.duration as f32))
+                                    as u32,
+                                ink,
+                            )),
+                    );
+                }
+                let mut controls = row().gap(px(4.)).h(px(38.)).child(
+                    div()
+                        .h(px(29.))
+                        .flex_1()
+                        .mr(px(9.))
+                        .child(super::motion::spectrum(self.levels(), ink, 0xb396ff)),
+                );
+                for i in 1usize..=3 {
+                    controls =
+                        controls.child(
+                            button(("island-media", i))
+                                .rounded_full()
+                                .size(px(36.))
+                                .opacity(if present { 1. } else { 0.4 })
+                                .when(i == 2, |d| d.bg(rgb(ink)))
+                                .child(
+                                    glyph(match i {
+                                        1 => "\u{e892}",
+                                        2 if t.playing => "\u{e769}",
+                                        2 => "\u{e768}",
+                                        _ => "\u{e893}",
+                                    })
+                                    .text_color(rgb(if i == 2 { BG } else { TEXT })),
+                                )
+                                .on_click(cx.listener(move |s, _, _, cx| {
+                                    if !s.track.title.is_empty()
+                                        && s.media
+                                            .send(crate::media::Command::Transport(i as u8))
+                                            .is_err()
+                                    {
+                                        s.note(s.tr("Media control unavailable").into());
+                                        cx.notify()
+                                    }
+                                })),
+                        );
+                }
+                body = body.child(cover).child(
+                    col()
+                        .min_w_0()
+                        .flex_1()
+                        .gap(px(4.))
+                        .child(
+                            row()
+                                .gap(px(9.))
+                                .child(bold(title, 20., TEXT).flex_1().truncate())
+                                .when(t.duration > 0, |r| {
+                                    let clock = |s: u64| format!("{}:{:02}", s / 60, s % 60);
+                                    r.child(
+                                        label(
+                                            format!(
+                                                "{} / {}",
+                                                clock(t.elapsed.min(t.duration)),
+                                                clock(t.duration)
+                                            ),
+                                            11.,
+                                            ink,
+                                        )
+                                        .font_family("Cascadia Mono"),
+                                    )
+                                }),
+                        )
+                        .child(label(artist, 13., ink).truncate())
+                        .child(controls),
+                );
+            }
+            Activity::Focus => {
+                let running = matches!(self.focus, Focus::Running(_));
+                let progress = 1.
+                    - self
+                        .focus
+                        .remaining(Instant::now(), self.minutes)
+                        .as_secs_f32()
+                        / (self.minutes * 60) as f32;
+                body = body
+                    .child(
+                        row()
+                            .relative()
+                            .size(px(92.))
+                            .justify_center()
+                            .child(crate::art::dial(progress, ink))
+                            .child(bold(format!("{:.0}%", progress * 100.), 14., ink)),
+                    )
+                    .child(
+                        col()
+                            .flex_1()
+                            .child(bold(self.timer(), 36., TEXT).font_family("Cascadia Mono"))
+                            .child(label(
+                                format!(
+                                    "{} min   ·   {}",
+                                    self.minutes,
+                                    self.tr(match self.focus {
+                                        Focus::Ready => "Ready",
+                                        Focus::Paused(_) => "Paused",
+                                        Focus::Running(_) => "Focus",
+                                        Focus::Done => "Focus complete",
+                                    })
+                                ),
+                                13.,
+                                ink,
+                            )),
+                    )
+                    .child(
+                        button("island-focus-reset")
+                            .size(px(36.))
+                            .rounded_full()
+                            .bg(rgba(0xffffff10))
+                            .child(glyph("\u{e777}"))
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                s.focus = Focus::Ready;
+                                cx.notify()
+                            })),
+                    )
+                    .child(
+                        button("island-focus")
+                            .size(px(50.))
+                            .rounded_full()
+                            .bg(rgb(ink))
+                            .child(
+                                glyph(if running { "\u{e769}" } else { "\u{e768}" })
+                                    .text_size(px(19.))
+                                    .text_color(rgb(BG)),
+                            )
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                s.focus.toggle(Instant::now(), s.minutes);
+                                cx.notify()
+                            })),
+                    );
+            }
+            Activity::System => {
+                for (key, n, h, c) in [
+                    ("CPU", self.state.usage.map(u32::from), self.history, ink),
+                    ("Memory", Some(self.state.ram), self.ram_history, 0x8ac5ff),
+                ] {
+                    body = body.child(
+                        col()
+                            .flex_1()
+                            .min_w_0()
+                            .gap(px(6.))
+                            .child(
+                                row()
+                                    .justify_between()
+                                    .child(bold(self.tr(key), 13., c))
+                                    .child(bold(
+                                        n.map(|v| format!("{v}%")).unwrap_or_else(|| "—".into()),
+                                        20.,
+                                        TEXT,
+                                    )),
+                            )
+                            .child(crate::art::trace(h, c)),
+                    );
+                }
+            }
+            Activity::Alerts => {
+                let n = self.notifications.len();
+                let idx = self.tools.island.notice.min(n.saturating_sub(1));
+                let (time, message) =
+                    self.notifications.get(idx).cloned().unwrap_or_else(|| {
+                        (self.state.time.clone(), self.tr("All caught up").into())
+                    });
+                body = body
+                    .child(
+                        row()
+                            .size(px(56.))
+                            .rounded_full()
+                            .justify_center()
+                            .bg(rgb(ink))
+                            .child(glyph("\u{e715}").text_size(px(24.)).text_color(rgb(BG))),
+                    )
+                    .child(
+                        col()
+                            .min_w_0()
+                            .flex_1()
+                            .gap(px(7.))
+                            .child(label(
+                                format!("{time}   ·   {} / {n}", (idx + 1).min(n)),
+                                12.,
+                                ink,
+                            ))
+                            .child(bold(message, 16., TEXT).truncate()),
+                    )
+                    .when(n > 1, |r| {
+                        r.child(
+                            button("island-next")
+                                .size(px(38.))
+                                .rounded_full()
+                                .bg(rgba(0xffffff15))
+                                .child(glyph("\u{e76c}"))
+                                .on_click(cx.listener(move |s, _, _, cx| {
+                                    s.tools.island.transient = None;
+                                    s.tools.island.notice = (idx + 1) % n;
+                                    cx.notify()
+                                })),
+                        )
+                    });
+            }
+        }
+        let moving = self.prefs.motion;
+        let art = div().absolute().inset_0();
+        let art = if moving {
+            art.with_animation(
+                "island-light",
+                Animation::new(std::time::Duration::from_secs(12)).repeat(),
+                move |d, t| d.child(veil(ink, t)),
+            )
+            .into_any_element()
+        } else {
+            art.child(veil(ink, 0.)).into_any_element()
+        };
+        let content = if moving {
+            body.with_animation(
+                ("island-switch", page as usize),
+                Animation::new(std::time::Duration::from_millis(460)),
+                |d, t| {
+                    let f = entrance(t);
+                    d.left(px((1. - f) * 24.)).opacity(f.clamp(0., 1.))
+                },
+            )
+            .into_any_element()
+        } else {
+            body.into_any_element()
+        };
+        let top = self.top;
+        let panel = col()
+            .relative()
+            .size_full()
+            .overflow_hidden()
+            .rounded(px(27.))
+            .p(px(16.))
+            .gap(px(9.))
+            .border_1()
+            .border_color(rgba((ink << 8) | 89))
+            .bg(gradient(shade, 0x080a15))
+            .child(art)
+            .child(tabs)
+            .child(div().flex_1().min_h_0().child(content))
+            .when(self.tools.island.transient.is_some(), |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .left(px(24.))
+                        .bottom(px(7.))
+                        .h(px(2.))
+                        .rounded_full()
+                        .w(relative(
+                            0.9 * self
+                                .tools
+                                .island
+                                .transient
+                                .unwrap()
+                                .saturating_duration_since(Instant::now())
+                                .as_secs_f32()
+                                / 6.,
+                        ))
+                        .bg(rgb(ink)),
+                )
+            });
+        let panel = if moving {
+            panel
+                .with_animation(
+                    "island-rise",
+                    Animation::new(std::time::Duration::from_millis(460)),
+                    move |d, t| {
+                        let f = entrance(t);
+                        d.top(px((1. - f) * if top { -44. } else { 44. }))
+                            .opacity(f.clamp(0., 1.))
+                    },
+                )
+                .into_any_element()
+        } else {
+            panel.into_any_element()
+        };
+        row()
+            .justify_center()
+            .w_full()
+            .h(px(crate::desktop::ISLAND_HEIGHT))
+            .flex_shrink_0()
+            .when(top, |r| r.pt(px(8.)))
+            .when(!top, |r| r.pb(px(8.)))
+            .child(
+                div()
+                    .w(px(crate::desktop::ISLAND_WIDTH))
+                    .max_w_full()
+                    .h_full()
+                    .child(panel),
+            )
+            .into_any_element()
+    }
+}

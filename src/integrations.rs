@@ -57,6 +57,53 @@ pub struct Notice {
     pub app: String,
     pub message: String,
 }
+/// Compare visible controls with Windows history without reading message bodies
+/// or requesting a new permission. Missing access must not look like zero cards.
+pub type MessengerIds = [Vec<u32>; 2];
+pub fn messenger_ids() -> Option<MessengerIds> {
+    let _apt = Apartment::enter().ok()?;
+    let listener = Listener::Current().ok()?;
+    if listener.GetAccessStatus().ok()? != Access::Allowed {
+        return None;
+    }
+    let mut ids = MessengerIds::default();
+    let entries = listener
+        .GetNotificationsAsync(NotificationKinds::Toast)
+        .ok()?
+        .join()
+        .ok()?;
+    for entry in entries {
+        let Ok(label) = entry
+            .AppInfo()
+            .and_then(|a| a.DisplayInfo())
+            .and_then(|d| d.DisplayName())
+        else {
+            continue;
+        };
+        let name = label.to_string_lossy();
+        for (i, app) in crate::surfaces::MESSENGERS.into_iter().enumerate() {
+            if crate::surfaces::app_matches(&name, app) {
+                ids[i].push(entry.Id().ok()?)
+            }
+        }
+    }
+    Some(ids)
+}
+
+pub fn has_new_card(before: &MessengerIds, after: &MessengerIds) -> bool {
+    before
+        .iter()
+        .zip(after)
+        .any(|(old, new)| new.iter().any(|id| !old.contains(id)))
+}
+#[test]
+fn notification_watch_detects_replacement_but_ignores_removal() {
+    let old = [vec![1, 2], vec![3]];
+    assert!(!has_new_card(&old, &[vec![2, 1], vec![]]));
+    assert!(has_new_card(&old, &[vec![1, 2], vec![4]]));
+    assert!(has_new_card(&old, &[vec![1, 3], vec![3]]));
+}
+
 pub fn notices(dismiss: Option<u32>) -> Result<Vec<Notice>> {
     let _apt = Apartment::enter()?;
     let listener = Listener::Current()?;

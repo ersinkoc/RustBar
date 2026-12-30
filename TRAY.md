@@ -14,6 +14,26 @@ For the first 60 seconds after activation, the standard receiver can also rebuil
 
 When another shell tray returns, RustBar retires entries from the standard receiver and preserves private registrations. Neither the cache nor the accessibility tree provides the original callback address for arbitrary applications. A running Explorer retains its own records.
 
+## Parallel desktop experiment
+
+The ignored parallel_tray_desktops test creates a separate [Windows desktop](https://learn.microsoft.com/en-us/windows/win32/winstation/desktops) without switching the interactive display. A standard Shell_NotifyIcon client registers there while Explorer continues to run on the original desktop. Another disposable icon registers and updates on the original desktop. The test samples RustBar's registry before the interactive icon is removed, checks callback delivery on the isolated desktop and checks the interactive taskbar handle. The second receiver hosts only its own desktop's icon. No production mode creates a second desktop.
+
+## Event-driven discovery
+
+Automatic mode subscribes to changes under the current user's NotifyIconSettings key with [RegNotifyChangeKeyValue](https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regnotifychangekeyvalue). The watcher only reads the metadata. It signals that an inventory may be stale. RustBar checks the event without blocking, rearms it, and requests a fresh inventory on the worker. Repeated changes are coalesced for two seconds. A failed subscription is retried after 30 seconds. Regular discovery continues when a signal is missed or Windows does not publish an update.
+
+The ignored event_discovery test registers a temporary icon with a new GUID using only Shell_NotifyIcon. After a signal, the test looks for that exact GUID and checks its Windows location before removing the icon. The reported time measures the first metadata signal, which can include unrelated changes. Windows retains the registration. The signal provides no ownership transfer or callback data.
+
+## Testing GUID continuity
+
+The ignored guid_mirror_lifecycle test creates its own fresh GUID, registers a disposable icon through Windows and stores a separate copy in the private registry. On the tested Windows desktop the private copy received neither the Windows update nor the deletion. The test removes its own icon and verifies loss of the Shell location. Production builds never create such duplicates.
+
+Automatic mode rechecks the previous live identifiers on each tray poll between full inventory scans. A missing location or a window that changed process triggers a fresh inventory on the worker. Local mode does not poll Windows icon locations.
+
+## Secondary appbar experiment
+
+The ignored test secondary_appbar_routing creates an ordinary disposable icon, registers the private receiver with ABM_NEW without requesting screen space, then updates and re-adds the icon. It checks the original taskbar handle, the Shell location and the private registration count before removing the fixture and appbar. On the tested Windows desktop the private receiver got zero registrations. Appbar registration is confined to this test.
+
 ## Choosing a provider
 
 RustBar can own the notification area on a desktop without an existing Windows tray. It creates a hidden native message window on the same thread as the dashboard and maintains its own registration table. The dashboard renders copied icons directly from that table. Windows Explorer is not needed for this path.
@@ -28,7 +48,7 @@ RustBar deduplicates Explorer controls by runtime identity. A unique nonempty to
 
 **Automatic** queries accessible controls even when the overflow window is hidden. Windows can discard those controls on close. **Local** skips UI Automation and thumbnail capture for the tray. Launch with --local-tray --tray to use that mode. Both modes also perform a read-only scan of HKCU\Control Panel\NotifyIconSettings on a worker. This Windows implementation detail can vary between systems.
 
-Only running executable paths with an unpromoted record and a bounded PNG snapshot qualify. Automatic mode retains separate registrations when Windows resolves distinct identities. Unverified records are limited to one shortcut per executable path and are suppressed when the same path has a verified registration. The image is historical and can outlast an actual registration. Clicking a cached entry rechecks the process path and window owner before focusing an existing task. A background-only process may have no window. The image carries no callback address and RustBar never synthesizes one. Switching providers drops cached icons and invalidates pending scans. Use **Direct** to disable snapshot discovery.
+Only running executable paths with an unpromoted record qualify. Offline shortcuts require a bounded PNG snapshot. A uniquely resolved live registration can use a generic icon if Windows has no usable image. Automatic mode retains separate registrations when Windows resolves distinct identities. Unverified records are limited to one shortcut per executable path and are suppressed when the same path has a verified registration. The image is historical and can outlast an actual registration. Clicking a cached entry rechecks the process path and window owner before focusing an existing task. A background-only process may have no window. The image carries no callback address and RustBar never synthesizes one. Switching providers drops cached icons and invalidates pending scans. Use **Direct** to disable snapshot discovery.
 
 ### Verifying coverage
 

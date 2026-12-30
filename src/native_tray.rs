@@ -562,6 +562,348 @@ mod tests {
         assert!(decode(&b).is_none());
     }
     #[test]
+    #[ignore = "Observes Windows metadata while a disposable ordinary Shell icon is registered"]
+    fn event_discovery() {
+        let host = Host::start().unwrap();
+        assert!(host.has_external());
+        let watch = crate::overflow::Watch::open().expect("Windows notification settings");
+        unsafe {
+            let guid = windows::Win32::System::Com::CoCreateGuid().unwrap();
+            let client = CreateWindowExW(
+                WS_EX_TOOLWINDOW,
+                w!("STATIC"),
+                w!("RustBar discovery fixture"),
+                WS_POPUP,
+                0,
+                0,
+                0,
+                0,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap();
+            let mut n = NOTIFYICONDATAW {
+                cbSize: size_of::<NOTIFYICONDATAW>() as u32,
+                hWnd: client,
+                uID: 89,
+                guidItem: guid,
+                uFlags: NIF_GUID | NIF_TIP | NIF_ICON | NIF_MESSAGE,
+                hIcon: LoadIconW(None, IDI_INFORMATION).unwrap(),
+                uCallbackMessage: WM_APP + 89,
+                ..Default::default()
+            };
+            n.szTip[0] = b'A' as u16;
+            let start = std::time::Instant::now();
+            let added = Shell_NotifyIconW(NIM_ADD, &n).as_bool();
+            let mut first = None;
+            let mut matched = false;
+            while added && start.elapsed().as_secs() < 5 {
+                if watch.changed() == Some(true) {
+                    first.get_or_insert(start.elapsed().as_millis());
+                    let (_, keys) = crate::overflow::scan(true);
+                    matched = keys.iter().any(|k| k.matches_guid(guid) && k.present());
+                    if matched {
+                        break;
+                    }
+                }
+                std::thread::sleep(std::time::Duration::from_millis(40));
+            }
+            n.szTip[0] = b'B' as u16;
+            let modified = added && Shell_NotifyIconW(NIM_MODIFY, &n).as_bool();
+            let count = host.items().len();
+            let deleted = added && Shell_NotifyIconW(NIM_DELETE, &n).as_bool();
+            let _ = DestroyWindow(client);
+            eprintln!(
+                "First metadata signal (ms)={first:?}, exact GUID located={matched}, modified={modified}, private registrations={count}, removed={deleted}"
+            );
+            assert!(added && modified && deleted && matched);
+            assert_eq!(count, 0);
+        }
+    }
+    #[test]
+    #[ignore = "Checks independent GUID registrations using only a disposable local icon"]
+    fn guid_mirror_lifecycle() {
+        let host = Host::start().unwrap();
+        assert!(host.has_external());
+        unsafe {
+            let guid = windows::Win32::System::Com::CoCreateGuid().unwrap();
+            let client = CreateWindowExW(
+                WS_EX_TOOLWINDOW,
+                w!("STATIC"),
+                w!("RustBar GUID fixture"),
+                WS_POPUP,
+                0,
+                0,
+                0,
+                0,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap();
+            let mut data = NOTIFYICONDATAW {
+                cbSize: size_of::<NOTIFYICONDATAW>() as u32,
+                hWnd: client,
+                uID: 91,
+                guidItem: guid,
+                uFlags: NIF_GUID | NIF_TIP | NIF_ICON | NIF_MESSAGE,
+                hIcon: LoadIconW(None, IDI_INFORMATION).unwrap(),
+                uCallbackMessage: WM_APP + 91,
+                ..Default::default()
+            };
+            data.szTip[0] = b'A' as u16;
+            let id = NOTIFYICONIDENTIFIER {
+                cbSize: size_of::<NOTIFYICONIDENTIFIER>() as u32,
+                guidItem: guid,
+                ..Default::default()
+            };
+            assert!(Shell_NotifyIconW(NIM_ADD, &data).as_bool());
+            let mirror = REGISTRY.with(|state| {
+                state.borrow_mut().apply(
+                    host.private.0 as isize,
+                    Packet {
+                        op: NIM_ADD.0,
+                        key: Key::Guid(std::mem::transmute::<windows::core::GUID, [u8; 16]>(guid)),
+                        hwnd: client.0 as isize,
+                        id: data.uID,
+                        flags: data.uFlags.0,
+                        callback: data.uCallbackMessage,
+                        icon: data.hIcon.0 as isize,
+                        title: "A".into(),
+                        info: String::new(),
+                        state: 0,
+                        mask: 0,
+                        version: 0,
+                    },
+                )
+            });
+            data.szTip[0] = b'B' as u16;
+            let modified = Shell_NotifyIconW(NIM_MODIFY, &data).as_bool();
+            std::thread::sleep(std::time::Duration::from_millis(650));
+            let probe = crate::overflow::LiveKey::from_id(&id);
+            let located = probe.present();
+            let updated = host.items().iter().any(|i| i.name == "B");
+            let removed = Shell_NotifyIconW(NIM_DELETE, &data).as_bool();
+            std::thread::sleep(std::time::Duration::from_millis(350));
+            let gone = !probe.present();
+            let retained = host.items().iter().any(|i| i.name == "A");
+            let _ = DestroyWindow(client);
+            eprintln!(
+                "GUID mirror={mirror}, shell located={located}, modified={modified}, deleted={removed}, update reached mirror={updated}, stale mirror retained={retained}, loss detected={gone}"
+            );
+            assert!(mirror && located && modified && removed);
+            assert!(!updated && retained && gone);
+            assert!(host.items().is_empty());
+        }
+    }
+    #[test]
+    #[ignore = "Registers a temporary appbar and an ordinary icon with Explorer running"]
+    fn secondary_appbar_routing() {
+        use windows::Win32::UI::Shell::*;
+        let host = Host::start().unwrap();
+        let original = crate::taskbar::native().expect("Windows taskbar");
+        assert!(host.has_external());
+        unsafe {
+            let client = CreateWindowExW(
+                WS_EX_TOOLWINDOW,
+                w!("STATIC"),
+                w!("RustBar routing fixture"),
+                WS_POPUP,
+                0,
+                0,
+                0,
+                0,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap();
+            let icon = NOTIFYICONDATAW {
+                cbSize: size_of::<NOTIFYICONDATAW>() as u32,
+                hWnd: client,
+                uID: 73,
+                uFlags: NIF_ICON | NIF_MESSAGE,
+                uCallbackMessage: WM_APP + 73,
+                hIcon: LoadIconW(None, IDI_INFORMATION).unwrap(),
+                ..Default::default()
+            };
+            let id = NOTIFYICONIDENTIFIER {
+                cbSize: size_of::<NOTIFYICONIDENTIFIER>() as u32,
+                hWnd: client,
+                uID: 73,
+                ..Default::default()
+            };
+            let mut bar = APPBARDATA {
+                cbSize: size_of::<APPBARDATA>() as u32,
+                hWnd: host.private,
+                uCallbackMessage: WM_APP + 74,
+                ..Default::default()
+            };
+            let added = Shell_NotifyIconW(NIM_ADD, &icon).as_bool();
+            let joined = SHAppBarMessage(ABM_NEW, &mut bar) != 0;
+            let updated = added && Shell_NotifyIconW(NIM_MODIFY, &icon).as_bool();
+            let renewed = added
+                && Shell_NotifyIconW(NIM_DELETE, &icon).as_bool()
+                && Shell_NotifyIconW(NIM_ADD, &icon).as_bool();
+            std::thread::sleep(std::time::Duration::from_millis(700));
+            let located = Shell_NotifyIconGetRect(&id).is_ok();
+            let received = host.items().len();
+            let unchanged = crate::taskbar::native() == Some(original);
+            let _ = Shell_NotifyIconW(NIM_DELETE, &icon);
+            if joined {
+                SHAppBarMessage(ABM_REMOVE, &mut bar);
+            }
+            let _ = DestroyWindow(client);
+            eprintln!(
+                "Appbar registered={joined}, modified={updated}, re-added={renewed}, located={located}, original tray unchanged={unchanged}, private registrations={received}"
+            );
+            assert!(joined && updated && renewed && unchanged && located);
+            assert_eq!(received, 0);
+        }
+    }
+    #[test]
+    #[ignore = "Uses a disposable desktop and one ordinary icon on the interactive desktop"]
+    fn parallel_tray_desktops() {
+        use windows_sys::Win32::System::StationsAndDesktops::*;
+        let name = format!("RustBar.Parallel.{}\0", std::process::id())
+            .encode_utf16()
+            .collect::<Vec<_>>();
+        let desk = unsafe {
+            CreateDesktopW(
+                name.as_ptr(),
+                std::ptr::null(),
+                std::ptr::null(),
+                0,
+                0x01ff,
+                std::ptr::null(),
+            )
+        };
+        assert!(!desk.is_null());
+        let shell = crate::taskbar::native().expect("Interactive Windows taskbar");
+        let (ready, online) = std::sync::mpsc::channel();
+        let (done, finish) = std::sync::mpsc::channel();
+        let (ack, checked) = std::sync::mpsc::channel();
+        let raw = desk as usize;
+        let worker = std::thread::spawn(move || unsafe {
+            assert_ne!(SetThreadDesktop(raw as _), 0);
+            let host = Host::start().expect("Isolated tray");
+            assert!(host.owns_standard());
+            assert!(host.items().is_empty());
+            let h = CreateWindowExW(
+                WS_EX_TOOLWINDOW,
+                w!("STATIC"),
+                w!("RustBar isolated fixture"),
+                WS_POPUP,
+                0,
+                0,
+                0,
+                0,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap();
+            let mut n = NOTIFYICONDATAW {
+                cbSize: size_of::<NOTIFYICONDATAW>() as u32,
+                hWnd: h,
+                uID: 71,
+                uFlags: NIF_ICON | NIF_TIP | NIF_MESSAGE,
+                uCallbackMessage: WM_APP + 71,
+                hIcon: LoadIconW(None, IDI_INFORMATION).unwrap(),
+                ..Default::default()
+            };
+            n.szTip[0] = b'I' as u16;
+            let registered = Shell_NotifyIconW(NIM_ADD, &n).as_bool();
+            let before = host.standard_counts().0;
+            ready.send((registered, before)).unwrap();
+            let start = std::time::Instant::now();
+            while finish.try_recv().is_err() && start.elapsed().as_secs() < 8 {
+                let mut m = MSG::default();
+                while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() {
+                    DispatchMessageW(&m);
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10))
+            }
+            let after = host.standard_counts().0;
+            let _ = ack.send(());
+            let routed = host
+                .items()
+                .first()
+                .is_some_and(|item| host.click(&item.key, false));
+            let mut m = MSG::default();
+            let clicked = routed
+                && PeekMessageW(&mut m, Some(h), WM_APP + 71, WM_APP + 71, PM_REMOVE).as_bool()
+                && m.wParam.0 == 71;
+            let _ = Shell_NotifyIconW(NIM_DELETE, &n);
+            let _ = DestroyWindow(h);
+            (after, clicked)
+        });
+        let (registered, before) = online
+            .recv_timeout(std::time::Duration::from_secs(8))
+            .unwrap();
+        let (added, updated, located, removed) = unsafe {
+            let h = CreateWindowExW(
+                WS_EX_TOOLWINDOW,
+                w!("STATIC"),
+                w!("RustBar interactive fixture"),
+                WS_POPUP,
+                0,
+                0,
+                0,
+                0,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap();
+            let mut n = NOTIFYICONDATAW {
+                cbSize: size_of::<NOTIFYICONDATAW>() as u32,
+                hWnd: h,
+                uID: 72,
+                uFlags: NIF_ICON | NIF_TIP | NIF_MESSAGE,
+                uCallbackMessage: WM_APP + 72,
+                hIcon: LoadIconW(None, IDI_INFORMATION).unwrap(),
+                ..Default::default()
+            };
+            n.szTip[0] = b'E' as u16;
+            let added = Shell_NotifyIconW(NIM_ADD, &n).as_bool();
+            n.szTip[0] = b'F' as u16;
+            let updated = added && Shell_NotifyIconW(NIM_MODIFY, &n).as_bool();
+            std::thread::sleep(std::time::Duration::from_millis(600));
+            let located = Shell_NotifyIconGetRect(&NOTIFYICONIDENTIFIER {
+                cbSize: size_of::<NOTIFYICONIDENTIFIER>() as u32,
+                hWnd: h,
+                uID: 72,
+                ..Default::default()
+            })
+            .is_ok();
+            let _ = done.send(());
+            let simultaneous = checked
+                .recv_timeout(std::time::Duration::from_secs(5))
+                .is_ok();
+            let removed = added && Shell_NotifyIconW(NIM_DELETE, &n).as_bool();
+            let _ = DestroyWindow(h);
+            (added, updated, located && simultaneous, removed)
+        };
+        let result = worker.join();
+        unsafe {
+            CloseDesktop(desk);
+        }
+        let (after, clicked) = result.unwrap();
+        eprintln!(
+            "Isolated standard registration={registered}, original callback={clicked}, count={before}->{after}. Interactive add={added}, update={updated}, location={located}, delete={removed}"
+        );
+        assert_eq!(crate::taskbar::native(), Some(shell));
+        assert!(registered && clicked && added && updated && located && removed);
+        assert_eq!((before, after), (1, 1));
+    }
+    #[test]
     #[ignore = "Uses a disposable, never displayed Windows desktop"]
     fn native_shell_cycle() {
         use windows_sys::Win32::System::StationsAndDesktops::*;

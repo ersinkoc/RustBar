@@ -14,6 +14,16 @@ use std::{
 
 #[derive(Default)]
 pub struct Tools {
+    pub downloads: crate::downloads::Inventory,
+    pub agents: Vec<crate::console::Agent>,
+    pub lens: crate::dynamics::Lens,
+    pub island: crate::dynamics::Island,
+    pub tucked: bool,
+    pub hide_since: Option<std::time::Instant>,
+    pub groups: crate::groups::Groups,
+    pub window_tiles: [std::rc::Rc<std::cell::RefCell<crate::shell::Preview>>; 6],
+    #[cfg(feature = "visual-tests")]
+    pub sample_windows: Vec<Arc<RenderImage>>,
     pub cursor: usize,
     pub app_icons: std::collections::BTreeMap<usize, Option<Arc<RenderImage>>>,
     pub controls: crate::controls::Status,
@@ -27,6 +37,7 @@ pub struct Tools {
     pub inspecting: bool,
     pub inspection: Option<crate::overflow::Report>,
     pub inspected_at: String,
+    pub arranging: bool,
     pub audit_visible: bool,
     pub checked_only: bool,
     pub agenda: bool,
@@ -40,6 +51,10 @@ pub struct Tools {
     pub tray_tiles: Vec<std::rc::Rc<std::cell::RefCell<crate::shell::Preview>>>,
     pub message_app: Option<&'static str>,
     pub test_chats: bool,
+    pub checks: [crate::surfaces::ChatCheck; 2],
+    pub checked_at: String,
+    pub stored_chats: Option<integrations::MessengerIds>,
+    pub watch_until: Option<std::time::Instant>,
     pub targets: Vec<crate::surfaces::Target>,
     pub reply: Option<Reply>,
     pub sending: bool,
@@ -277,6 +292,8 @@ impl Bar {
             .filter(|item| {
                 let source = match self.tools.tray_filter {
                     1 => item.native,
+                    6 => self.on_dock(item),
+                    7 => true,
                     2 => !item.native && (item.snapshot.is_none() || item.confirmed),
                     4 => item.overflow && self.visible_icon(item),
                     5 => item.snapshot.is_some() && !item.confirmed,
@@ -291,11 +308,19 @@ impl Bar {
         let direct = self.host.as_ref().map(|h| h.items()).unwrap_or_default();
         let items = self.tools.catalog.merge(direct, &self.prefs.favorites);
         #[cfg(feature = "visual-tests")]
-        let items = if matches!(self.tab, 9 | 12)
+        let items = if matches!(self.tab, 5 | 9 | 12)
             && std::env::args().any(|a| a == "--visual-test")
             && std::env::args().any(|a| a == "--visual-tray")
         {
-            crate::tray_catalog::preview()
+            let mut items = crate::tray_catalog::preview();
+            items.sort_by_key(|v| {
+                self.prefs
+                    .favorites
+                    .iter()
+                    .position(|p| *p == v.label())
+                    .unwrap_or(usize::MAX)
+            });
+            items
         } else {
             items
         };
@@ -377,6 +402,7 @@ impl Bar {
             if !live && !refresh {
                 return;
             }
+            let probes = self.tools.catalog.probes.clone();
             self.tools.catalog.scanning = true;
             if refresh {
                 self.tools.catalog.next_scan =
@@ -392,13 +418,15 @@ impl Bar {
                             } else {
                                 Some(Vec::new())
                             },
-                            refresh.then(|| crate::overflow::scan(live)),
+                            (refresh || (live && probes.iter().any(|id| !id.present())))
+                                .then(|| crate::overflow::scan(live)),
                         )
                     })
                     .await;
                 let _ = this.update(cx, |bar, cx| {
                     if bar.tools.catalog.finish(generation, result) {
-                        if let Some(saved) = saved {
+                        if let Some((saved, probes)) = saved {
+                            bar.tools.catalog.probes = probes;
                             bar.tools.catalog.snapshots = saved;
                         }
                         bar.reconcile_tray(cx);
@@ -473,10 +501,71 @@ fn bundled_image_decodes() {
 }
 
 impl Bar {
+    pub fn watch_chats(&mut self, cx: &mut Context<Self>) {
+        use std::time::{Duration, Instant};
+        if self.tools.watch_until.take().is_some() {
+            cx.notify();
+            return;
+        }
+        if self.tools.scanning || self.tools.sending || self.tools.stored_chats.is_none() {
+            return;
+        }
+        let deadline = Instant::now() + Duration::from_secs(60);
+        let epoch = self.tools.clip_epoch;
+        self.tools.watch_until = Some(deadline);
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let active = |s: &Self| {
+                s.tools.watch_until == Some(deadline)
+                    && s.tools.clip_epoch == epoch
+                    && s.expanded
+                    && s.tab == 1
+                    && s.tools.test_chats
+                    && s.tools.reply.is_none()
+            };
+            loop {
+                cx.background_executor().timer(Duration::from_secs(2)).await;
+                if !this.update(cx, |s, _| active(s)).unwrap_or(false) {
+                    break;
+                }
+                let current = cx
+                    .background_executor()
+                    .spawn(async { integrations::messenger_ids() })
+                    .await;
+                let ongoing = this.update(cx, |s, cx| {
+                    if !active(s) {
+                        return false;
+                    }
+                    let fresh = s
+                        .tools
+                        .stored_chats
+                        .as_ref()
+                        .zip(current.as_ref())
+                        .is_some_and(|(old, new)| integrations::has_new_card(old, new));
+                    s.tools.stored_chats = current;
+                    if fresh || Instant::now() >= deadline || s.tools.stored_chats.is_none() {
+                        s.tools.watch_until = None;
+                        if s.tools.stored_chats.is_some() {
+                            s.read_replies(true, cx)
+                        }
+                        cx.notify();
+                        return false;
+                    }
+                    cx.notify();
+                    true
+                });
+                if !ongoing.unwrap_or(false) {
+                    break;
+                }
+            }
+        })
+        .detach()
+    }
     pub fn prepare_reply(&mut self, dest: crate::surfaces::Target, cx: &mut Context<Self>) {
         if self.tools.sending || self.tools.scanning {
             return;
         }
+        self.tools.watch_until = None;
         self.tools.scanning = true;
         self.tools.status = self.tr("Looking for reply fields").into();
         let epoch = self.tools.clip_epoch;
@@ -518,31 +607,45 @@ impl Bar {
         let epoch = self.tools.clip_epoch;
         self.tools.status = self.tr("Looking for reply fields").into();
         self.tools.targets.clear();
+        self.tools.watch_until = None;
         self.tools.test_chats = tests_only;
+        self.tools.checks = Default::default();
+        self.tools.checked_at.clear();
+        self.tools.stored_chats = None;
         if tests_only {
             self.tools.notices.clear()
         }
         self.tools.message_app = None;
         cx.notify();
         cx.spawn(async move |this, cx| {
-            let targets = cx
+            let (targets, stored) = cx
                 .background_executor()
-                .spawn(
-                    async move { crate::surfaces::replies(tests_only.then_some("RustBar test")) },
-                )
+                .spawn(async move {
+                    let targets = crate::surfaces::replies(tests_only.then_some("RustBar test"));
+                    let stored = if tests_only {
+                        crate::integrations::messenger_ids()
+                    } else {
+                        None
+                    };
+                    (targets, stored)
+                })
                 .await;
             let _ = this.update(cx, |s, cx| {
                 s.tools.scanning = false;
                 if s.tab != 1 || !s.expanded || s.tools.clip_epoch != epoch {
                     return;
                 }
+                s.tools.stored_chats = stored;
                 let Ok(targets) = targets else {
                     s.tools.status = s.tr("Notification Center unavailable").into();
                     cx.notify();
                     return;
                 };
                 let targets = if tests_only {
-                    crate::surfaces::test_chats(targets)
+                    let (reports, candidates) = crate::surfaces::inspect_chats(&targets);
+                    s.tools.checks = reports;
+                    s.tools.checked_at = s.state.time.clone();
+                    candidates
                 } else {
                     targets
                 };

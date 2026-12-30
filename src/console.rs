@@ -6,7 +6,22 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+#[derive(Clone)]
+pub struct Agent {
+    pub slot: usize,
+    pub name: &'static str,
+    pub elapsed: u64,
+    pub output: bool,
+    pub ended: bool,
+    pub history: [u8; 24],
+}
+
 pub struct Console {
+    started: std::time::Instant,
+    last_output: Arc<std::sync::atomic::AtomicU64>,
+    stopped: Option<u64>,
+    activity_history: [u8; 24],
+    output_bytes: Arc<std::sync::atomic::AtomicU64>,
     pub title: String,
     child: Box<dyn Child + Send + Sync>,
     writer: Arc<Mutex<Box<dyn Write + Send>>>,
@@ -47,6 +62,11 @@ impl Console {
             1500,
         )));
         let output = screen.clone();
+        let started = std::time::Instant::now();
+        let last_output = Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let activity = last_output.clone();
+        let output_bytes = Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let counter = output_bytes.clone();
         let writer = Arc::new(Mutex::new(writer));
         let response = writer.clone();
         std::thread::spawn(move || {
@@ -57,6 +77,11 @@ impl Console {
                     break;
                 }
                 if let Ok(mut parser) = output.lock() {
+                    counter.fetch_add(n as u64, std::sync::atomic::Ordering::Relaxed);
+                    activity.store(
+                        started.elapsed().as_millis() as u64 + 1,
+                        std::sync::atomic::Ordering::Relaxed,
+                    );
                     parser.process(&chunk[..n]);
                     tail.extend_from_slice(&chunk[..n]);
                     if tail.windows(4).any(|s| s == b"\x1b[6n")
@@ -77,11 +102,43 @@ impl Console {
             }
         });
         Ok(Self {
+            started,
+            last_output,
+            stopped: None,
+            activity_history: [0; 24],
+            output_bytes,
             title: program.to_owned(),
             child,
             writer,
             _master: pair.master,
             screen,
+        })
+    }
+    pub fn agent(&mut self, slot: usize) -> Option<Agent> {
+        let name = match self.title.as_str() {
+            "codex.exe" => "Codex",
+            "claude.exe" => "Claude",
+            _ => return None,
+        };
+        let elapsed = self.started.elapsed();
+        if self.stopped.is_none() && self.child.try_wait().ok().flatten().is_some() {
+            self.stopped = Some(elapsed.as_secs());
+        }
+        let last = self.last_output.load(std::sync::atomic::Ordering::Relaxed);
+        self.activity_history.rotate_left(1);
+        let count = self
+            .output_bytes
+            .swap(0, std::sync::atomic::Ordering::Relaxed);
+        self.activity_history[23] = ((count as f32 + 1.).log2() * 6.).min(100.) as u8;
+        Some(Agent {
+            slot,
+            name,
+            history: self.activity_history,
+            elapsed: self.stopped.unwrap_or(elapsed.as_secs()),
+            ended: self.stopped.is_some(),
+            output: self.stopped.is_none()
+                && last > 0
+                && (elapsed.as_millis() as u64 + 1).saturating_sub(last) < 3000,
         })
     }
     pub fn input(&mut self, bytes: &[u8]) {
@@ -223,9 +280,11 @@ mod live_agents {
     #[test]
     #[ignore = "Starts real interactive agent UIs, with no user input or trust changes"]
     fn interactive_startup() {
-        for name in ["codex.exe", "claude.exe"] {
-            let mut agent =
-                Console::start(name, &std::env::current_dir().unwrap()).expect("Interactive agent");
+        let mut agents = ["codex.exe", "claude.exe"].map(|name| {
+            Console::start(name, &std::env::current_dir().unwrap()).expect("Interactive agent")
+        });
+        for (index, agent) in agents.iter_mut().enumerate() {
+            let name = agent.title.clone();
             let mut ready = false;
             for _ in 0..160 {
                 std::thread::sleep(std::time::Duration::from_millis(125));
@@ -239,9 +298,19 @@ mod live_agents {
                     break;
                 }
             }
-            eprintln!("{name}: rendered interactive UI = {ready}");
+            let sample = agent.agent(index).expect("Agent session");
+            assert!(!sample.ended && sample.slot == index && sample.history[23] > 0);
+            eprintln!(
+                "{name}: rendered interactive UI = {ready}, recent output={}",
+                sample.output
+            );
             assert!(ready);
         }
+        assert!(
+            agents
+                .iter_mut()
+                .all(|a| a.child.try_wait().unwrap().is_none())
+        );
     }
     const CHECK: &str = "Terminal transport smoke test. Do not use any tools, files or network. Your entire response should be the word RUSTBAR, then a hyphen, then the numerical result of 61 times 134 plus 3. No spaces.";
     #[test]

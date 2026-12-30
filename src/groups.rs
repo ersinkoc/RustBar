@@ -1,0 +1,155 @@
+//! Session-local window grouping. Never persist window titles or process IDs.
+use crate::desktop::Task;
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Key {
+    Path(String),
+    Process(u32),
+    Window(isize),
+}
+impl Key {
+    pub fn path(path: &str) -> Self {
+        Self::Path(path.to_lowercase())
+    }
+    pub fn of(t: &Task) -> Self {
+        if !t.path.is_empty() {
+            Self::path(&t.path)
+        } else if t.pid != 0 {
+            Self::Process(t.pid)
+        } else {
+            Self::Window(t.id)
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct Groups {
+    pub order: Vec<Key>,
+    pub members: std::collections::HashMap<Key, Vec<usize>>,
+    pub selected: Option<Key>,
+    pub cursor: usize,
+}
+impl Groups {
+    pub fn refresh(&mut self, tasks: &[Task]) {
+        let mut current = Vec::new();
+        self.members.clear();
+        for (index, t) in tasks.iter().enumerate() {
+            let k = Key::of(t);
+            let entries = self.members.entry(k.clone()).or_default();
+            if entries.is_empty() {
+                current.push(k)
+            }
+            entries.push(index);
+        }
+        self.order.retain(|key| current.contains(key));
+        for key in current {
+            if !self.order.contains(&key) {
+                self.order.push(key);
+            }
+        }
+        if self
+            .selected
+            .as_ref()
+            .is_some_and(|k| !self.order.contains(k))
+        {
+            self.selected = None;
+            self.cursor = 0;
+        }
+    }
+    pub fn move_to(&mut self, source: &Key, target: &Key) {
+        if let (Some(a), Some(b)) = (
+            self.order.iter().position(|v| v == source),
+            self.order.iter().position(|v| v == target),
+        ) && a != b
+        {
+            let item = self.order.remove(a);
+            self.order.insert(b, item);
+        }
+    }
+    pub fn step(&mut self, delta: isize, count: usize) {
+        if count == 0 {
+            self.cursor = 0;
+            return;
+        }
+        self.cursor =
+            (self.cursor.min(count - 1) as isize + delta).rem_euclid(count as isize) as usize;
+    }
+}
+
+#[cfg(feature = "visual-tests")]
+pub fn samples() -> Vec<Task> {
+    [
+        ("Studio", "City lights"),
+        ("Atlas", "Coastal route"),
+        ("Studio", "Orbital station"),
+        ("Atlas", "North beacon"),
+        ("Gallery", "Twilight"),
+        ("Gallery", "Polar sky"),
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(i, (app, title))| Task {
+        id: -(i as isize + 1),
+        pid: 0,
+        path: app.into(),
+        title: title.into(),
+        name: app.into(),
+        icon: None,
+        active: i == 0,
+        minimized: false,
+        monitor: None,
+    })
+    .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn task(id: isize, pid: u32, path: &str) -> Task {
+        Task {
+            id,
+            pid,
+            path: path.into(),
+            title: String::new(),
+            name: String::new(),
+            icon: None,
+            active: false,
+            minimized: false,
+            monitor: None,
+        }
+    }
+    #[test]
+    fn groups_across_processes_without_merging_unrelated_apps() {
+        let mut g = Groups::default();
+        let tasks = [
+            task(1, 1, "C:/A/One.exe"),
+            task(2, 2, "c:/a/one.exe"),
+            task(3, 3, "C:/B/One.exe"),
+            task(4, 4, ""),
+            task(5, 5, ""),
+        ];
+        g.refresh(&tasks);
+        assert_eq!(g.order.len(), 4);
+        assert_eq!(g.members[&Key::of(&tasks[0])], [0, 1]);
+        let source = Key::of(&tasks[4]);
+        g.move_to(&source, &Key::of(&tasks[0]));
+        g.refresh(&tasks);
+        assert_eq!(g.order[0], source);
+        g.selected = Some(source.clone());
+        g.refresh(&tasks[..4]);
+        assert!(g.selected.is_none());
+        let before = g.order.clone();
+        g.move_to(&source, &Key::of(&tasks[2]));
+        assert_eq!(g.order, before);
+    }
+    #[test]
+    fn cursor_wraps_after_windows_close() {
+        let mut g = Groups::default();
+        g.step(-1, 7);
+        assert_eq!(g.cursor, 6);
+        g.step(1, 2);
+        assert_eq!(g.cursor, 0);
+        g.step(-3, 0);
+        assert_eq!(g.cursor, 0);
+    }
+}

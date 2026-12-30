@@ -8,13 +8,24 @@ Extract the portable archive and open `rustbar.exe`. Select the RustBar mark on 
 
 ```powershell
 .\rustbar.exe --panel
+.\rustbar.exe --overview
+.\rustbar.exe --island --no-audio
+.\rustbar.exe --island-live
+.\rustbar.exe --island-downloads
+.\rustbar.exe --island-power
+.\rustbar.exe --island-agents
+.\rustbar.exe --all-displays
+.\rustbar.exe --auto-hide
+.\rustbar.exe --show-dock
 .\rustbar.exe --glance
 .\rustbar.exe --launcher
 .\rustbar.exe --commands
 .\rustbar.exe --agenda
 .\rustbar.exe --media
 .\rustbar.exe --quick-tray
+.\rustbar.exe --arrange-tray
 .\rustbar.exe --verify-tray
+.\rustbar.exe --no-audio --test-chats
 .\rustbar.exe --auto --tray
 .\rustbar.exe --standalone --tray
 .\rustbar.exe --orbit --panel
@@ -28,19 +39,52 @@ Extract the portable archive and open `rustbar.exe`. Select the RustBar mark on 
 .\rustbar.exe --bottom
 ```
 
+Use --no-audio to skip the output meter and all volume and mute requests for this session. This leaves Windows settings untouched. Media metadata and transport buttons remain available. Neither the output meter nor the volume controls use microphone input.
+
 ### Floating controls
 
-On displays with at least 850 logical pixels of dock space, RustBar uses three rounded window regions. The spaces between them pass clicks to the desktop. Select the logo for the full dashboard, the status area or clock for **Glance**, the magnifier for the launcher and the chevron for tray controls. The speaker toggles mute. The short bar chart shows CPU samples or recent output peaks during playback. A new alert opens Activity when selected.
+On displays with at least 850 logical pixels of dock space, RustBar uses three rounded window regions. The spaces between them pass clicks to the desktop. Select the logo for the full dashboard, the status area for the **Activity Island**, the clock for **Glance**, the magnifier for the launcher and the chevron for tray controls. The speaker toggles mute. The short bar chart shows CPU samples or recent output peaks during playback. Right-click the floating status area to jump directly to Glance or a recent alert.
 
 **Glance** shows local time, playback controls when a media session is available, a focus timer otherwise, CPU and memory usage, app shortcuts and master volume. The calendar button switches to **Agenda**, with a Monday-first week strip, a focus timer and the shared task list. Click a task to complete it. Use the grid button to go back, Home for the dashboard or Escape to collapse. The compact panel scrolls on short displays.
 
+### Activity Island
+
+Click the dock status or launch with --island. The capsule opens above a bottom dock or below a top dock. The status button toggles it. The close button and Escape dismiss it. The arrow keys cycle when RustBar has keyboard focus. The open button goes to the full view for the selected activity. Gaps around the panel pass pointer input through to the desktop.
+
+- **Live** brings downloads, power, agent sessions, media, focus and recent activity into one view. Select any tile to inspect it. The dock count includes individual active transfers and agent sessions, playback, a running focus timer, charging or low battery, and unread activity. When several are active, opening the status area starts here. A manual selection stays in place.
+- **Downloads** shows current-user Windows BITS downloads and recent partial files in the Windows Downloads folder. Cycle through entries with the arrow. The open button opens the Downloads folder, which may differ from a BITS job's destination.
+- **Power** shows Windows battery capacity, charging status, battery saver and the remaining time when reported. The animation uses the Windows charging flag. Connecting AC power alone does not trigger it. The open button goes to Windows power settings.
+- **Agents** lists Codex and Claude sessions started inside RustBar. Select a session and choose **Terminal** to return to it. The chart shows recent terminal output volume on a logarithmic scale. A redraw can produce output. The chart cannot establish task completion or token usage. The island receives output counts, elapsed time and process state without terminal text.
+- **Media** uses the current Windows playback session for artwork, position and transport controls. If artwork is unavailable, the current scene appears instead.
+- **Focus** shares the dashboard timer. Start, pause, resume or reset without opening the dashboard.
+- **System** compares the latest CPU and memory samples.
+- **Activity** reads RustBar's in-memory feed. Select the arrow to cycle through earlier items. This feed is separate from Windows Notification Center.
+
+Enable **Customize → Island alerts** to show recent RustBar events for six seconds on the collapsed dock. Alerts are off by default. Picking a tab keeps the capsule open. An alert does not replace a manually opened capsule or wake a hidden dock.
+
+The download monitor is read-only. Run with --no-downloads to skip it for this session. It samples a visible collapsed dock at roughly six-second intervals and an open island at roughly two-second intervals. It checks up to 128 current-user BITS jobs and up to 64 recently modified .crdownload, .part and .opdownload files directly in Downloads. File names and byte counts remain in memory. Partial files disappear from the list after two minutes without a write. File growth is an estimate and can be affected by preallocation. Only a known BITS total enables percentages and completion estimates. No browser history, network traffic or file contents are read. Transfers outside these sources may not appear.
+
+With Island alerts enabled, a power-source or charging change and crossings of the 20% and 10% low-battery thresholds can show the Power panel briefly. Disable Motion to stop the charging sweep and animated gauge.
+
 ### Media and motion
 
-Select the music note in Glance, click the cover or launch with --media. The inner arc tracks playback. The outer ring and horizontal bars show the most recent 48 peak readings from the default multimedia output. These reflect the combined output of the device, including other applications. RustBar samples amplitude about every 40 ms while a visible player is running with motion enabled. It never opens the microphone or records audio. When a device is unavailable the trace settles to a flat line. Use the back button or Escape to return to Glance.
+Move the pointer over pinned shortcuts or running groups to magnify the closest icons. Neighboring icons respond with a smaller lift. Hit targets stay fixed during motion. The renderer integrates a damped spring with elapsed time and stops requesting lens frames once it settles. **Customize → Motion → Off** disables magnification, the capsule's animated background and spring transitions.
+
+Select the music note in Glance, click the cover or launch with --media. Select **Vinyl** for a sleeve, rotating record and animated ribbons. Select **Halo** for a circular playback arc. The choice is saved locally. Click the timeline to seek when the player exposes a duration and supports positioning. The Halo ring and horizontal bars show the most recent 48 peak readings from the default multimedia output. These reflect the combined output of the device, including other applications. RustBar samples amplitude about every 40 ms while a visible player is running with motion enabled. It never opens the microphone or records audio. When a device is unavailable the trace settles to a flat line. Use the back button or Escape to return to Glance.
 
 New RustBar activity appears as a five-second banner while a panel is open. Click it to open Activity or use × to hide the banner. This keeps the entry in Activity. Turn off **Customize → Motion** to disable animated transitions and the live meter. Windows notifications are read on demand.
 
 The position flags override the saved edge at launch. Combine one with `--panel` to open the dashboard immediately.
+
+## Window groups and displays
+
+The main dock groups windows by executable path, falling back to process identity if the path is unavailable. A single window keeps the usual activate or minimize behavior. Click a group with several windows or right-click a running app to open its previews. Drag a running group onto another to change its position for the session. Pinned shortcuts have their own saved order.
+
+Open **Overview** or use --overview for a six-window grid. Press the arrow keys to select, Page Up or Page Down to change pages, and Enter to focus the selected window. Choose an application name to filter the grid. Escape returns to all groups or collapses the panel. Windows supplies DWM thumbnails. Minimized windows may show a cached image and some applications restrict previews.
+
+**Customize → Auto-hide** applies to the floating dock. **Maximized** hides it when a maximized foreground window overlaps its center. **Always** hides it after about one second away. Move the pointer to the center handle to reveal it. Use --auto-hide or --show-dock at launch. Opening a panel or enabling full taskbar mode keeps the bar visible.
+
+**Customize → Extra taskbars** or --all-displays adds a task strip on each other monitor. Each strip lists the windows assigned to that monitor, with a local clock and its own paging. Selecting an entry activates or minimizes the window. The main dock still lists all displays. The strips share one collector and tray host. They do not reserve desktop space or replace secondary Windows taskbars.
 
 ## Home and launcher
 
@@ -95,11 +139,23 @@ Click the floating dock chevron or run --quick-tray for a compact grid of twelve
 
 When RustBar owns a vacant Windows tray endpoint it announces creation using the [Windows taskbar creation message](https://learn.microsoft.com/en-us/windows/win32/shell/taskbar#taskbar-creation-notification). An existing application can re-register through Shell_NotifyIcon without using a RustBar integration. For one minute after acquiring the endpoint, RustBar can also accept a complete icon refresh from a running application. A partial update or historical image is insufficient. Neither technique takes records from an active Explorer process. Applications that remain silent must register again before RustBar can host them.
 
+Select a source in the tray header to filter its icons. The center count includes cached entries. The strands show relative source sizes and respect the motion preference. **On dock** lists eligible icons before the width limit is applied.
+
 The tray header identifies the current host and separates native entries, live Explorer controls and cached images. When RustBar is the host, Registered counts visible standard registrations and Recovered counts the subset rebuilt from complete refreshes.
 
 ### Cooperating applications
 
 Applications can move an existing icon they own from Windows to RustBar with the [registration client](client/registration.rs). The [handoff example](examples/handoff.rs) registers a Windows icon, follows the RustBar host and restores the Windows icon on return. Run examples\handoff.exe while RustBar and Explorer are both open. The example uses its own temporary icon for 14 seconds. See [the ownership and recovery guide](TRAY.md#cooperative-handoff) for details. Other applications keep their registrations and remain available through Automatic mode where Windows exposes them.
+
+## Arrange the tray
+
+Open the icon strip on Home, choose **System tray → Arrange**, or run --arrange-tray. Drag an icon by its handle or use its row buttons. The header previews the first dock slots at the current width. Placement does not change Windows settings.
+
+- **Pinned** puts a label first. Use the up arrow to move an existing pin to the front. Up to 12 labels can be pinned.
+- **Automatic** clears the pin and makes the icon eligible for the remaining slots.
+- **Off dock** hides the icon from the dock while keeping it accessible in RustBar. Direct clients use the current registration's overflow state. Explorer-backed visibility and pin order are stored locally by label. Icons with identical labels can share these preferences.
+
+Press Escape to return to the tray. Unverified cached shortcuts stay out of this editor in Automatic mode. Stale drags are discarded if the provider or source identity changes.
 
 ## Tray inspector
 
@@ -137,7 +193,11 @@ This workflow uses the visible Windows UI. It is separate from the optional pack
 
 ### Personal chat checks
 
-Use **Activity → Test chats** with an incoming notification containing the exact message “RustBar test”. The filter accepts a single matching marker per application under recognized English or Turkish WhatsApp self-chat and Telegram Saved Messages labels. Names alone cannot prove ownership. Inspect the recipient in the normal reply editor before sending the prepared draft. No test scan sends anything. Some apps suppress notifications for self-messages or use their own popups. A missing notification leaves the test unverified.
+Use --test-chats to open Activity and run a single check at startup. The two panels distinguish missing cards, missing markers, duplicates and labels that do not match a self-chat. Counts refer to visible notification candidates. A match still requires a reply-field check and manual review. Windows notification history counts use existing listener access only. They are based on app labels and do not read message bodies or authorize a reply. Unavailable means the history query could not run.
+
+With history access available, **Wait 60 seconds** checks the two applications' notification IDs every two seconds while this screen is open. It runs one visible-card scan on a new ID or at timeout. Leaving the screen or choosing Cancel stops the wait. Windows may reuse an ID or suppress a self-message entirely. Waiting never sends a reply.
+
+Use **Activity → Test chats** with an incoming notification containing the exact message “RustBar test”. The filter accepts a single matching marker per application under recognized English or Turkish WhatsApp self-chat and Telegram Saved Messages labels. The Windows timestamp remains part of the card identity and is excluded from the conversation title. Names alone cannot prove ownership. Inspect the recipient in the normal reply editor before sending the prepared draft. No test scan sends anything. Some apps suppress notifications for self-messages or use their own popups. A missing notification leaves the test unverified.
 
 ## Personalization
 
@@ -178,15 +238,26 @@ cargo test --release --locked tray_inventory -- --ignored --nocapture
 cargo test --release --locked native_shell_cycle -- --ignored --nocapture
 cargo test --release --locked shortcut_inventory -- --ignored --nocapture
 cargo test --release --locked output_meter -- --ignored --nocapture
+cargo test --release --locked six_window_previews -- --ignored --nocapture
+cargo test --release --locked island_region -- --ignored --nocapture
+cargo test --release --locked auto_hide_region -- --ignored --nocapture
+cargo test --release --locked parallel_tray_desktops -- --ignored --nocapture
+cargo test --release --locked event_discovery -- --ignored --nocapture
+cargo test --release --locked guid_mirror_lifecycle -- --ignored --nocapture
+cargo test --release --locked secondary_appbar_routing -- --ignored --nocapture
 cargo test --release --locked messaging_preflight -- --ignored --nocapture
+cargo test --release --locked wait_for_both_messengers -- --ignored --nocapture
 .\packaging\test-reply.ps1
 .\packaging\test-toast.ps1
+cargo test --release --locked native_power_snapshot -- --ignored --nocapture
+cargo test --release --locked current_user_bits -- --ignored --nocapture
+cargo test --release --locked loopback_progress -- --ignored --nocapture
 cargo test --release --locked interactive_startup -- --ignored --nocapture
 cargo test --release --locked console::live_agents::codex -- --ignored --nocapture
 cargo test --release --locked console::live_agents::claude -- --ignored --nocapture
 ```
 
-The native tray test creates a disposable Windows desktop, leaves the current desktop visible and verifies a second client process. The messaging preflight only looks for an exact “RustBar test” marker under recognized self-chat labels. It does not send anything. Zero matches means no live messaging test was possible. The local fixture checks stale-target and empty-text rejection. The toast fixture temporarily registers a unique per-user test AppUserModelID, posts a silent Windows notification and checks the exact reply in a local callback. It only targets its own unique marker. It removes its registration on exit. The two live model tests each use the installed CLI, existing sign-in and model quota for one synthetic request in a temporary directory. They do not submit project files. The interactive startup test opens the actual CLIs without answering trust prompts.
+The BITS tests use disposable test jobs. The loopback check serves generated bytes on localhost and cancels its own job after verifying progress. The native tray test creates a disposable Windows desktop, leaves the current desktop visible and verifies a second client process. The messaging preflight only looks for an exact “RustBar test” marker under recognized self-chat labels. It does not send anything. Zero matches means no live messaging test was possible. Run **cargo test --release --locked require_both_reply_controls -- --ignored --nocapture** to fail the check unless both live reply fields are available. This does not verify delivery. The local fixture checks stale-target and empty-text rejection. Use the -KeepCenterOpen switch with packaging/test-toast.ps1 to exercise an already-open Notification Center. The toast fixture temporarily registers a unique per-user test AppUserModelID, posts a silent Windows notification and checks the exact reply in a local callback. It only targets its own unique marker. It removes its registration on exit. The two live model tests each use the installed CLI, existing sign-in and model quota for one synthetic request in a temporary directory. They do not submit project files. The interactive startup test opens the actual CLIs without answering trust prompts.
 
 ## Source map
 
@@ -202,6 +273,12 @@ The native tray test creates a disposable Windows desktop, leaves the current de
 | src/view/launch.rs | Keyboard selection, result grid and shortcut previews |
 | src/view/inspector.rs | Overflow coverage, matched controls and unresolved records |
 | src/view/pocket.rs | Compact tray grid, source filters and quick controls |
+| src/view/arrange.rs | Tray layout, drag targets and dock preview |
+| src/dynamics.rs | Spring motion, dock lens and activity selection |
+| src/downloads.rs | Current-user BITS and partial file monitoring |
+| src/view/live.rs | Concurrent activities, transfer details, battery gauge and agent sessions |
+| src/view/island.rs | Compact media, focus, system and activity controls |
+| src/view/turntable.rs | Vinyl rendering, reactive ribbons and interactive playback timeline |
 | src/view/glance.rs | Compact media, focus, calendar, task and audio controls |
 | src/overflow.rs | Read-only overflow images and running executable matching |
 | src/tray_catalog.rs | Automatic discovery results, ordering and stale scan rejection |

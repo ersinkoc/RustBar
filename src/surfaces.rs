@@ -255,6 +255,18 @@ fn send_label(label: &str) -> bool {
 fn visible(e: &IUIAutomationElement) -> bool {
     unsafe { e.CurrentIsOffscreen().is_ok_and(|v| !v.as_bool()) }
 }
+// Text nested in an input or button is control chrome. It may appear only
+// after expansion. A message whose actual text is "Send" must still count.
+fn message_text(walker: &IUIAutomationTreeWalker, element: &IUIAutomationElement) -> bool {
+    let Ok(parent) = (unsafe { walker.GetParentElement(element) }) else {
+        return true;
+    };
+    !matches!(
+        unsafe { parent.CurrentControlType() },
+        Ok(kind) if kind==UIA_ButtonControlTypeId || kind==UIA_EditControlTypeId
+    )
+}
+
 struct Control {
     target: Target,
     input: IUIAutomationValuePattern,
@@ -315,7 +327,8 @@ fn controls(api: &IUIAutomation, h: HWND) -> Result<Vec<Control>> {
                         }
                         kind if kind == UIA_TextControlTypeId
                             && !name.is_empty()
-                            && !lines.contains(&name) =>
+                            && !lines.contains(&name)
+                            && message_text(&walker, &item) =>
                         {
                             lines.push(name)
                         }
@@ -362,10 +375,26 @@ struct Selection {
     expand: Option<IUIAutomationElement>,
 }
 
+#[derive(Default)]
+struct CardText {
+    timestamp: String,
+    lines: Vec<String>,
+}
+impl CardText {
+    fn push(&mut self, automation_id: &str, value: String) {
+        if automation_id == "TimeStamp" && self.timestamp.is_empty() {
+            self.timestamp = value;
+        } else {
+            self.lines.push(value);
+        }
+    }
+}
+
 fn cards(api: &IUIAutomation) -> Result<Vec<Selection>> {
     let mut list = Vec::new();
     unsafe {
         let all = api.CreateTrueCondition()?;
+        let walker = api.ControlViewWalker()?;
         for h in shell_windows() {
             let Ok(root) = api.ElementFromHandle(h) else {
                 continue;
@@ -395,7 +424,7 @@ fn cards(api: &IUIAutomation) -> Result<Vec<Selection>> {
                     continue;
                 }
                 let children = e.FindAll(TreeScope_Descendants, &all)?;
-                let mut lines = Vec::new();
+                let mut fields = CardText::default();
                 let mut stamp = String::new();
                 let mut expand = None;
                 let mut has_reply = false;
@@ -404,8 +433,10 @@ fn cards(api: &IUIAutomation) -> Result<Vec<Selection>> {
                     let name = text(el.CurrentName());
                     let kind = el.CurrentControlType()?;
                     if kind == UIA_TextControlTypeId && !name.is_empty() {
-                        lines.push(name)
-                    } else if kind == UIA_EditControlTypeId {
+                        if message_text(&walker, &el) {
+                            fields.push(&text(el.CurrentAutomationId()), name)
+                        }
+                    } else if kind == UIA_EditControlTypeId && visible(&el) {
                         has_reply = true
                     } else if kind == UIA_ButtonControlTypeId
                         && text(el.CurrentAutomationId()) == "ExpandButton"
@@ -414,12 +445,12 @@ fn cards(api: &IUIAutomation) -> Result<Vec<Selection>> {
                         expand = Some(el)
                     }
                 }
-                if !lines.is_empty() && (expand.is_some() || has_reply) {
+                if !fields.lines.is_empty() && (expand.is_some() || has_reply) {
                     list.push(Selection {
                         card: Card {
                             header: header.clone(),
-                            text: lines,
-                            stamp,
+                            text: fields.lines,
+                            stamp: format!("{}\0{}", fields.timestamp, stamp),
                         },
                         host: h,
                         list_item: e,
@@ -461,25 +492,57 @@ fn self_test(card: &Card, app: &str) -> bool {
     }
 }
 
-/// Filter user-initiated test scans. A title is only a hint, so the user must
-/// still inspect the destination and press Send in the regular reply editor.
-pub fn test_chats(targets: Vec<Target>) -> Vec<Target> {
-    let mut result = vec![];
-    for app in ["WhatsApp", "Telegram"] {
-        let mut markers = targets.iter().filter(|t| {
-            t.card.as_ref().is_some_and(|c| {
-                app_matches(&c.header, app)
-                    && c.text.iter().any(|line| line.trim() == "RustBar test")
-            })
-        });
-        if let Some(t) = markers.next()
-            && markers.next().is_none()
-            && t.card.as_ref().is_some_and(|c| self_test(c, app))
-        {
-            result.push(t.clone())
+pub const MESSENGERS: [&str; 2] = ["WhatsApp", "Telegram"];
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Match {
+    #[default]
+    Unavailable,
+    NoCard,
+    NoMarker,
+    Ambiguous,
+    OtherChat,
+    Candidate,
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct ChatCheck {
+    pub cards: usize,
+    pub markers: usize,
+    pub state: Match,
+}
+
+/// Only a single matching self-chat marker may advance to manual review.
+/// Counts never retain message text from rejected candidates.
+pub fn inspect_chats(targets: &[Target]) -> ([ChatCheck; 2], Vec<Target>) {
+    let mut found = Vec::new();
+    let reports = MESSENGERS.map(|app| {
+        let mut report = ChatCheck::default();
+        let mut candidate = None;
+        for t in targets.iter().filter(|t| t.matches_app(app)) {
+            report.cards += 1;
+            if let Some(card) = &t.card
+                && card.text.iter().any(|line| line.trim() == "RustBar test")
+            {
+                report.markers += 1;
+                if self_test(card, app) {
+                    candidate = Some(t)
+                }
+            }
         }
-    }
-    result
+        report.state = match (report.cards, report.markers, candidate) {
+            (0, _, _) => Match::NoCard,
+            (_, 0, _) => Match::NoMarker,
+            (_, 1, Some(t)) => {
+                found.push(t.clone());
+                Match::Candidate
+            }
+            (_, 1, None) => Match::OtherChat,
+            _ => Match::Ambiguous,
+        };
+        report
+    });
+    (reports, found)
 }
 fn unique_card(api: &IUIAutomation, card: &Card) -> Result<Option<Selection>> {
     let mut matches = cards(api)?.into_iter().filter(|v| v.card == *card);
@@ -499,7 +562,20 @@ fn select(api: &IUIAutomation, card: &Card) -> Result<Selection> {
         }
     }
     #[cfg(test)]
-    eprintln!("No unique card after waiting for Notification Center");
+    {
+        eprintln!("No unique card after waiting for Notification Center");
+        for candidate in cards(api)? {
+            let other = candidate.card;
+            if card.text.first() == other.text.first() {
+                eprintln!(
+                    "Header match={}, body match={}, timestamp match={}",
+                    card.header == other.header,
+                    card.text == other.text,
+                    card.stamp == other.stamp
+                );
+            }
+        }
+    }
     Err(missing())
 }
 fn resolve(api: &IUIAutomation, card: &Card) -> Result<Target> {
@@ -542,6 +618,7 @@ fn reply_control(api: &IUIAutomation, selection: &Selection, card: &Card) -> Res
         for n in 0..children.Length()? {
             let el = children.GetElement(n)?;
             if el.CurrentControlType()? == UIA_EditControlTypeId
+                && visible(&el)
                 && let Some(key) = id(&el, selection.host)
             {
                 keys.push(key)
@@ -793,6 +870,16 @@ mod tests {
     #[test]
     #[ignore = "Uses a local test-only Windows toast registered by packaging/test-toast.ps1"]
     fn native_toast() -> Result<()> {
+        toast_round_trip(false)
+    }
+
+    #[test]
+    #[ignore = "Checks a local toast while Notification Center stays open"]
+    fn open_center_reply() -> Result<()> {
+        toast_round_trip(true)
+    }
+
+    fn toast_round_trip(keep_open: bool) -> Result<()> {
         use windows::{
             Data::Xml::Dom::XmlDocument,
             Foundation::{IPropertyValue, TypedEventHandler},
@@ -810,6 +897,8 @@ mod tests {
         document.LoadXml(&HSTRING::from(format!(r#"<toast duration="long"><visual><binding template="ToastGeneric"><text>{marker}</text><text>Reply test on this PC only</text></binding></visual><actions><input id="reply" type="text" placeHolderContent="Reply"/><action content="Send" arguments="local" hint-inputId="reply"/></actions><audio silent="true"/></toast>"#)))?;
         let toast = ToastNotification::CreateToastNotification(&document)?;
         let group = HSTRING::from("rustbar-test");
+        // Exercise Notification Center without a competing transient banner.
+        toast.SetSuppressPopup(true)?;
         toast.SetGroup(&group)?;
         toast.SetTag(&HSTRING::from("fixture"))?;
         let sender = ToastNotificationManager::CreateToastNotifierWithId(&application)?;
@@ -842,6 +931,11 @@ mod tests {
             .Size()?;
         eprintln!("Fixture toast count: {count}");
         let result = || -> Result<()> {
+            let _center = if keep_open {
+                Some(Center::show(&automation()?)?)
+            } else {
+                None
+            };
             let target = replies(Some(&marker))?
                 .into_iter()
                 .find(|t| t.lines.iter().any(|line| line == &marker))
@@ -888,9 +982,58 @@ mod tests {
                 button: field,
             }
         };
-        assert_eq!(test_chats(vec![make("Saved Messages")]).len(), 1);
-        assert!(test_chats(vec![make("Saved Messages"), make("Someone")]).is_empty());
-        assert!(test_chats(vec![make("Someone")]).is_empty())
+        let (reports, targets) = inspect_chats(&[make("Saved Messages")]);
+        assert_eq!(reports[0].state, Match::NoCard);
+        assert_eq!(reports[1].state, Match::Candidate);
+        assert_eq!(targets.len(), 1);
+        let (reports, targets) = inspect_chats(&[make("Saved Messages"), make("Someone")]);
+        assert_eq!(reports[1].state, Match::Ambiguous);
+        assert!(targets.is_empty());
+        assert_eq!(
+            inspect_chats(&[make("Someone")]).0[1].state,
+            Match::OtherChat
+        );
+        let mut wrong = make("Saved Messages");
+        wrong.card.as_mut().unwrap().text[1].push('!');
+        assert_eq!(inspect_chats(&[wrong]).0[1].state, Match::NoMarker);
+        let mut personal = make("Test (You)");
+        personal.card.as_mut().unwrap().header = "WhatsApp".into();
+        let (reports, targets) = inspect_chats(&[personal, make("Saved Messages")]);
+        assert_eq!(targets.len(), 2);
+        assert!(
+            reports
+                .iter()
+                .all(|v| v.state == Match::Candidate && v.cards == 1 && v.markers == 1)
+        );
+    }
+    #[test]
+    fn timestamp_is_not_a_chat_title() {
+        let mut fields = CardText::default();
+        for (id, value) in [
+            ("TimeStamp", "01:42"),
+            ("Title", "Saved Messages"),
+            ("Content", "RustBar test"),
+        ] {
+            fields.push(id, value.to_owned());
+        }
+        let card = Card {
+            header: "Telegram".into(),
+            stamp: fields.timestamp,
+            text: fields.lines,
+        };
+        assert_eq!(card.stamp, "01:42");
+        assert!(self_test(&card, "Telegram"));
+        let mut fields = CardText::default();
+        fields.push("Title", "01:42".into());
+        fields.push("Content", "Saved Messages".into());
+        fields.push("Content", "RustBar test".into());
+        assert!(!self_test(
+            &Card {
+                text: fields.lines,
+                ..card
+            },
+            "Telegram"
+        ));
     }
     #[test]
     fn self_test_requires_source_title_and_exact_marker() {
@@ -916,7 +1059,60 @@ mod tests {
     #[test]
     #[ignore = "Checks visible self-chat test notifications without sending messages"]
     fn messaging_preflight() -> Result<()> {
+        probe_messaging().map(|_| ())
+    }
+
+    #[test]
+    #[ignore = "Requires visible personal WhatsApp and Telegram test notifications"]
+    fn require_both_reply_controls() -> Result<()> {
+        let ready = probe_messaging()?;
+        assert_eq!(
+            ready,
+            [true, true],
+            "Both live reply fields must be verified. No message was sent."
+        );
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "Waits up to 60 seconds for live Windows messenger notifications without sending"]
+    fn wait_for_both_messengers() -> Result<()> {
+        use crate::integrations::{has_new_card, messenger_ids};
+        let mut ids = messenger_ids().ok_or_else(missing)?;
+        let start = std::time::Instant::now();
+        let mut observed = [false; 2];
+        eprintln!("Initial counts {:?}", ids.each_ref().map(Vec::len));
+        while start.elapsed().as_secs() < 60 {
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            let next = messenger_ids().ok_or_else(missing)?;
+            if has_new_card(&ids, &next) {
+                for (i, present) in probe_messaging()?.into_iter().enumerate() {
+                    observed[i] |= present;
+                }
+                if observed == [true, true] {
+                    return Ok(());
+                }
+            }
+            ids = next;
+        }
+        for (i, present) in probe_messaging()?.into_iter().enumerate() {
+            observed[i] |= present;
+        }
+        assert_eq!(
+            observed,
+            [true, true],
+            "No verified pair of live reply fields during the observation window"
+        );
+        Ok(())
+    }
+
+    fn probe_messaging() -> Result<[bool; 2]> {
+        eprintln!(
+            "Windows notification history counts (WhatsApp, Telegram) = {:?}",
+            crate::integrations::messenger_ids().map(|ids| ids.each_ref().map(Vec::len))
+        );
         let targets = replies(Some("RustBar test"))?;
+        let mut ready = [false; 2];
         for app in [
             "WhatsApp",
             "Telegram",
@@ -943,14 +1139,22 @@ mod tests {
                 matches.len()
             );
             if matches.len() == 1 && markers == 1 {
-                let target = prepare(matches[0])?;
+                let Ok(target) = prepare(matches[0]) else {
+                    eprintln!("{app}: reply control unavailable");
+                    continue;
+                };
                 assert!(target.lines.iter().any(|l| l.trim() == "RustBar test"));
+                match app {
+                    "WhatsApp" => ready[0] = true,
+                    "Telegram" => ready[1] = true,
+                    _ => {}
+                }
                 eprintln!("{app}: native reply control verified; no message sent")
             } else if matches!(app, "WhatsApp" | "Telegram") {
                 eprintln!("{app}: SKIPPED, no unique self-chat marker");
             }
         }
-        Ok(())
+        Ok(ready)
     }
 }
 

@@ -1,6 +1,9 @@
 #![windows_subsystem = "windows"]
 mod boards;
 mod desktop;
+mod downloads;
+mod dynamics;
+mod groups;
 mod i18n;
 mod launcher;
 mod media;
@@ -43,9 +46,9 @@ struct Bar {
     host: Option<native_tray::Host>,
     auto_tray: bool,
     local_icons: bool,
-    media: std::sync::mpsc::Sender<u8>,
+    media: std::sync::mpsc::Sender<media::Command>,
     track: media::Track,
-    levels: meter::Meter,
+    levels: Option<meter::Meter>,
     notifications: Vec<(String, String)>,
     unread: bool,
     last_notice: Option<Instant>,
@@ -104,8 +107,27 @@ impl Bar {
                 let update = updates.try_recv().ok();
                 if event == 0 && update.is_none() {
                     let _ = this.update(cx, |s, cx| {
-                        animate = s.animate_levels();
-                        s.levels.enable(animate);
+                        if s.auto_tray
+                            && s.external_tray()
+                            && !s.tools.inspecting
+                            && !s.tools.opening_menu
+                            && s.tools.catalog.metadata_changed(Instant::now())
+                        {
+                            s.read_tray(None, cx);
+                        }
+                        if s.tools
+                            .island
+                            .transient
+                            .is_some_and(|end| Instant::now() >= end)
+                        {
+                            s.close_island();
+                            cx.notify()
+                        }
+                        s.update_visibility(cx);
+                        animate = !s.tools.tucked && s.animate_levels();
+                        if let Some(meter) = &s.levels {
+                            meter.enable(animate);
+                        }
                         if animate || (s.expanded && s.tab == 8 && !s.tools.sessions.is_empty()) {
                             cx.notify()
                         }
@@ -163,6 +185,12 @@ impl Bar {
         })
         .detach();
         cx.spawn(async move |this, cx| {
+            #[cfg(feature = "visual-tests")]
+            if std::env::args().any(|a| a == "--visual-test")
+                && std::env::args().any(|a| a == "--island-reel")
+            {
+                return;
+            }
             let mut monitor = Monitor::default();
             let mut refresh = true;
             let executor = cx.background_executor().clone();
@@ -225,7 +253,26 @@ impl Bar {
                             bar.ram_history[39] = snapshot.ram.min(100) as u8;
                             bar.sample_count = (bar.sample_count + 1).min(40);
                         }
+                        bar.tools.agents = bar
+                            .tools
+                            .sessions
+                            .iter_mut()
+                            .enumerate()
+                            .filter_map(|(i, session)| session.agent(i))
+                            .collect();
                         bar.state = snapshot;
+                        #[cfg(feature = "visual-tests")]
+                        if !bar.tools.sample_windows.is_empty() {
+                            bar.state.tasks = groups::samples();
+                        }
+                        bar.tools.groups.refresh(&bar.state.tasks);
+                        let count = if bar.tab == 13 {
+                            bar.overview_indices().len()
+                        } else {
+                            0
+                        };
+                        bar.tools.groups.cursor =
+                            bar.tools.groups.cursor.min(count.saturating_sub(1));
                         bar.page = bar.page.min(bar.results().len().saturating_sub(1) / 5);
                         let running = matches!(bar.focus, Focus::Running(_));
                         bar.focus.tick(Instant::now());
@@ -238,6 +285,7 @@ impl Bar {
                             bar.screens = screens;
                             bar.prefs.screen %= bar.screens.len();
                         }
+                        bar.sync_displays(cx);
                         let refresh_layout = bar
                             .takeover
                             .as_ref()
@@ -276,14 +324,98 @@ impl Bar {
             })
             .detach();
         }
-        if std::env::args().any(|a| a == "--verify-tray") {
+        if std::env::args().any(|a| matches!(a.as_str(), "--verify-tray" | "--test-chats")) {
             cx.spawn(async move |this, cx| {
                 cx.background_executor()
                     .timer(Duration::from_millis(1100))
                     .await;
                 let _ = this.update(cx, |bar, cx| {
-                    if bar.expanded && bar.tab == 9 {
+                    if bar.expanded
+                        && bar.tab == 1
+                        && std::env::args().any(|a| a == "--test-chats")
+                        && !bar.tools.test_chats
+                        && bar.tools.reply.is_none()
+                    {
+                        bar.read_replies(true, cx)
+                    } else if bar.expanded
+                        && bar.tab == 9
+                        && std::env::args().any(|a| a == "--verify-tray")
+                    {
                         bar.inspect_hidden(cx)
+                    }
+                });
+            })
+            .detach();
+        }
+        if !std::env::args().any(|a| {
+            a == "--no-downloads" || (cfg!(feature = "visual-tests") && a == "--visual-test")
+        }) {
+            cx.spawn(async move |this, cx| {
+                loop {
+                    let Ok((visible, open)) = this.update(cx, |s, _| {
+                        (
+                            !s.expanded && !s.tools.tucked,
+                            s.tools.island.page.is_some(),
+                        )
+                    }) else {
+                        break;
+                    };
+                    if visible {
+                        let snapshot = cx
+                            .background_executor()
+                            .spawn(async { downloads::Inventory::sample() })
+                            .await;
+                        if this
+                            .update(cx, |s, cx| {
+                                let previous = s
+                                    .tools
+                                    .downloads
+                                    .items
+                                    .get(s.tools.island.transfer)
+                                    .map(|d| (d.bits, d.key.clone()));
+                                s.tools.downloads.replace(snapshot);
+                                s.tools.island.transfer = previous
+                                    .and_then(|(bits, key)| {
+                                        s.tools
+                                            .downloads
+                                            .items
+                                            .iter()
+                                            .position(|d| d.bits == bits && d.key == key)
+                                    })
+                                    .unwrap_or_default();
+                                cx.notify();
+                            })
+                            .is_err()
+                        {
+                            break;
+                        }
+                    }
+                    cx.background_executor()
+                        .timer(Duration::from_secs(if open { 2 } else { 6 }))
+                        .await;
+                }
+            })
+            .detach();
+        }
+        let initial_activity = std::env::args().find_map(|arg| match arg.as_str() {
+            "--island-downloads" => Some(dynamics::Activity::Downloads),
+            "--island-agents" => Some(dynamics::Activity::Agents),
+            "--island-power" => Some(dynamics::Activity::Power),
+            "--island-live" => Some(dynamics::Activity::Live),
+            _ => None,
+        });
+        if !expanded && (initial_activity.is_some() || std::env::args().any(|a| a == "--island")) {
+            cx.spawn(async move |this, cx| {
+                cx.background_executor()
+                    .timer(Duration::from_millis(850))
+                    .await;
+                let _ = this.update(cx, |s, cx| {
+                    if !s.expanded && s.tools.island.page.is_none() {
+                        s.toggle_island();
+                        if let Some(page) = initial_activity {
+                            s.select_live_activity(page)
+                        }
+                        cx.notify()
                     }
                 });
             })
@@ -301,6 +433,23 @@ impl Bar {
         if std::env::args().any(|a| a == "--visual-test") {
             cx.spawn_in(window, async move |this, cx| {
                 cx.background_executor().timer(Duration::from_secs(2)).await;
+                if std::env::args().any(|a| a == "--sample-windows") {
+                    let images = cx
+                        .background_executor()
+                        .spawn(async {
+                            [3, 2, 5, 4, 0, 1]
+                                .into_iter()
+                                .filter_map(|n| workbench::landscape(None, n))
+                                .collect::<Vec<_>>()
+                        })
+                        .await;
+                    let _ = this.update_in(cx, |s, _, cx| {
+                        s.tools.sample_windows = images;
+                        s.state.tasks = groups::samples();
+                        s.tools.groups.refresh(&s.state.tasks);
+                        cx.notify()
+                    });
+                }
                 let _ = this.update_in(cx, |s, _, cx| {
                     if std::env::args().any(|a| a == "--visual-media") {
                         s.track = media::Track {
@@ -318,6 +467,211 @@ impl Bar {
                     }
                     cx.notify()
                 });
+                if std::env::args().any(|a| a == "--island-reel") {
+                    use dynamics::Activity;
+                    use std::io::Write;
+                    let live = std::env::args().any(|a| a == "--live-reel");
+                    let samples = cx
+                        .background_executor()
+                        .spawn(async {
+                            let base = std::env::var("SystemRoot").unwrap();
+                            [
+                                "explorer.exe",
+                                "System32\\cmd.exe",
+                                "System32\\notepad.exe",
+                                "System32\\Taskmgr.exe",
+                                "System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+                                "System32\\mstsc.exe",
+                                "System32\\charmap.exe",
+                            ]
+                            .map(|name| desktop::pin_icon(&format!("{base}\\{name}")))
+                        })
+                        .await;
+                    let _ = this.update_in(cx, |s, _, cx| {
+                        s.tools.island.select(Activity::Media);
+                        s.track.playing = true;
+                        s.state.time = "20:48".into();
+                        s.state.date = "30 / 12".into();
+                        s.notifications.clear();
+                        s.note(s.tr("Ready to reply").into());
+                        s.note(s.tr("Focus complete").into());
+                        s.unread = false;
+                        s.focus = Focus::Paused(Duration::from_secs(682));
+                        s.prefs.pins = (0..4).map(|i| format!("Preview {i}")).collect();
+                        s.icons = samples[..4].to_vec();
+                        s.state.tasks = groups::samples();
+                        for (i, t) in s.state.tasks.iter_mut().enumerate() {
+                            t.icon = samples[[4, 5, 4, 5, 6, 6][i]].clone();
+                        }
+                        s.tools.groups.refresh(&s.state.tasks);
+                        s.place();
+                        cx.notify()
+                    });
+                    cx.background_executor()
+                        .timer(Duration::from_millis(450))
+                        .await;
+                    let mut stream = std::io::BufWriter::new(
+                        std::fs::File::create("target/island.rgba").unwrap(),
+                    );
+                    let mut mask: Vec<bool> = vec![];
+                    for frame in 0..if live { 384usize } else { 240usize } {
+                        let ok = this.update_in(cx, |s, w, cx| {
+                            if s.expanded
+                                || s.auto_tray
+                                || s.local_icons
+                                || s.tools.island.page.is_none()
+                            {
+                                return false;
+                            }
+                            s.tools.demo_frame = frame;
+                            s.track.elapsed = 102 + frame as u64 / 24;
+                            if live {
+                                s.tools.island.select(
+                                    [
+                                        Activity::Live,
+                                        Activity::Downloads,
+                                        Activity::Power,
+                                        Activity::Agents,
+                                        Activity::Live,
+                                        Activity::Power,
+                                        Activity::Agents,
+                                        Activity::Live,
+                                    ][frame / 48],
+                                );
+                                s.tools.island.agent = usize::from(frame >= 288);
+                                let pct = 28 + (frame as u64 * 61) / 384;
+                                s.tools.downloads.items = vec![
+                                    downloads::Transfer {
+                                        key: "sample".into(),
+                                        name: "Atlas-Studio.zip".into(),
+                                        bytes: 1_048_576 * pct * 8,
+                                        total: Some(1_048_576 * 800),
+                                        rate: 32. * 1_048_576.,
+                                        state: "Downloading",
+                                        bits: true,
+                                    },
+                                    downloads::Transfer {
+                                        key: "sample2".into(),
+                                        name: "Field-notes.pdf".into(),
+                                        bytes: 2048000,
+                                        total: None,
+                                        rate: 0.,
+                                        state: "Partial file",
+                                        bits: false,
+                                    },
+                                ];
+                                s.tools.controls.battery = Some(68 + (frame / 120) as u8);
+                                s.tools.controls.power = Some("Plugged in");
+                                s.tools.controls.charging = true;
+                                s.tools.agents = ["Codex", "Claude"]
+                                    .into_iter()
+                                    .enumerate()
+                                    .map(|(slot, name)| console::Agent {
+                                        slot,
+                                        name,
+                                        elapsed: if slot == 0 { 317 } else { 155 }
+                                            + frame as u64 / 24,
+                                        ended: false,
+                                        output: true,
+                                        history: std::array::from_fn(|i| {
+                                            (((i * 19 + frame / 3 + slot * 7) as f32 * 0.71)
+                                                .sin()
+                                                .abs()
+                                                * 80.)
+                                                as u8
+                                                + 10
+                                        }),
+                                    })
+                                    .collect();
+                                s.focus = Focus::Running(
+                                    Instant::now() + Duration::from_secs(682 - frame as u64 / 24),
+                                );
+                            } else {
+                                s.tools.island.select(
+                                    [
+                                        Activity::Media,
+                                        Activity::Focus,
+                                        Activity::System,
+                                        Activity::Alerts,
+                                        Activity::Media,
+                                    ][frame / 48],
+                                );
+                            }
+                            s.history = std::array::from_fn(|i| {
+                                let u = i as f32 + frame as f32 / 12.;
+                                (38. + 12. * (u * 0.35).sin()
+                                    + 7. * (u * 1.3).sin()
+                                    + 28. * (-0.15 * (u - 31.).powi(2)).exp())
+                                    as u8
+                            });
+                            s.ram_history = std::array::from_fn(|i| {
+                                let u = i as f32 + frame as f32 / 16.;
+                                (50. + 6. * (u * 0.19).cos() + 4. * (u * 0.6).sin()) as u8
+                            });
+                            s.state.usage = Some(s.history[39]);
+                            s.state.ram = u32::from(s.ram_history[39]);
+                            let position =
+                                3. - 3. * (frame as f32 * std::f32::consts::TAU / 120.).cos();
+                            let slot = position.round() as usize;
+                            s.tools.lens.point(slot, position - slot as f32);
+                            cx.notify();
+                            let mut pixels = w.render_to_image().expect("Render island");
+                            if frame == 0 {
+                                desktop::check_islands(s.id, w.scale_factor());
+                                mask = desktop::island_mask(s.id, pixels.width(), pixels.height());
+                                std::fs::write(
+                                    "target/island-size.txt",
+                                    format!("{}x{}", pixels.width(), pixels.height()),
+                                )
+                                .unwrap();
+                            }
+                            if mask.len() != pixels.width() as usize * pixels.height() as usize {
+                                return false;
+                            }
+                            let width = pixels.width();
+                            let height = pixels.height();
+                            for (x, y, px) in pixels.enumerate_pixels_mut() {
+                                if !mask[(x + y * width) as usize] {
+                                    let u = x as f32 / width as f32;
+                                    let v = y as f32 / height as f32;
+                                    let glint = 0.5 + 0.5 * (u * 7. + v * 2.).sin();
+                                    let light = 1. - v * 0.48;
+                                    *px = image::Rgba([
+                                        ((34. + 28. * glint) * light) as u8,
+                                        ((43. + 10. * (1. - glint)) * light) as u8,
+                                        ((78. + 14. * glint) * light) as u8,
+                                        255,
+                                    ]);
+                                }
+                            }
+                            if live && frame % 48 == 32 {
+                                pixels
+                                    .save(format!("target/live{}-preview.png", frame / 48))
+                                    .unwrap()
+                            }
+                            if frame == 28 && live {
+                                pixels.save("target/live-preview.png").unwrap()
+                            }
+                            if frame == 28 && !live {
+                                pixels.save("target/island-preview.png").unwrap()
+                            }
+                            stream.write_all(pixels.as_raw()).unwrap();
+                            true
+                        });
+                        if !matches!(ok, Ok(true)) {
+                            break;
+                        }
+                        cx.background_executor()
+                            .timer(Duration::from_millis(35))
+                            .await;
+                    }
+                    stream.flush().unwrap();
+                    let _ = this.update_in(cx, |_, _, cx| cx.quit());
+                    return;
+                }
+                if std::env::args().any(|a| a == "--test-chats") {
+                    cx.background_executor().timer(Duration::from_secs(5)).await;
+                }
                 if std::env::args().any(|a| a == "--command-reel") {
                     use std::io::Write;
                     let mut output = std::io::BufWriter::new(
@@ -394,6 +748,7 @@ impl Bar {
                     use std::io::Write;
                     let mut out =
                         std::io::BufWriter::new(std::fs::File::create("target/reel.rgba").unwrap());
+                    let player = std::env::args().any(|a| a == "--player-reel");
                     for frame in 0..252usize {
                         let ok = this.update_in(cx, |s, w, cx| {
                             if !matches!(s.tab, 11 | 12)
@@ -403,26 +758,35 @@ impl Bar {
                             {
                                 return false;
                             }
-                            if frame == 149 || frame == 220 {
-                                s.tab = if frame == 149 { 12 } else { 11 };
-                                s.reconcile_tray(cx);
-                            }
-                            if frame == 185 {
-                                s.tools.tray_filter = 2
-                            }
-                            if frame == 207 {
-                                s.tools.tray_filter = 0
-                            }
-                            s.tools.demo_frame = frame;
-                            s.tools.music = (22..106).contains(&frame);
-                            s.tools.agenda = (106..139).contains(&frame);
-                            s.track.playing = frame < 99;
-                            s.track.elapsed = 102 + frame.min(99) as u64 / 24;
-                            if frame == 49 {
-                                s.note(s.tr("Focus complete").into())
-                            }
-                            if frame == 106 {
-                                s.last_notice = None
+                            if player {
+                                s.tools.music = true;
+                                s.tools.demo_frame = frame;
+                                s.track.playing = true;
+                                s.track.elapsed = 102 + frame as u64 / 24;
+                                s.prefs.radial_player = (107..184).contains(&frame);
+                            } else {
+                                if frame == 149 || frame == 220 {
+                                    s.tab = if frame == 149 { 12 } else { 11 };
+                                    s.reconcile_tray(cx);
+                                }
+                                if frame == 185 {
+                                    s.tools.tray_filter = 2
+                                }
+                                if frame == 207 {
+                                    s.tools.tray_filter = 0
+                                }
+                                s.tools.demo_frame = frame;
+                                s.prefs.radial_player = (77..106).contains(&frame);
+                                s.tools.music = (22..106).contains(&frame);
+                                s.tools.agenda = (106..139).contains(&frame);
+                                s.track.playing = frame < 99;
+                                s.track.elapsed = 102 + frame.min(99) as u64 / 24;
+                                if frame == 49 {
+                                    s.note(s.tr("Focus complete").into())
+                                }
+                                if frame == 106 {
+                                    s.last_notice = None
+                                }
                             }
                             cx.notify();
                             let pixels = w.render_to_image().expect("Render compact panel");
@@ -448,7 +812,10 @@ impl Bar {
                     return;
                 }
                 cx.background_executor().timer(Duration::from_secs(3)).await;
-                if std::env::args().any(|a| a == "--audit-reel") {
+                let routes = std::env::args().any(|a| a == "--routes-reel");
+                let arrange = std::env::args().any(|a| a == "--arrange-reel")
+                    && std::env::args().any(|a| a == "--visual-tray");
+                if arrange || routes || std::env::args().any(|a| a == "--audit-reel") {
                     use std::io::Write;
                     let mut output = std::io::BufWriter::new(
                         std::fs::File::create("target/audit.rgba").unwrap(),
@@ -457,11 +824,18 @@ impl Bar {
                         let ok = this.update_in(cx, |s, w, cx| {
                             if s.tab != 9
                                 || !s.expanded
-                                || !s.tools.audit_visible
-                                || s.tools.checked_only
-                                || s.tools.inspection.is_none()
+                                || (!routes
+                                    && !arrange
+                                    && (!s.tools.audit_visible
+                                        || s.tools.checked_only
+                                        || s.tools.inspection.is_none()))
                             {
                                 return false;
+                            }
+                            if arrange && s.tools.arranging {
+                                s.preview_arrangement(frame, cx)
+                            } else if routes {
+                                s.tools.tray_filter = [7, 1, 2, 7][frame / 36];
                             }
                             cx.notify();
                             let pixels = w.render_to_image().expect("Render verification panel");
@@ -495,12 +869,17 @@ impl Bar {
                     if (!s.expanded && !s.auto_tray && !s.local_icons)
                         || s.expanded
                             && ((s.tab == 9 && s.tools.audit_visible)
+                                || (s.tab == 1
+                                    && s.tools.test_chats
+                                    && !s.tools.scanning
+                                    && s.tools.reply.is_none())
                                 || s.tab == 11
                                 || (s.tab == 3 && s.query == "/")
+                                || (s.tab == 13 && !s.tools.sample_windows.is_empty())
                                 || s.tab == 5
                                 || (matches!(s.tab, 9 | 12) && !s.auto_tray && !s.local_icons))
                     {
-                        if !s.expanded {
+                        if !s.expanded && !s.tools.tucked {
                             desktop::check_islands(s.id, w.scale_factor());
                         }
                         let frame = w.render_to_image().expect("Render test image");
@@ -515,6 +894,10 @@ impl Bar {
                             .to_image()
                             .save(if !s.expanded {
                                 "target/dock-preview.png"
+                            } else if s.tab == 13 {
+                                "target/windows-preview.png"
+                            } else if s.tab == 1 {
+                                "target/chat-preview.png"
                             } else if s.tab == 12 {
                                 "target/pocket-preview.png"
                             } else if s.tab == 11 {
@@ -527,6 +910,8 @@ impl Bar {
                                 }
                             } else if s.tab == 3 {
                                 "target/commands-preview.png"
+                            } else if s.tab == 9 && s.tools.arranging {
+                                "target/arrange-preview.png"
                             } else if s.tab == 9 && s.tools.audit_visible {
                                 "target/inspector-preview.png"
                             } else if s.tab == 9 {
@@ -549,6 +934,7 @@ impl Bar {
         keyboard.focus(window, cx);
         Self {
             tools: workbench::Tools {
+                arranging: std::env::args().any(|a| a == "--arrange-tray"),
                 music: std::env::args().any(|a| a == "--media"),
                 agenda: std::env::args().any(|arg| arg == "--agenda"),
                 tray_tiles: (0..44).map(|_| Default::default()).collect(),
@@ -578,8 +964,14 @@ impl Bar {
                 12
             } else if desktop::GLANCE.get() {
                 11
-            } else if std::env::args().any(|a| matches!(a.as_str(), "--tray" | "--verify-tray")) {
+            } else if std::env::args()
+                .any(|a| matches!(a.as_str(), "--tray" | "--verify-tray" | "--arrange-tray"))
+            {
                 9
+            } else if std::env::args().any(|a| a == "--test-chats") {
+                1
+            } else if std::env::args().any(|a| a == "--overview") {
+                13
             } else if std::env::args().any(|a| a == "--boards") {
                 4
             } else {
@@ -595,7 +987,10 @@ impl Bar {
             host,
             media,
             track: Default::default(),
-            levels: meter::Meter::start(),
+            levels: (!std::env::args().any(|a| {
+                a == "--no-audio" || (cfg!(feature = "visual-tests") && a == "--visual-test")
+            }))
+            .then(meter::Meter::start),
             notifications: vec![],
             unread: false,
             last_notice: None,
@@ -614,7 +1009,8 @@ impl Bar {
         if std::env::args().any(|a| a == "--visual-test") {
             return false;
         }
-        self.track.playing
+        self.levels.is_some()
+            && self.track.playing
             && self.prefs.motion
             && ((!self.expanded && self.prefs.widgets[2])
                 || (self.expanded
@@ -633,7 +1029,10 @@ impl Bar {
             }));
         }
         if self.animate_levels() {
-            self.levels.levels()
+            self.levels
+                .as_ref()
+                .map(meter::Meter::levels)
+                .unwrap_or_default()
         } else {
             Default::default()
         }
@@ -663,6 +1062,24 @@ impl Bar {
         cx: &mut gpui::Context<Self>,
     ) {
         let key = &event.keystroke;
+        if let Some(page) = self.tools.island.page {
+            match key.key.as_str() {
+                "escape" => self.close_island(),
+                "left" | "right" => self.select_live_activity(page.next(key.key == "right")),
+                _ => return,
+            }
+            cx.notify();
+            return;
+        }
+        if self.expanded
+            && self.tab == 13
+            && !key.modifiers.control
+            && !key.modifiers.alt
+            && !key.modifiers.platform
+        {
+            self.overview_key(&key.key, cx);
+            return;
+        }
         if self.expanded && self.tab == 11 && self.tools.music && key.key == "escape" {
             self.tools.music = false;
             cx.notify();
@@ -704,8 +1121,16 @@ impl Bar {
         {
             self.open_tab(3)
         }
+        if self.tab == 9 && self.tools.arranging {
+            if key.key == "escape" {
+                self.tools.arranging = false;
+                cx.notify()
+            }
+            return;
+        }
         if self.tab == 9 && self.tools.audit_visible {
             if key.key == "escape" {
+                self.tools.arranging = false;
                 self.tools.audit_visible = false;
                 cx.notify()
             }
@@ -844,6 +1269,8 @@ impl Bar {
             self.toggle()
         }
         self.tools.reply = None;
+        self.tools.watch_until = None;
+        self.tools.stored_chats = None;
         self.tools.test_chats = false;
         self.tools.targets.clear();
         self.tools.clips.clear();
@@ -851,10 +1278,13 @@ impl Bar {
         self.tools.clip_epoch += 1;
         let resize = matches!(self.tab, 11 | 12) != matches!(index, 11 | 12);
         self.tab = index;
+        self.tools.groups.selected = None;
+        self.tools.groups.cursor = 0;
         self.tools.cursor = 0;
         if resize {
             self.place()
         }
+        self.tools.arranging = false;
         self.tools.audit_visible = false;
         self.tools.tray_page = 0;
         self.tools.tray_filter = 0;
@@ -874,13 +1304,19 @@ impl Bar {
         self.workspace.picker = None;
         self.workspace.confirm = false;
         self.tools.reply = None;
+        self.tools.watch_until = None;
+        self.tools.stored_chats = None;
         self.tools.test_chats = false;
         self.tools.targets.clear();
         self.tools.clips.clear();
         self.tools.notices.clear();
         self.tools.clip_epoch += 1;
+        self.tools.arranging = false;
         self.tools.audit_visible = false;
+        self.tools.island = Default::default();
         self.expanded = !self.expanded;
+        self.tools.tucked = false;
+        self.tools.hide_since = None;
         self.tab = 5;
         self.selected = None;
         self.preview.borrow_mut().clear();
@@ -902,6 +1338,7 @@ impl Bar {
         for tile in &self.tools.tray_tiles {
             tile.borrow_mut().clear()
         }
+        self.tools.arranging = false;
         self.tools.audit_visible = false;
         self.tools.tray_page = 0;
         self.tools.tray_filter = 0;
@@ -927,6 +1364,9 @@ impl Bar {
         taskbar::Lease::standalone(self.screens[0])
     }
     fn change_mode(&mut self) {
+        self.tools.island = Default::default();
+        self.tools.tucked = false;
+        self.tools.hide_since = None;
         if self.takeover.is_some() {
             self.takeover = None;
             self.top = self.prefs.top
@@ -936,7 +1376,37 @@ impl Bar {
         }
         self.place()
     }
+    fn update_visibility(&mut self, cx: &mut gpui::Context<Self>) {
+        let enabled = self.prefs.hide_mode != 0
+            && self.takeover.is_none()
+            && !self.expanded
+            && self.tools.island.page.is_none();
+        let should_hide = enabled
+            && desktop::dock_obstructs(
+                self.screens[self.prefs.screen % self.screens.len()],
+                self.top,
+                self.prefs.hide_mode,
+                self.tools.tucked,
+            );
+        if !should_hide {
+            self.tools.hide_since = None
+        }
+        let hidden = should_hide
+            && self
+                .tools
+                .hide_since
+                .get_or_insert_with(Instant::now)
+                .elapsed()
+                >= Duration::from_millis(950);
+        if hidden != self.tools.tucked {
+            self.tools.tucked = hidden;
+            self.place();
+            cx.notify()
+        }
+    }
     fn place(&self) {
+        desktop::ISLAND.set(self.tools.island.page.map(|_| self.top));
+        desktop::TUCKED.set(self.tools.tucked && self.takeover.is_none() && !self.expanded);
         desktop::GLANCE.set(self.expanded && matches!(self.tab, 11 | 12));
         taskbar::AREA.set(self.takeover.as_ref().map(|t| t.bounds));
         if self
@@ -968,6 +1438,18 @@ impl Bar {
         self.tools.notice_id = self.tools.notice_id.wrapping_add(1);
         self.last_notice = Some(Instant::now());
         self.unread = self.tab != 1 || !self.expanded;
+        self.flash_activity(dynamics::Activity::Alerts);
+    }
+    fn flash_activity(&mut self, activity: dynamics::Activity) {
+        if self.prefs.island_popups
+            && !self.expanded
+            && !self.tools.tucked
+            && (self.tools.island.page.is_none() || self.tools.island.transient.is_some())
+        {
+            self.tools.island.select(activity);
+            self.tools.island.transient = Some(Instant::now() + Duration::from_secs(6));
+            self.place()
+        }
     }
     fn pin(&mut self, path: String) {
         if let Some(i) = self.prefs.pins.iter().position(|p| *p == path) {
@@ -1016,10 +1498,21 @@ fn main() {
         || std::env::args().any(|a| {
             matches!(a.as_str(), "--launcher" | "--commands")
                 || a == "--panel"
+                || a == "--test-chats"
+                || a == "--overview"
                 || a == "--boards"
-                || matches!(a.as_str(), "--tray" | "--verify-tray")
+                || matches!(a.as_str(), "--tray" | "--verify-tray" | "--arrange-tray")
         });
     let mut prefs = Settings::load();
+    if std::env::args().any(|a| a == "--all-displays") {
+        prefs.all_displays = true
+    }
+    if std::env::args().any(|a| a == "--auto-hide") {
+        prefs.hide_mode = 2
+    }
+    if std::env::args().any(|a| a == "--show-dock") {
+        prefs.hide_mode = 0
+    }
     if std::env::args().any(|a| a == "--coast") {
         prefs.choose_scene(2)
     }
@@ -1046,7 +1539,7 @@ fn main() {
         let (x, y, w, h, s) = desktop::geometry(expanded, top, screen);
         let unit = |v: i32| px(v as f32 / s);
         let bounds = Bounds::new(point(unit(x), unit(y)), size(unit(w), unit(h)));
-        cx.on_window_closed(|cx, _| cx.quit()).detach();
+
         cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -1059,6 +1552,13 @@ fn main() {
                 ..Default::default()
             },
             move |window, cx| {
+                let main_id = gpui::Window::window_handle(window).window_id();
+                cx.on_window_closed(move |cx, id| {
+                    if id == main_id {
+                        cx.quit()
+                    }
+                })
+                .detach();
                 window.set_window_title("RustBar");
                 let RawWindowHandle::Win32(handle) =
                     HasWindowHandle::window_handle(window).unwrap().as_raw()

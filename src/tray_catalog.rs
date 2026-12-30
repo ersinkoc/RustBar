@@ -30,6 +30,9 @@ impl Mode {
 pub struct Catalog {
     pub explorer: Vec<Item>,
     pub snapshots: Vec<Item>,
+    pub watch: Option<crate::overflow::Watch>,
+    pub watch_after: Option<std::time::Instant>,
+    pub probes: Vec<crate::overflow::LiveKey>,
     pub next_scan: Option<std::time::Instant>,
     pub generation: u64,
     pub scanning: bool,
@@ -40,9 +43,33 @@ impl Catalog {
         self.generation = self.generation.wrapping_add(1);
         self.explorer.clear();
         self.snapshots.clear();
+        self.probes.clear();
+        self.watch = None;
+        self.watch_after = None;
         self.next_scan = None;
         self.scanning = false;
         self.failed = false;
+    }
+    pub fn metadata_changed(&mut self, now: std::time::Instant) -> bool {
+        if self.scanning || self.watch_after.is_some_and(|t| t > now) {
+            return false;
+        }
+        if self.watch.is_none() {
+            self.watch = crate::overflow::Watch::open();
+        }
+        match self.watch.as_ref().and_then(|w| w.changed()) {
+            Some(true) => {
+                self.watch_after = Some(now + std::time::Duration::from_secs(2));
+                self.next_scan = None;
+                true
+            }
+            Some(false) => false,
+            None => {
+                self.watch = None;
+                self.watch_after = Some(now + std::time::Duration::from_secs(30));
+                false
+            }
+        }
     }
     pub fn finish(&mut self, generation: u64, items: Option<Vec<Item>>) -> bool {
         if generation != self.generation {

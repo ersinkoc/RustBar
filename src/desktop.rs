@@ -21,6 +21,7 @@ pub struct Task {
     pub icon: Option<Arc<RenderImage>>,
     pub active: bool,
     pub minimized: bool,
+    pub monitor: Option<RECT>,
 }
 
 #[derive(Default)]
@@ -129,6 +130,15 @@ unsafe extern "system" fn collect(h: HWND, data: LPARAM) -> BOOL {
                 icon: None,
                 active: false,
                 minimized: IsIconic(h).as_bool(),
+                monitor: {
+                    let mut info = MONITORINFO {
+                        cbSize: size_of::<MONITORINFO>() as u32,
+                        ..Default::default()
+                    };
+                    GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mut info)
+                        .as_bool()
+                        .then_some(info.rcWork)
+                },
             });
         }
         BOOL(1)
@@ -317,11 +327,51 @@ pub fn screens() -> Vec<Screen> {
 // Keep the actual input region aligned with the three floating surfaces.
 thread_local! {pub static GLANCE:std::cell::Cell<bool>=const{std::cell::Cell::new(false)};}
 pub const LEFT: f32 = 246.;
+pub const ISLAND_HEIGHT: f32 = 236.;
+pub const ISLAND_WIDTH: f32 = 592.;
+thread_local! {pub static ISLAND:std::cell::Cell<Option<bool>>=const{std::cell::Cell::new(None)};}
+thread_local! {pub static TUCKED:std::cell::Cell<bool>=const{std::cell::Cell::new(false)};}
+
+pub fn dock_obstructs(screen: Screen, top: bool, mode: usize, hidden: bool) -> bool {
+    let (x, y, w, h, scale) = geometry(false, top, screen);
+    let mut pointer = POINT::default();
+    unsafe {
+        if GetCursorPos(&mut pointer).is_err() {
+            return false;
+        }
+        let near = if hidden {
+            let radius = (110. * scale) as i32;
+            (pointer.x - x - w / 2).abs() <= radius
+                && if top {
+                    (screen.work.top..=y + h).contains(&pointer.y)
+                } else {
+                    (y..=screen.work.bottom).contains(&pointer.y)
+                }
+        } else {
+            (x..=x + w).contains(&pointer.x) && (y..=y + h).contains(&pointer.y)
+        };
+        if near {
+            return false;
+        }
+        if mode == 2 {
+            return true;
+        }
+        let active = GetForegroundWindow();
+        let mut r = RECT::default();
+        owner(active) != std::process::id()
+            && IsZoomed(active).as_bool()
+            && GetWindowRect(active, &mut r).is_ok()
+            && (r.left..r.right).contains(&(x + w / 2))
+            && (r.top..r.bottom).contains(&(y + h / 2))
+    }
+}
+
 pub const RIGHT: f32 = 298.;
 pub const GAP: f32 = 12.;
 fn shape(hwnd: HWND, w: i32, h: i32, scale: f32, expanded: bool, full: bool) {
     unsafe {
-        if full && !GLANCE.get() {
+        let island = ISLAND.get().filter(|_| !expanded);
+        if full && !GLANCE.get() && island.is_none() {
             let _ = SetWindowRgn(hwnd, None, true);
             return;
         }
@@ -334,7 +384,33 @@ fn shape(hwnd: HWND, w: i32, h: i32, scale: f32, expanded: bool, full: bool) {
         let x = origin.x - frame.left;
         let y = origin.y - frame.top;
         let scaled = |f: f32| (scale * f).round() as i32;
-        let split = !expanded && w >= scaled(850.);
+        if TUCKED.get() && !expanded && !full {
+            let half = scaled(68.);
+            let mid = x + w / 2;
+            let cy = y + h / 2;
+            let radius = scaled(8.);
+            let tab = CreateRoundRectRgn(
+                mid - half,
+                cy - radius,
+                mid + half + 1,
+                cy + radius + 1,
+                radius * 2,
+                radius * 2,
+            );
+            if !tab.0.is_null() && SetWindowRgn(hwnd, Some(tab), true) == 0 {
+                let _ = DeleteObject(tab.into());
+            }
+            return;
+        }
+        let panel = if island.is_some() {
+            scaled(ISLAND_HEIGHT)
+        } else {
+            0
+        };
+        let base_y = y;
+        let y = if island == Some(false) { y + panel } else { y };
+        let h = h - panel;
+        let split = !full && !expanded && w >= scaled(850.);
         let inset = if split { scaled(8.) } else { 0 };
         let radius = if split { h - 2 * inset } else { scaled(42.) };
         let make = |start, end| {
@@ -347,19 +423,47 @@ fn shape(hwnd: HWND, w: i32, h: i32, scale: f32, expanded: bool, full: bool) {
                 radius,
             )
         };
-        let region = make(0, if split { scaled(LEFT) } else { w });
+        let region = if full && island.is_some() {
+            CreateRectRgn(x, y, x + w, y + h)
+        } else {
+            make(0, if split { scaled(LEFT) } else { w })
+        };
         if region.0.is_null() {
             return;
         }
         if split {
             for part in [
-                make(scaled(LEFT + GAP), w - scaled(RIGHT + GAP)),
+                CreateRoundRectRgn(
+                    x + scaled(LEFT + GAP),
+                    y + scaled(1.),
+                    x + w - scaled(RIGHT + GAP) + 1,
+                    y + h - scaled(1.) + 1,
+                    h,
+                    h,
+                ),
                 make(w - scaled(RIGHT), w),
             ] {
                 if !part.0.is_null() {
                     let _ = CombineRgn(Some(region), Some(region), Some(part), RGN_OR);
                     let _ = DeleteObject(part.into());
                 }
+            }
+        }
+        if let Some(top) = island {
+            let width = scaled(ISLAND_WIDTH).min(w - 2);
+            let left = x + (w - width) / 2;
+            let panel_y = if top { base_y + h + scaled(8.) } else { base_y };
+            let part = CreateRoundRectRgn(
+                left,
+                panel_y,
+                left + width + 1,
+                panel_y + panel - scaled(8.) + 1,
+                scaled(54.),
+                scaled(54.),
+            );
+            if !part.0.is_null() {
+                let _ = CombineRgn(Some(region), Some(region), Some(part), RGN_OR);
+                let _ = DeleteObject(part.into());
             }
         }
         if SetWindowRgn(hwnd, Some(region), true) == 0 {
@@ -386,7 +490,12 @@ pub fn check_islands(id: isize, scale: f32) {
             PtInRegion(
                 region,
                 origin.x - frame.left + x,
-                origin.y - frame.top + client.bottom / 2,
+                origin.y - frame.top
+                    + match ISLAND.get() {
+                        Some(true) => (34. * scale) as i32,
+                        Some(false) => client.bottom - (34. * scale) as i32,
+                        None => client.bottom / 2,
+                    },
             )
             .as_bool()
         };
@@ -471,6 +580,13 @@ pub fn place(id: isize, expanded: bool, top: bool, screen: Screen) {
     } else {
         geometry(expanded, top, screen)
     };
+    let extra = if !expanded && ISLAND.get().is_some() {
+        (ISLAND_HEIGHT * scale).round() as i32
+    } else {
+        0
+    };
+    let y = if top { y } else { y - extra };
+    let h = h + extra;
     unsafe {
         let hwnd = HWND(id as _);
         let mut outer = RECT::default();
@@ -638,5 +754,99 @@ mod tests {
             primary: false,
         };
         assert_eq!(geometry(true, false, screen), (108, 20, 784, 480, 1.));
+    }
+}
+
+#[test]
+#[ignore = "Checks the floating dock hit region on a hidden test window"]
+fn auto_hide_region() {
+    use windows::core::w;
+    unsafe {
+        let h = CreateWindowExW(
+            WS_EX_TOOLWINDOW,
+            w!("STATIC"),
+            w!("RustBar region fixture"),
+            WS_POPUP,
+            0,
+            0,
+            1080,
+            68,
+            None,
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+        let region = CreateRectRgn(0, 0, 0, 0);
+        TUCKED.set(true);
+        shape(h, 1080, 68, 1., false, false);
+        let _ = GetWindowRgn(h, region);
+        let handle = PtInRegion(region, 540, 34).as_bool();
+        let outside = PtInRegion(region, 60, 34).as_bool();
+        TUCKED.set(false);
+        shape(h, 1080, 68, 1., false, false);
+        let _ = GetWindowRgn(h, region);
+        let restored = PtInRegion(region, 60, 34).as_bool();
+        let _ = DeleteObject(region.into());
+        let _ = DestroyWindow(h);
+        assert!(handle && !outside && restored)
+    }
+}
+
+#[cfg(feature = "visual-tests")]
+pub fn island_mask(id: isize, width: u32, height: u32) -> Vec<bool> {
+    unsafe {
+        let h = HWND(id as _);
+        let mut origin = POINT::default();
+        let mut frame = RECT::default();
+        assert!(ClientToScreen(h, &mut origin).as_bool());
+        GetWindowRect(h, &mut frame).unwrap();
+        let region = CreateRectRgn(0, 0, 0, 0);
+        let _ = GetWindowRgn(h, region);
+        let mut mask = Vec::with_capacity(width as usize * height as usize);
+        for y in 0..height as i32 {
+            for x in 0..width as i32 {
+                mask.push(
+                    PtInRegion(region, origin.x - frame.left + x, origin.y - frame.top + y)
+                        .as_bool(),
+                )
+            }
+        }
+        let _ = DeleteObject(region.into());
+        mask
+    }
+}
+#[test]
+#[ignore = "Verifies island hit testing on a hidden disposable window"]
+fn island_region() {
+    use windows::core::w;
+    unsafe {
+        let h = CreateWindowExW(
+            WS_EX_TOOLWINDOW,
+            w!("STATIC"),
+            w!("RustBar island fixture"),
+            WS_POPUP,
+            0,
+            0,
+            1080,
+            304,
+            None,
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+        let region = CreateRectRgn(0, 0, 0, 0);
+        for (top, dock, panel) in [(true, 34, 186), (false, 270, 114)] {
+            ISLAND.set(Some(top));
+            shape(h, 1080, 304, 1., false, false);
+            let _ = GetWindowRgn(h, region);
+            let hit = |x, y| PtInRegion(region, x, y).as_bool();
+            assert!(hit(540, panel) && hit(540, dock) && hit(30, dock));
+            assert!(!hit(30, panel) && !hit(252, dock) && !hit(1000, panel));
+        }
+        ISLAND.set(None);
+        let _ = DeleteObject(region.into());
+        let _ = DestroyWindow(h);
     }
 }
