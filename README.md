@@ -71,7 +71,7 @@ On displays with at least 850 logical pixels of dock space, RustBar uses three r
 
 ![Focus countdown with two transfers and two sample agent sessions](docs/screenshots/island-focus.png)
 
-[Watch the transparent Island animation](docs/screenshots/island-motion.webp) · [Dock performance](docs/DOCK.md)
+[Watch the transparent Island animation](docs/screenshots/island-motion.webp) · [Frame timing](docs/TIMING.md) · [Earlier dock comparison](docs/DOCK.md)
 
 In floating mode, Windows clips the area outside the Island and the gaps between the three dock sections. Clicks in those gaps reach the desktop or window behind RustBar. The panel and controls keep their own colors. The English PNG previews and animated WebP preserve the transparent areas, so a viewer's background can show through.
 
@@ -89,6 +89,10 @@ Click the dock status or launch with --island. The capsule opens above a bottom 
 - **Activity** reads RustBar's in-memory feed. Select the arrow to cycle through earlier items. This feed is separate from Windows Notification Center.
 
 #### Expanded Island
+
+![Island charging preview with an aurora backdrop and four device cards](docs/screenshots/island-power.png)
+
+The transfer, power and agent panels use compact versions of the bundled landscapes. RustBar prepares these textures in the background and shares them across cards. The screenshot uses sample battery and device data.
 
 Use the diagonal arrows or start with `--island-wide`. Pull the small grip away from the dock to expand, or back toward the dock to collapse. Up and Down follow the same direction. Tab opens the lower section and cycles its four views. The top section keeps the selected activity in place.
 
@@ -187,6 +191,8 @@ Use **15 min** for a single alert or mute a source to move its alerts to **Later
 - Expand a current Windows alert and choose **Reply**. RustBar checks for a unique matching source and message, then checks the native reply control. Review the recipient before sending. If the mapping fails, use **Find replies**. **Clear all** clears RustBar's local feed and history. It does not dismiss Windows alerts.
 
 ## Boards
+
+**Layout → Restore** first matches open windows from this session, then matches remaining slots by executable. If a known display disappears, its windows move to the primary work area. The result reports matched and unmatched slots. Window handles and process IDs are never written to the layout.
 
 Select Boards in the dashboard or launch with `--boards`. Studio and Monitor are starting layouts. Create up to 12 named boards with up to 18 cards each. Existing six-card boards keep their order. Use the arrows or Left and Right keys to change pages. Select a board title to rename it. Enter saves and Escape cancels. Deleting a page requires a second click.
 
@@ -347,6 +353,8 @@ cargo test --release --locked signals::read_signals -- --ignored --exact --nocap
 cargo test --release --locked signals::bluetooth_watch -- --ignored --exact --nocapture
 # PowerShell 7, isolated local toolbar and a temporary 128 MiB Shell copy
 .\packaging\test-meeting.ps1
+python scripts/measure-isolated.py --mode meetings
+cargo test --locked --release desktop::restore_duplicate_instances_after_disconnect -- --ignored --exact
 .\packaging\test-copy.ps1
 cargo test --release --locked auto_hide_region -- --ignored --nocapture
 cargo test --release --locked parallel_tray_desktops -- --ignored --nocapture

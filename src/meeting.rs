@@ -169,9 +169,13 @@ impl Host {
         if self.name == "Fixture" {
             let mut title = [0u16; 96];
             let n = unsafe { GetWindowTextW(h, &mut title) };
+            let title = String::from_utf16_lossy(&title[..n.max(0) as usize]);
             return std::env::var("RUSTBAR_MEETING_PID").ok() == Some(pid.to_string())
-                && String::from_utf16_lossy(&title[..n.max(0) as usize])
-                    == format!("RustBar.MeetingFixture-{pid}");
+                && [
+                    format!("RustBar.MeetingFixture-{pid}"),
+                    format!("RustBar.MeetingFixture-{pid}-second"),
+                ]
+                .contains(&title);
         }
         crate::desktop::executable(pid)
             .as_deref()
@@ -378,6 +382,14 @@ impl Meeting {
         self.pending = (!accepted).then(|| (button.clone(), now + Duration::from_secs(5)));
         accepted
     }
+    pub fn select_next(&mut self) {
+        if self.sending {
+            return;
+        }
+        self.selected = (self.selected + 1) % self.calls.len().max(1);
+        self.pending = None;
+        self.status = None;
+    }
     pub fn active(&self) -> Option<&Call> {
         self.calls.get(self.selected)
     }
@@ -575,6 +587,62 @@ mod tests {
             },
         };
         assert_eq!(unique(&[c.clone(), c])[0], None)
+    }
+    #[test]
+    #[ignore = "Requires the two local forms from packaging/test-meeting.ps1 -Pair"]
+    fn concurrent_controls() {
+        use windows::{
+            Win32::Foundation::{LPARAM, WPARAM},
+            core::HSTRING,
+        };
+        let _apt = crate::integrations::Apartment::enter().unwrap();
+        let pid = std::env::var("RUSTBAR_MEETING_PID")
+            .unwrap()
+            .parse::<u32>()
+            .unwrap();
+        let calls = ["", "-second"].map(|suffix| {
+            let title = HSTRING::from(format!("RustBar.MeetingFixture-{pid}{suffix}"));
+            let id = unsafe { FindWindowW(None, &title) }.unwrap().0 as isize;
+            inspect(&Host {
+                id,
+                pid,
+                name: "Fixture",
+            })
+            .expect("Expected a visible local toolbar")
+            .0
+        });
+        let mut m = Meeting {
+            calls: calls.to_vec(),
+            ..Default::default()
+        };
+        let now = Instant::now();
+        let share = Action::Share.slot();
+        assert!(!m.authorize(calls[0].buttons[share].as_ref().unwrap(), now));
+        m.select_next();
+        assert_eq!(m.active(), Some(&calls[1]));
+        assert!(m.pending.is_none());
+        let target = calls[1].buttons[share].as_ref().unwrap();
+        assert!(!m.authorize(target, now));
+        assert!(m.authorize(target, now + Duration::from_millis(100)));
+        assert!(calls[1].host.current());
+        unsafe {
+            PostMessageW(
+                Some(HWND(calls[1].host.id as _)),
+                WM_CLOSE,
+                WPARAM(0),
+                LPARAM(0),
+            )
+            .unwrap();
+        }
+        for _ in 0..100 {
+            if !calls[1].host.current() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        assert!(!calls[1].host.current());
+        assert!(!invoke(&calls[1], target));
+        assert_eq!(inspect(&calls[0].host).unwrap().0, calls[0]);
     }
     #[test]
     #[ignore = "Uses only the local test form created by packaging/test-meeting.ps1"]

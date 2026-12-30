@@ -341,7 +341,7 @@ impl Bar {
                         .child(div().flex_1())
                         .child(label(format!("{} / {n}", i + 1), 12., TEXT)),
                 )
-                .child(bold(t.name.clone(), 19., TEXT).truncate())
+                .child(bold(t.name.clone(), 20., TEXT).truncate())
                 .child(label(progress, 13., TEXT).truncate());
             if let Some(v) = percent {
                 details = details.child(transfer_meter(v))
@@ -593,7 +593,7 @@ impl Bar {
                     r.border_color(rgb(color))
                         .bg(gradient(super::motion::blend(BG, color, 0.28), BG))
                 })
-                .child(super::island::skyline(color, page as usize))
+                .child(self.landscape_tile(page as usize, color))
                 .child(
                     row()
                         .w_full()

@@ -7,11 +7,15 @@ import math
 import statistics
 import sys
 
-dock = "--dock" in sys.argv
+timing = "--timing" in sys.argv
+dock = "--dock" in sys.argv or timing
 project = Path(__file__).resolve().parents[1]
 folder = project / "docs" / "benchmarks" / ("dock-0.3.5" if dock else "island-0.3.4")
 labels = ("before", "after")
 versions = ("0.3.4", "0.3.5") if dock else ("0.3.3", "0.3.4")
+if timing:
+    folder = folder.parent / "timing-0.3.6"
+    versions = ("0.3.5", "0.3.6")
 scenes = ("Dock magnification", "Island expansion", "Island page changes")
 
 
@@ -20,7 +24,7 @@ def collect():
     machine = None
     for label, version in zip(labels, versions):
         for run in range(1, 4):
-            path = project / "target" / (("dock-" if dock else "") + f"{label}-{run}")
+            path = project / "target" / (("timing-" if timing else "dock-" if dock else "") + f"{label}-{run}")
             meta = json.loads(path.with_suffix(".json").read_text(encoding="utf-8-sig"))
             started = meta.pop("time")
             build = meta.pop("build")
@@ -34,7 +38,17 @@ def collect():
                 rows = list(csv.DictReader(file))
             sessions.append(dict(version=version, run=run, build=build, utc=started,
                                  frames=[[int(row[k]) for k in ("phase", "slot", "start_ns", "draw_ns")] for row in rows]))
-    return dict(machine=machine, sessions=sessions)
+            if timing and label == "after":
+                sessions[-1]["wake"] = [int(row["wake_ns"]) for row in rows]
+    data = dict(machine=machine, sessions=sessions)
+    if timing:
+        meta = json.loads((project / "target/timing-60.json").read_text(encoding="utf-8-sig"))
+        if meta["build"] != sessions[-1]["build"] or meta["pins"] != 6:
+            raise ValueError("The 60 Hz control must use the same release candidate")
+        with (project / "target/timing-60.csv").open(encoding="utf-8-sig") as file:
+            data["control"] = [[int(row[k]) for k in ("phase", "slot", "start_ns", "draw_ns", "wake_ns")]
+                               for row in csv.DictReader(file)]
+    return data
 
 
 def summarize(runs, phase):
@@ -57,7 +71,7 @@ record = "--record" in sys.argv
 archive = folder / "traces.json.gz"
 data = collect() if record else json.loads(gzip.decompress(archive.read_bytes()))
 machine = data["machine"]
-print("# Dock magnification · 0.3.5\n" if dock else "# Activity Island performance · 0.3.4\n")
+print("# Frame timing · 0.3.6\n" if timing else "# Dock magnification · 0.3.5\n" if dock else "# Activity Island performance · 0.3.4\n")
 if dock:
     print("Both versions used the same six Windows app pins. No pinned app was launched.\n")
 print(f"Windows {machine['os']} · {machine['cpu'].strip()} · {machine['gpu']['Name']} · "
@@ -78,7 +92,80 @@ for phase, name in enumerate(scenes):
             raise ValueError("Expected three runs of the same binary")
         mid, p95, skip, late = summarize(group, phase)
         print(f"| {name} | {version} | {mid:.3f} | {p95:.3f} | {skip} | {late} | {skip+late} |")
-if dock:
+if timing:
+    print("""
+## Where the frame budget went
+
+Start delay measures the time between the scheduled slot and entering the UI
+callback. It includes the timer, worker scheduling and UI dispatch. A late start
+here means the deadline had already passed when drawing began. The last column
+counts draws that consumed over 8.33 ms on their own.
+
+| Interaction | Build | Start delay p95 ms | Start delay p99 ms | Late starts | Long draws |
+| --- | --- | ---: | ---: | ---: | ---: |""")
+    for phase, name in enumerate(scenes):
+        for version in versions:
+            samples = [(start / 1e6 - slot * 1000 / 120, duration / 1e6)
+                       for run in data["sessions"] if run["version"] == version
+                       for index, slot, start, duration in run["frames"] if index == phase]
+            delays = sorted(t for t, _ in samples)
+            p95, p99 = (delays[math.ceil(q * len(delays)) - 1] for q in (0.95, 0.99))
+            print(f"| {name} | {version} | {p95:.3f} | {p99:.3f} | "
+                  f"{sum(x >= 1000 / 120 for x in delays)} | {sum(d > 1000 / 120 for _, d in samples)} |")
+    if "control" in data:
+        print("""
+## Worker wake and foreground dispatch
+
+Only 0.3.6 records the instant the background wait returns. The first column
+includes time spent waiting for a worker or for a previous slot to finish.
+The second captures the delay between that timestamp and the UI callback.
+Both show the 99th percentile at 120 Hz. The final column is a separate
+60 Hz run of the same executable with 480 slots per scene and a 16.67 ms
+deadline. The control is excluded from all 120 Hz totals.
+
+| Interaction | Wake p99 ms | Dispatch p99 ms | 60 Hz misses / 480 |
+| --- | ---: | ---: | ---: |""")
+        for phase, name in enumerate(scenes):
+            samples = [(wake / 1e6 - slot * 1000 / 120, (start - wake) / 1e6)
+                       for run in data["sessions"] if run["version"] == versions[-1]
+                       for (index, slot, start, _), wake in zip(run["frames"], run["wake"], strict=True)
+                       if index == phase]
+            p99 = [sorted(pair)[math.ceil(len(pair) * .99) - 1] for pair in zip(*samples)]
+            control = [row for row in data["control"] if row[0] == phase]
+            if len(control) < 400 or control[-1][2] < 7_800_000_000:
+                raise ValueError("Missing or incomplete 60 Hz control")
+            misses = 480 - sum((start + duration) * 60 <= (slot + 1) * 1_000_000_000
+                               for _, slot, start, duration, _ in control)
+            print(f"| {name} | {p99[0]:.3f} | {p99[1]:.3f} | {misses} |")
+        totals = []
+        for version in versions:
+            runs = [s for s in data["sessions"] if s["version"] == version]
+            totals.append(sum(sum(summarize(runs, phase)[2:]) for phase in range(3)))
+        missed = [(wake * 120 >= (slot + 1) * 1_000_000_000,
+                   start * 120 >= (slot + 1) * 1_000_000_000)
+                  for run in data["sessions"] if run["version"] == versions[-1]
+                  for (_, slot, start, duration), wake in zip(run["frames"], run["wake"], strict=True)
+                  if (start + duration) * 120 > (slot + 1) * 1_000_000_000]
+        print(f"""
+## Interpretation
+
+At the 120 Hz target, 0.3.5 missed {totals[0]} deadlines and 0.3.6 missed
+{totals[1]} out of 4,320. Of the late draws on 0.3.6, the worker returned after
+the deadline in {sum(w for w, _ in missed)} cases. In {sum(u and not w for w, u in missed)}
+more cases the deadline passed before the UI callback started. A late start
+does not identify the cause of the delay. Host load, Windows scheduling and
+the synthetic benchmark itself can contribute. Repeat on an idle machine
+with a native 120 Hz display before drawing conclusions about presentation.
+""")
+    print("""
+## Reproduction
+
+Run `python scripts/island-report.py --timing` to replay the [raw trace](benchmarks/timing-0.3.6/traces.json.gz).
+To replace it, build both revisions with `cargo build --release --locked --features visual-tests`
+and keep separate executables. Run `./scripts/compare-island.ps1 -Timing -Before <0.3.5.exe> -After <0.3.6.exe>`.
+The order reverses in the middle pair. No late samples are discarded.
+""")
+elif dock:
     print("""
 ## Reproduction
 

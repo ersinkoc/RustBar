@@ -265,7 +265,12 @@ impl Bar {
                                         &s.state.tasks,
                                         &s.screens,
                                     );
-                                    s.note(format!("{} · {n}", s.tr("Windows matched")));
+                                    let missing = s.prefs.layout.len().saturating_sub(n);
+                                    s.note(format!(
+                                        "{} · {n}    {} · {missing}",
+                                        s.tr("Windows matched"),
+                                        s.tr("Unmatched")
+                                    ));
                                     cx.notify()
                                 })),
                         ),

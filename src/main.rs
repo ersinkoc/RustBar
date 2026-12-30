@@ -148,6 +148,21 @@ impl Bar {
                 .await;
         })
         .detach();
+        cx.spawn(async move |this, cx| {
+            let scenes = cx
+                .background_executor()
+                .spawn(async { workbench::island_scenes() })
+                .await;
+            let _ = this
+                .apply_tick(cx, |bar, cx| {
+                    bar.tools.scenes = scenes;
+                    if bar.tools.island.page.is_some() {
+                        cx.notify()
+                    }
+                })
+                .await;
+        })
+        .detach();
         signals::watch(cx);
         let (media, updates) = media::start();
         cx.spawn(async move |this, cx| {
@@ -279,7 +294,7 @@ impl Bar {
                 else {
                     break;
                 };
-                let (next, snapshot, plugins) = executor
+                let (next, snapshot, plugins, screens) = executor
                     .spawn(async move {
                         let snapshot = monitor.read();
                         let plugins = refresh.then(|| {
@@ -289,7 +304,9 @@ impl Bar {
                                 snapshot.ram as i32,
                             )
                         });
-                        (monitor, snapshot, plugins)
+                        // Display interface queries can block on the graphics driver.
+                        // Keep them on the same worker as the task inventory.
+                        (monitor, snapshot, plugins, desktop::screens())
                     })
                     .await;
                 monitor = next;
@@ -417,7 +434,6 @@ impl Bar {
                         if running && matches!(bar.focus, Focus::Done) {
                             bar.note(bar.tr("Focus complete").into())
                         }
-                        let screens = desktop::screens();
                         let resized = bar.screens != screens;
                         if resized {
                             bar.screens = screens;

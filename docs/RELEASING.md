@@ -32,6 +32,17 @@ ffmpeg -f rawvideo -pixel_format rgba -video_size $size -framerate 24 -i target/
 
 After packaging, `python scripts/measure-isolated.py --mode transparency` checks the actual window region at both edges in compact and wide layouts. This requires a display with at least 850 logical pixels of dock space.
 
+### Timing and recovery checks
+
+Use `./scripts/compare-island.ps1 -Timing -Before <0.3.5.exe> -After <0.3.6.exe>` with two **visual-tests** builds. Keep other docks closed. This runs the paired six-pin test plus a separate 60 Hz check. See [frame timing](TIMING.md) for what the counters measure. A scheduled draw is not evidence that a display presented it.
+
+The following Windows checks use disposable fixtures. The meeting test launches two local forms and never opens a conferencing service. The layout test uses hidden windows for the same executable and supplies the monitor inventory directly.
+
+```powershell
+python scripts/measure-isolated.py --mode meetings
+cargo test --release --locked desktop::restore_duplicate_instances_after_disconnect -- --ignored --exact
+```
+
 ## Publish from GitHub Actions
 
 Pull requests and pushes to main run Windows verification. Changes to implementation, SDK, examples, assets, translations, packaging or workflows require a newer version than the base revision. A manual run builds a candidate without publishing it. The Windows job keeps the verified portable ZIP and SHA-256 sidecar as one workflow artifact for 14 days.

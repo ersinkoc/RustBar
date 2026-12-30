@@ -114,7 +114,13 @@ impl Bar {
         }
     }
     fn tray_slots(&self, width: f32) -> usize {
-        if matches!(self.tab, 11 | 12) {
+        if matches!(self.tab, 11 | 12)
+            || self.tools.trays.is_empty()
+            || (self.takeover.is_none()
+                && !self.auto_tray
+                && !self.local_icons
+                && self.prefs.favorites.is_empty())
+        {
             return 0;
         }
         let capacity = if self.takeover.is_some() {
@@ -133,7 +139,12 @@ impl Bar {
             } else {
                 capacity
             };
-        capacity.min(self.tools.trays.iter().filter(|v| self.on_dock(v)).count())
+        self.tools
+            .trays
+            .iter()
+            .filter(|v| self.on_dock(v))
+            .take(capacity)
+            .count()
     }
     fn lens_button(
         &self,
@@ -262,7 +273,7 @@ impl Bar {
     fn lens_size(&self, slot: usize) -> f32 {
         26. + self.tools.lens.get(slot) * if self.takeover.is_some() { 8. } else { 16. }
     }
-    fn dock(&self, width: f32, cx: &mut Context<Self>) -> Div {
+    fn dock(&self, width: f32, slots: usize, cx: &mut Context<Self>) -> Div {
         let (a, b, tint) = self.colors();
         let a = if self.track.playing && self.prefs.accent.is_none() {
             self.track
@@ -280,7 +291,7 @@ impl Bar {
             })));
         }
         let count = self.state.tasks.len();
-        let slots = self.tray_slots(width);
+
         let islands = !self.expanded && self.takeover.is_none() && width >= 850.;
         let reserve = if islands {
             crate::desktop::LEFT + crate::desktop::RIGHT + 2. * crate::desktop::GAP + 12.
@@ -1537,8 +1548,11 @@ impl Render for Bar {
         let started = Instant::now();
         let width = f32::from(window.viewport_size().width);
         let enabled = self.prefs.motion && !self.tools.tucked && !matches!(self.tab, 11 | 12);
-        let moving = self.tools.light.tick(Instant::now(), enabled);
-        if self.tools.lens.tick(Instant::now(), enabled) || moving {
+        let now = Instant::now();
+        let light = self.tools.light.tick(now, enabled);
+        let moving = self.tools.lens.tick(now, enabled) || light;
+
+        if moving {
             window.request_animation_frame()
         }
 
@@ -1554,8 +1568,9 @@ impl Render for Bar {
         } else {
             0
         };
+        let slots = self.tray_slots(width);
         for (i, tile) in self.tools.tray_tiles.iter().enumerate() {
-            if self.tools.tucked || (i >= visible && i < 12) || i >= 12 + self.tray_slots(width) {
+            if self.tools.tucked || (i >= visible && i < 12) || i >= 12 + slots {
                 tile.borrow_mut().clear()
             }
         }
@@ -1597,7 +1612,7 @@ impl Render for Bar {
                     }))),
             )
         } else {
-            self.dock(width, cx)
+            self.dock(width, slots, cx)
         };
         let mut root = col()
             .id("shell-root")

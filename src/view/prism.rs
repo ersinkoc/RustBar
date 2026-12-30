@@ -476,7 +476,7 @@ impl Bar {
                         .when(!link.is_empty(), |r| {
                             r.hover(move |d| d.border_color(rgb(color)))
                         })
-                        .child(super::island::skyline(color, i))
+                        .child(self.landscape_tile(i, color))
                         .child(
                             row()
                                 .w_full()
@@ -486,7 +486,9 @@ impl Bar {
                                         .rounded(px(12.))
                                         .size(px(38.))
                                         .justify_center()
-                                        .bg(rgba((color << 8) | 30))
+                                        .bg(rgba(0x070d20d9))
+                                        .border_1()
+                                        .border_color(rgba((color << 8) | 90))
                                         .child(
                                             glyph(code).text_size(px(21.)).text_color(rgb(color)),
                                         ),
@@ -527,8 +529,13 @@ impl Bar {
                                     )))
                                 }),
                         )
-                        .child(bold(self.tr(title), 13., TEXT).truncate())
-                        .child(label(data, 13., color).truncate())
+                        .child(
+                            col()
+                                .gap(px(4.))
+                                .w_full()
+                                .child(bold(self.tr(title), 14., TEXT).truncate())
+                                .child(label(data, 13., color).truncate()),
+                        )
                         .when(link.is_empty(), |r| r.cursor_default())
                         .when(!link.is_empty(), |r| {
                             r.on_click(cx.listener(move |_, _, _, _| {

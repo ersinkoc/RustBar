@@ -1,13 +1,15 @@
 # Supply locked release builds compiled with --features visual-tests.
-param([Parameter(Mandatory)][string]$Before,[Parameter(Mandatory)][string]$After,[switch]$Pinned)
+param([Parameter(Mandatory)][string]$Before,[Parameter(Mandatory)][string]$After,[switch]$Pinned,[switch]$Timing)
 $ErrorActionPreference='Stop'
 $bins=@{before=(Resolve-Path $Before).Path;after=(Resolve-Path $After).Path}
 $original=$env:RUSTBAR_PIN_FIXTURE
-$versions=if ($Pinned){@{before='0.3.4';after='0.3.5'}}else{@{before='0.3.3';after='0.3.4'}}
-$prefix=if($Pinned){'dock-'}else{''}
+$previousHz=$env:RUSTBAR_HZ
+$versions=if($Timing){@{before='0.3.5';after='0.3.6'}}elseif ($Pinned){@{before='0.3.4';after='0.3.5'}}else{@{before='0.3.3';after='0.3.4'}}
+$prefix=if($Timing){'timing-'}elseif($Pinned){'dock-'}else{''}
 Push-Location (Split-Path $PSScriptRoot -Parent)
 try {
-    $env:RUSTBAR_PIN_FIXTURE=if($Pinned){'1'}else{'0'}
+    $env:RUSTBAR_HZ='120'
+    $env:RUSTBAR_PIN_FIXTURE=if($Pinned -or $Timing){'1'}else{'0'}
     foreach ($label in 'before','after') {
         $actual=(& $bins[$label] --version | Out-String).Trim()
         if ($actual -ne "RustBar $($versions[$label])"){throw "Unexpected version $actual"}
@@ -23,6 +25,15 @@ try {
             Write-Output "Captured $label $n"
         }
     }
-    if($Pinned){python -X utf8 scripts/island-report.py --record --dock}else{python -X utf8 scripts/island-report.py --record}
+    if($Timing){
+        # A separate 60 Hz check never contributes to the paired 120 Hz results.
+        Copy-Item -LiteralPath $bins.after -Destination target/rustbar-bench.exe -Force
+        $env:RUSTBAR_HZ='60'
+        python scripts/measure-isolated.py --mode motion --reuse
+        if($LASTEXITCODE){throw '60 Hz trace failed'}
+        Copy-Item target/measure/motion/motion.csv target/timing-60.csv
+        Copy-Item target/measure/motion/machine.json target/timing-60.json
+        python -X utf8 scripts/island-report.py --record --timing
+    }elseif($Pinned){python -X utf8 scripts/island-report.py --record --dock}else{python -X utf8 scripts/island-report.py --record}
     if ($LASTEXITCODE){throw 'Trace verification failed'}
-}finally{$env:RUSTBAR_PIN_FIXTURE=$original;Pop-Location}
+}finally{$env:RUSTBAR_HZ=$previousHz;$env:RUSTBAR_PIN_FIXTURE=$original;Pop-Location}

@@ -1,33 +1,33 @@
 # RustBar roadmap
 
-This checklist tracks the Windows 11 desktop experience in the shared working tree. The baseline is **0.3.5**. See [release automation](docs/RELEASING.md) and the [English screenshots](README.md). Publication of a catalog does not establish that the matching application build has shipped.
+This checklist tracks the Windows 11 desktop experience in the shared working tree. The baseline is **0.3.6**. See [release automation](docs/RELEASING.md) and the [English screenshots](README.md). Publication of a catalog does not establish that the matching application build has shipped.
 
 ## Progress
 
 <!-- progress:start -->
-**73 completed · 35 open · 108 tracked**
+**77 completed · 34 open · 111 tracked**
 
 | Area | Done | Next | Verify | Blocked | Later | Research | Open |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| [Dock and motion](#dock-and-motion) | 10 | 0 | 0 | 0 | 1 | 0 | 1 |
+| [Dock and motion](#dock-and-motion) | 11 | 1 | 0 | 0 | 1 | 0 | 2 |
 | [Windows and virtual desktops](#windows-and-virtual-desktops) | 10 | 0 | 2 | 1 | 1 | 0 | 4 |
 | [System tray](#system-tray) | 7 | 0 | 2 | 0 | 1 | 1 | 4 |
 | [Activity Island and devices](#activity-island-and-devices) | 8 | 0 | 1 | 2 | 1 | 0 | 4 |
-| [Meetings](#meetings) | 5 | 0 | 1 | 3 | 0 | 0 | 4 |
+| [Meetings](#meetings) | 6 | 0 | 0 | 3 | 0 | 0 | 3 |
 | [Notification center](#notification-center) | 7 | 0 | 0 | 3 | 0 | 0 | 3 |
-| [Boards and daily tools](#boards-and-daily-tools) | 5 | 0 | 1 | 0 | 1 | 0 | 2 |
+| [Boards and daily tools](#boards-and-daily-tools) | 6 | 0 | 0 | 0 | 1 | 0 | 1 |
 | [Extensions and themes](#extensions-and-themes) | 10 | 0 | 1 | 0 | 1 | 1 | 3 |
 | [Developer tools and agents](#developer-tools-and-agents) | 3 | 0 | 1 | 0 | 4 | 1 | 6 |
-| [Reliability and distribution](#reliability-and-distribution) | 8 | 0 | 0 | 1 | 3 | 0 | 4 |
-| **Total** | 73 | 0 | 9 | 10 | 13 | 3 | 35 |
+| [Reliability and distribution](#reliability-and-distribution) | 9 | 0 | 0 | 1 | 3 | 0 | 4 |
+| **Total** | 77 | 1 | 7 | 10 | 13 | 3 | 34 |
 <!-- progress:end -->
 
 The table counts individual outcomes. A hardware check and a new installer each count once, so the totals measure scope rather than hours or release readiness. The proposed order below carries no deadline or version commitment.
 
 ## What to do next
 
-1. **Check release automation.** Inspect the first hosted Windows workflow run on the next push. Check the artifact digest before a release tag is pushed.
-2. **Verify physical presentation.** Repeat the [0.3.4 Island comparison](docs/ISLAND.md) on a native 120 Hz display.
+1. **Track timing outliers.** Inspect [frame start delays](docs/TIMING.md) and repeat the six-pin workload on an idle native 120 Hz machine.
+2. **Verify extension history.** Exercise EXT-10 on a disposable profile with six consecutive managed updates and a rollback.
 3. **Verify monitor behavior.** Use WIN-09 to confirm the tested display mapping with real disconnects and changing primary displays.
 4. **Resume live notification checks.** Start NTF-07 on a profile with notifications enabled before testing private chats. Keep live calls, personal messages and physical devices out of unattended tests.
 
@@ -53,6 +53,8 @@ The table counts individual outcomes. A hardware check and a new installer each 
 - [x] **VIS-08** Check contrast, focus indicators, reduced motion and effects with Windows transparency disabled. The English preview run covered a custom wallpaper with Motion off, opaque material and the [launcher selection](docs/screenshots/commands.png). Windows transparency was off. The four primary and secondary text pairs on the base and card backgrounds measured 7.22–17.35 to 1. Visual checks are English-only. Catalog parity is tracked in REL-01.
 - [x] **VIS-10** Reuse the native Island surface during expansion, batch decorative paths and verify the click-through area at five DPI scales. See the [before/after trace](docs/ISLAND.md) and `desktop::island_region`.
 - [x] **VIS-11** Preserve transparent gaps in Island screenshots and recordings. The [English animation](docs/screenshots/island-motion.webp) passed pixel checks on 192 frames. The native region and PNG probes cover the exterior and dock gaps.
+- [x] **VIS-12** Separate worker wake delay, foreground dispatch and draw time. Move display enumeration to the background, reuse tray counts and share Island textures. The [60 Hz control](docs/TIMING.md) completed 1,440 scheduled draws with no misses.
+- [ ] **VIS-13** @Next Reduce 120 Hz deadline misses and verify presentation on a native high-refresh display. In the 0.3.6 six-pin comparison, 15 of 4,320 slots missed their deadlines versus 9 in 0.3.5. No individual draw exceeded 8.33 ms. The timer resolution experiment was reverted.
 - [ ] **VIS-09** @Later Add responsive controls for dashboard widths below 1100 logical pixels. Verify that search, edit and close actions remain reachable at 100%, 150% and 200% scaling.
 
 ### Windows and virtual desktops
@@ -111,7 +113,7 @@ The table counts individual outcomes. A hardware check and a new installer each 
 - [ ] **CAL-06** @Blocked Verify Discord camera and sharing controls in a private video-capable channel with both controls visible.
 - [ ] **CAL-07** @Blocked Verify Webex detection in a private meeting. Record the client build, language and stable button roles.
 - [ ] **CAL-08** @Blocked Validate actual command effects separately on Teams, Discord and Zoom in explicitly authorized private calls. Check the resulting state in each client, including cancellation of its sharing picker. Previous live tests were read-only.
-- [ ] **CAL-09** @Verify Exercise two concurrent client windows, switch the selected call, and close one between confirmation and dispatch. The stale target must receive no action.
+- [x] **CAL-09** Exercise two concurrent client windows, switch the selected call, and close one between confirmation and dispatch. The stale target must receive no action. Passed with two local WinForms toolbars using `python scripts/measure-isolated.py --mode meetings`. The closed target was rejected and the surviving toolbar stayed unchanged. Live provider checks remain separate.
 
 ### Notification center
 
@@ -121,7 +123,7 @@ The table counts individual outcomes. A hardware check and a new installer each 
 - [x] **NTF-04** Verify four real local Windows alerts, refuse a stale dismissal, remove only the selected alert and confirm three remained.
 - [x] **NTF-05** Match a direct reply to a current Windows snapshot and a unique visible card. Reject replacements, duplicates and mismatched recipients in `direct_reply_rejects_replaced_or_ambiguous_alerts`.
 - [x] **NTF-06** Provide separate WhatsApp and Telegram self-chat checks with an exact marker, a timeout and a review step. Discovery never sends a message.
-- [ ] **NTF-07** @Blocked Repeat the final direct-reply flow with Windows notifications enabled. Run `packaging/test-toast.ps1` with the panel initially closed and with `-KeepCenterOpen`. Require the local callback in both cases. Earlier runs passed before the last refactor. The final run returned `DisabledForUser`.
+- [ ] **NTF-07** @Blocked Repeat the final direct-reply flow with Windows notifications enabled. Run `packaging/test-toast.ps1` with the panel initially closed and with `-KeepCenterOpen`. Require the local callback in both cases. Earlier runs passed before the last refactor. The final run returned `DisabledForUser`. The 0.3.6 preflight still reported `ToastEnabled=0`.
 - [ ] **NTF-08** @Blocked Verify a unique WhatsApp self-chat notification containing `RustBar test`. Confirm the recipient, send only the approved test reply and verify receipt in that chat.
 - [ ] **NTF-09** @Blocked Repeat the recipient and delivery check for Telegram Saved Messages. The last live checks for both messengers found zero matching Windows cards.
 - [x] **NTF-10** Show a distinct in-product explanation for denied listener access, disabled Windows notifications, an absent card and an unsupported reply field. Verify each failure path without changing Windows settings. `distinct_notification_diagnostics` plus four isolated GPUI previews. No account or system settings changed.
@@ -133,7 +135,7 @@ The table counts individual outcomes. A hardware check and a new installer each 
 - [x] **BRD-03** Offer ten built-in widgets, shared tasks, a calendar, focus sessions and saved window layout restoration.
 - [x] **BRD-04** Search applications, windows, shelf items and commands. Provide keyboard navigation and a local calculator.
 - [x] **BRD-05** Keep file references on the shelf and read clipboard history on request. Clear temporary clipboard content on exit from the view.
-- [ ] **BRD-06** @Verify Restore a layout with repeated instances of the same application after a monitor is removed. Check bounds and report unmatched windows.
+- [x] **BRD-06** Restore a layout with repeated instances of the same application after a monitor is removed. Check bounds and report unmatched windows. `desktop::restore_duplicate_instances_after_disconnect` uses two native test windows and simulated monitor removal. It checks reversed enumeration, a closed window, and persistence without saved handles.
 - [ ] **BRD-07** @Later Add board import and export with a preview of conflicts and missing widgets. Reject malformed files without changing current layouts.
 
 ### Extensions and themes
@@ -170,7 +172,7 @@ The table counts individual outcomes. A hardware check and a new installer each 
 - [x] **REL-02** Preserve defaults for older settings and save through a temporary file. Covered by `settings::older_settings_keep_defaults`.
 - [x] **REL-03** Build one portable Windows x64 ZIP containing the application, examples, documentation and SDK. The local baseline passed package integrity and startup checks.
 - [x] **REL-04** Provide an optional MSIX manifest and packaging script. The executable and MSIX are currently unsigned.
-- [x] **REL-05** Add Windows CI for formatting, Clippy, locked tests, the SDK starter, signature checks and portable archive contents. Run hardware and account tests separately. `.github/workflows/windows.yml` separates opt-in probes. Local Clippy, locked tests, SDK validation and archive checks passed. Hosted run pending.
+- [x] **REL-05** Add Windows CI for formatting, Clippy, locked tests, the SDK starter, signature checks and portable archive contents. Run hardware and account tests separately. `.github/workflows/windows.yml` separates opt-in probes. Local Clippy, locked tests, SDK validation and archive checks passed. The [hosted Windows run](https://github.com/ersinkoc/RustBar/actions/runs/52746156077) passed for 0.3.5. See REL-13.
 - [x] **REL-06** Recover a damaged settings file without silently overwriting it. Preserve a diagnostic copy, restore a known-good configuration and test truncated JSON and interrupted writes. `recover_settings_after_truncation_and_interrupted_writes` verifies the diagnostic bytes, previous good settings, staged data and restart. The two-start application test in `scripts/test-recovery.ps1` also passed.
 - [x] **REL-07** Test crash recovery in taskbar mode. Force termination on an isolated test desktop, run the recovery path and verify taskbar visibility and work area. `native_tray::tests::isolated_taskbar_crash` passed with a real RustBar process and a synthetic taskbar on a private Win32 desktop. Visibility, lease bounds and work area survived termination and repair.
 - [x] **REL-08** Run the portable archive from a clean user profile and a path containing spaces and non-ASCII characters. Verify startup, settings, tray fallback, SDK validation and clean exit. Passed two launches and two recovery starts with `python scripts/measure-isolated.py --mode portable`. The worker used empty profile directories under the existing account on a private desktop. Both tray endpoints belonged to the launched process.
@@ -179,9 +181,11 @@ The table counts individual outcomes. A hardware check and a new installer each 
 - [ ] **REL-11** @Later Add application updates with signature verification, interrupted-download recovery and a tested return to the previous executable.
 - [ ] **REL-12** @Later Add another language after selecting a target locale. Check plural forms, date formats, keyboard input, clipping and fallback text with a fluent reviewer.
 
+- [x] **REL-13** Verify the hosted workflow and both archive digests. [Run 52746156077](https://github.com/ersinkoc/RustBar/actions/runs/52746156077) passed for commit `8cc3e64`. Artifact 18239164122 matched GitHub SHA-256 `ea304932f71a8bca1036dfc8271eb15b27956d364d5a705ff7d9b6fbba917609`. Its 0.3.5 portable ZIP matched the enclosed SHA-256 `b21bc20bdae00f5e47a332f51370c6533fabd735194fc2f8bf6f2093a1980087`. Publication was skipped on the branch push.
+
 ## Verification notes
 
-The baseline was reviewed against the local code, [README](README.md), [tray guide](TRAY.md), [plugin guide](PLUGINS.md) and available test results. The default application suite passed 77 tests with 42 ignored entries. The isolated crash test also passed separately. The SDK workspace passed two tests. Ignored entries include interactive probes, helpers and a fixture generator. Their count is independent of the open work above.
+The baseline was reviewed against the local code, [README](README.md), [tray guide](TRAY.md), [plugin guide](PLUGINS.md) and available test results. The default application suite passed 77 tests with 44 ignored entries. The isolated crash test also passed separately. The SDK workspace passed two tests. Ignored entries include interactive probes, helpers and a fixture generator. Their count is independent of the open work above.
 
 Run these from the source checkout for a routine update.
 

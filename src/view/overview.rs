@@ -33,6 +33,9 @@ impl Bar {
         limit: usize,
         cx: &mut Context<Self>,
     ) -> Div {
+        if self.tools.groups.order.is_empty() {
+            return apps;
+        }
         let (a, _, tint) = self.colors();
         let pinned: Vec<_> = self
             .prefs

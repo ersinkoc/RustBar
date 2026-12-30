@@ -132,6 +132,9 @@ pub struct Preview {
 }
 impl Preview {
     pub fn clear(&mut self) {
+        if self.handle == 0 && self.source == 0 {
+            return;
+        }
         if self.handle != 0 {
             unsafe {
                 let _ = DwmUnregisterThumbnail(self.handle);
@@ -222,6 +225,9 @@ impl Preview {
 }
 impl Drop for Preview {
     fn drop(&mut self) {
+        if self.handle == 0 && self.source == 0 {
+            return;
+        }
         if self.handle != 0 {
             unsafe {
                 let _ = DwmUnregisterThumbnail(self.handle);

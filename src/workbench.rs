@@ -14,6 +14,7 @@ use std::{
 
 #[derive(Default)]
 pub struct Tools {
+    pub scenes: Vec<Arc<RenderImage>>,
     pub desks: crate::desks::Manager,
     pub meeting: crate::meeting::Meeting,
     pub light: crate::dynamics::Light,
@@ -22,6 +23,7 @@ pub struct Tools {
     pub center: crate::center::Center,
     pub downloads: crate::downloads::Inventory,
     pub agents: Vec<crate::console::Agent>,
+
     pub lens: crate::dynamics::Lens,
     pub island: crate::dynamics::Island,
     pub tucked: bool,
@@ -83,6 +85,28 @@ pub struct Tools {
 pub struct Reply {
     pub target: crate::surfaces::Target,
     pub draft: String,
+}
+/// Downsample bundled artwork once off the UI thread. The live deck shares
+/// these four textures instead of tessellating a background for every tile.
+pub fn island_scenes() -> Vec<Arc<RenderImage>> {
+    [
+        include_bytes!("../assets/beacon.png").as_slice(),
+        include_bytes!("../assets/coast.png").as_slice(),
+        include_bytes!("../assets/metro.png").as_slice(),
+        include_bytes!("../assets/aurora.png").as_slice(),
+    ]
+    .into_iter()
+    .filter_map(|bytes| {
+        let mut pixels = image::load_from_memory(bytes)
+            .ok()?
+            .thumbnail(960, 320)
+            .into_rgba8();
+        for p in pixels.pixels_mut() {
+            p.0.swap(0, 2)
+        }
+        Some(Arc::new(RenderImage::new([image::Frame::new(pixels)])))
+    })
+    .collect()
 }
 pub fn picture(data: &[u8]) -> Option<Arc<RenderImage>> {
     if data.len() > 12 * 1024 * 1024 {

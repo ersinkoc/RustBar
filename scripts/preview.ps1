@@ -61,6 +61,9 @@ try {
             if($source.LastWriteTimeUtc -lt $since){throw "Stale image for $scene"}
             Copy-Item $source.FullName "$dest/$scene.png" -Force
             if($mode -eq 'island'){
+                $power=Get-Item 'target/live2-preview.png'
+                if($power.LastWriteTimeUtc -lt $since){throw 'Stale power preview'}
+                Copy-Item $power.FullName "$dest/island-power.png" -Force
                 $focus=Get-Item 'target/live5-preview.png'
                 if($focus.LastWriteTimeUtc -lt $since){throw 'Stale focus preview'}
                 Copy-Item $focus.FullName "$dest/island-focus.png" -Force

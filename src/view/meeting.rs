@@ -166,10 +166,7 @@ impl Bar {
                     ))
                     .when(m.calls.len() > 1, |r| r.child(glyph("\u{e76c}")))
                     .on_click(cx.listener(|s, _, _, cx| {
-                        let m = &mut s.tools.meeting;
-                        m.selected = (m.selected + 1) % m.calls.len().max(1);
-                        m.pending = None;
-                        m.status = None;
+                        s.tools.meeting.select_next();
                         cx.notify()
                     })),
             );

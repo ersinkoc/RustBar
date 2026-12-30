@@ -9,27 +9,33 @@ fn veil(ink: u32, light: u32, phase: f32) -> impl IntoElement {
             let tau = std::f32::consts::TAU;
             for (layer, color) in [ink, light].into_iter().enumerate() {
                 let l = layer as f32;
-                let at = |u: f32, offset: f32| {
-                    let a = tau * (u + phase + l * 0.42);
-                    let y = 0.63
-                        + 0.12 * l
-                        + 0.135 * a.sin()
-                        + 0.065 * (a * 2. + u).cos()
-                        + offset * (0.6 + 0.4 * a.cos());
-                    bounds.origin + point(bounds.size.width * u, bounds.size.height * y)
+                // All four strokes share a centerline. Compute its trigonometry
+                // once per sample, including the spacing between the strokes.
+                let at = |u: f32| {
+                    let angle = tau * (u + phase + l * 0.42);
+                    let (sin, cos) = angle.sin_cos();
+                    let y = 0.63 + 0.12 * l + 0.135 * sin + 0.065 * (angle * 2. + u).cos();
+                    (
+                        bounds.origin + point(bounds.size.width * u, bounds.size.height * y),
+                        bounds.size.height * (0.018 * (0.6 + 0.4 * cos)),
+                    )
                 };
+                let samples: [_; 33] = std::array::from_fn(|j| at(j as f32 / 32.));
                 let mut curve = PathBuilder::stroke(px(1.));
                 for k in 0..4 {
-                    let d = k as f32 * 0.018;
-                    curve.move_to(at(0., d));
-                    for j in 1..=42 {
-                        curve.line_to(at(j as f32 / 42., d));
+                    for (i, (center, spacing)) in samples.iter().enumerate() {
+                        let p = *center + point(px(0.), *spacing * k as f32);
+                        if i == 0 {
+                            curve.move_to(p)
+                        } else {
+                            curve.line_to(p)
+                        }
                     }
                 }
                 if let Ok(p) = curve.build() {
                     window.paint_path(p, rgba((color << 8) | 34))
                 }
-                let head = at((phase + 0.31 + l * 0.44).fract(), 0.);
+                let head = at((phase + 0.31 + l * 0.44).fract()).0;
                 for (r, alpha) in [(12., 13), (6., 48), (2., 220)] {
                     let r = px(r);
                     window.paint_quad(
@@ -46,67 +52,77 @@ fn veil(ink: u32, light: u32, phase: f32) -> impl IntoElement {
     .size_full()
 }
 
-/// The skyline is decorative. Progress and activity are drawn separately.
-pub(super) fn skyline(ink: u32, seed: usize) -> impl IntoElement {
-    canvas(
-        |_, _, _| (),
-        move |b, _, window, _| {
-            let at = |u: f32, v: f32| b.origin + point(b.size.width * u, b.size.height * v);
-            let sun = if matches!(seed, 2 | 3) {
-                b.origin + point(b.size.width - px(41.), px(41.))
-            } else {
-                at(0.73, 0.32)
-            };
-            for (radius, alpha) in [(29., 11), (20., 19), (12., 81)] {
-                let r = px(radius);
-                window.paint_quad(
-                    fill(
-                        Bounds::new(sun - point(r, r), size(r * 2., r * 2.)),
-                        rgba((ink << 8) | alpha),
-                    )
-                    .corner_radii(r),
-                );
-            }
-            for i in 0..13 {
-                let x = (i * 37 + seed * 11) % 101;
-                let y = (i * i * 13 + seed * 7) % 41;
-                window.paint_quad(fill(
-                    Bounds::new(at(x as f32 / 101., y as f32 / 100.), size(px(1.4), px(1.4))),
-                    rgba((ink << 8) | 104),
-                ));
-            }
-            for (k, color) in [(0, (ink << 8) | 27), (1, 0x080f22a8)] {
-                let mut ridge = PathBuilder::fill();
-                let corner = px(19.);
-                ridge.move_to(at(0., 1.) - point(px(0.), corner));
-                for i in 0..=18 {
-                    let u = i as f32 / 18.;
-                    let y = 0.63 + 0.12 * k as f32
-                        - ((i * 37 + seed * 11 + k * 5) % 13) as f32 * 0.012
-                        + 0.07 * (u * 11. + seed as f32).sin();
-                    ridge.line_to(at(u, y))
-                }
-                // Keep the fill inside the parent card's rounded corners.
-                ridge.line_to(at(1., 1.) - point(px(0.), corner));
-                for (u, sign) in [(1., -1.), (0., 1.)] {
-                    let center = at(u, 1.) + point(corner * sign, -corner);
-                    for i in 0..=6 {
-                        let angle = std::f32::consts::FRAC_PI_2 * (i as f32 / 6. + 1. - u);
-                        ridge.line_to(center + point(corner * angle.cos(), corner * angle.sin()));
-                    }
-                }
-                ridge.close();
-                if let Ok(p) = ridge.build() {
-                    window.paint_path(p, rgba(color))
-                }
-            }
-        },
-    )
-    .absolute()
-    .inset_0()
-}
-
 impl Bar {
+    pub(super) fn landscape_tile(&self, index: usize, accent: u32) -> Div {
+        let scene = div()
+            .absolute()
+            .inset_0()
+            .rounded(px(16.))
+            .overflow_hidden();
+        let Some(pic) = self.tools.scenes.get(index % 4) else {
+            return scene;
+        };
+        scene
+            .child(
+                img(pic.clone())
+                    .absolute()
+                    .inset_0()
+                    .size_full()
+                    .rounded(px(16.))
+                    .object_fit(ObjectFit::Cover),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .rounded(px(16.))
+                    .bg(linear_gradient(
+                        180.,
+                        linear_color_stop(rgba((accent << 8) | 16), 0.),
+                        linear_color_stop(rgba(0x040818f8), 0.86),
+                    )),
+            )
+    }
+    fn panorama(&self, index: usize) -> Div {
+        div()
+            .absolute()
+            .inset_0()
+            .rounded(px(18.))
+            .overflow_hidden()
+            .when_some(self.tools.scenes.get(index), |layer, pic| {
+                layer
+                    .child(
+                        img(pic.clone())
+                            .absolute()
+                            .size_full()
+                            .inset_0()
+                            .rounded(px(18.))
+                            .object_fit(ObjectFit::Cover),
+                    )
+                    .child(
+                        div()
+                            .absolute()
+                            .inset_0()
+                            .rounded(px(18.))
+                            .bg(linear_gradient(
+                                90.,
+                                linear_color_stop(rgba(0x070d20f7), 0.23),
+                                linear_color_stop(rgba(0x0b162242), 1.),
+                            )),
+                    )
+                    .child(
+                        div()
+                            .absolute()
+                            .inset_0()
+                            .rounded(px(18.))
+                            .bg(linear_gradient(
+                                180.,
+                                linear_color_stop(rgba(0x05091711), 0.25),
+                                linear_color_stop(rgba(0x050917d6), 1.),
+                            )),
+                    )
+            })
+    }
     pub(crate) fn close_island(&mut self) {
         self.tools.meeting.close();
         self.tools.island = Default::default();
@@ -304,6 +320,22 @@ impl Bar {
                     })),
             );
         let mut body = row().relative().size_full().gap(px(15.));
+        if matches!(
+            page,
+            Activity::Downloads | Activity::Power | Activity::Agents
+        ) {
+            let index = match page {
+                Activity::Downloads => 2,
+                Activity::Power => 3,
+                _ => 0,
+            };
+            body = body
+                .px(px(14.))
+                .rounded(px(18.))
+                .border_1()
+                .border_color(rgba((ink << 8) | 83))
+                .child(self.panorama(index));
+        }
         match page {
             Activity::Downloads => body = body.child(self.transfer_panel(cx)),
             Activity::Agents => body = body.child(self.agent_panel(cx)),

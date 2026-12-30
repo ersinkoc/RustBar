@@ -57,6 +57,7 @@ jobs:
       - run: python -X utf8 scripts/report.py --recorded
       - run: python -X utf8 scripts/island-report.py
       - run: python -X utf8 scripts/island-report.py --dock
+      - run: python -X utf8 scripts/island-report.py --timing
       - run: ./scripts/check-island-png.ps1
       - run: ./packaging/portable.ps1
       - name: Inspect portable archive and validate SDK starter

@@ -2,7 +2,7 @@
 param([string]$Directory=(Join-Path $PSScriptRoot '../docs/screenshots'))
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Drawing
-foreach($name in 'island','island-focus'){
+foreach($name in 'island','island-focus','island-power'){
     $image=[Drawing.Bitmap]::new((Resolve-Path "$Directory/$name.png").Path)
     try{
         $scale=$image.Height/492.0

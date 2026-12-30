@@ -681,6 +681,10 @@ pub fn place(id: isize, expanded: bool, top: bool, screen: Screen) {
 
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
 pub struct Seat {
+    // Keep repeated instances distinct during this run. Never persist window
+    // handles, process IDs, or window titles in a layout.
+    #[serde(skip)]
+    live: Option<(isize, u32)>,
     #[serde(default)]
     display: Option<[u8; 32]>,
     path: String,
@@ -714,6 +718,7 @@ pub fn capture(tasks: &[Task], screens: &[Screen]) -> Vec<Seat> {
                     })?
                     .0;
                 Some(Seat {
+                    live: Some((task.id, task.pid)),
                     display: screens[monitor].identity,
                     monitor,
                     path: task.path.clone(),
@@ -725,26 +730,42 @@ pub fn capture(tasks: &[Task], screens: &[Screen]) -> Vec<Seat> {
         .collect()
 }
 pub fn restore_layout(seats: &[Seat], tasks: &[Task], screens: &[Screen]) -> usize {
+    if screens.is_empty() {
+        return 0;
+    }
     let mut matched = std::collections::HashSet::new();
     let mut count = 0;
-    for seat in seats {
-        let Some(t) = tasks
-            .iter()
-            .find(|t| t.path == seat.path && !matched.contains(&t.id))
-        else {
-            continue;
-        };
-        matched.insert(t.id);
+    // Reserve all exact matches before assigning unbound slots by executable.
+    let mut assigned = vec![None; seats.len()];
+    for exact in [true, false] {
+        for (seat, target) in seats.iter().zip(&mut assigned) {
+            if target.is_some() || seat.path.is_empty() {
+                continue;
+            }
+            if let Some(t) = tasks.iter().find(|t| {
+                t.path.eq_ignore_ascii_case(&seat.path)
+                    && !matched.contains(&t.id)
+                    && (!exact || seat.live == Some((t.id, t.pid)))
+                    && t.pid != 0
+                    && owner(HWND(t.id as _)) == t.pid
+            }) {
+                matched.insert(t.id);
+                *target = Some(t);
+            }
+        }
+    }
+    for (seat, target) in seats.iter().zip(assigned) {
+        let Some(t) = target else { continue };
         let h = HWND(t.id as _);
         if owner(h) != t.pid {
             continue;
         }
-        let area = seat
-            .display
-            .and_then(|id| screens.iter().find(|s| s.identity == Some(id)))
-            .or_else(|| screens.get(seat.monitor))
-            .unwrap_or(&screens[0])
-            .work;
+        let area = match seat.display {
+            Some(id) => screens.iter().find(|s| s.identity == Some(id)),
+            None => screens.get(seat.monitor),
+        }
+        .unwrap_or(&screens[0])
+        .work;
         let [l, t, r, b] = seat.rect.map(|v| v.clamp(0., 1.));
         let width = (area.right - area.left) as f32;
         let height = (area.bottom - area.top) as f32;
@@ -778,6 +799,96 @@ pub fn restore_layout(seats: &[Seat], tasks: &[Task], screens: &[Screen]) -> usi
         }
     }
     count
+}
+
+#[test]
+#[ignore = "Moves only two disposable local windows using a simulated monitor removal"]
+fn restore_duplicate_instances_after_disconnect() {
+    use windows::core::w;
+    let display = |n: i32| Screen {
+        identity: Some([n as u8; 32]),
+        scale: 1.,
+        primary: n == 0,
+        work: RECT {
+            left: n * 800,
+            top: 0,
+            right: (n + 1) * 800,
+            bottom: 600,
+        },
+    };
+    let primary = display(0);
+    let secondary = display(1);
+    let replacement = display(2);
+    unsafe {
+        let make = |x| {
+            CreateWindowExW(
+                WS_EX_TOOLWINDOW,
+                w!("STATIC"),
+                w!("RustBar layout test"),
+                WS_POPUP,
+                x,
+                60,
+                240,
+                240,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap()
+        };
+        let a = make(880);
+        let b = make(1200);
+        let task = |h: HWND| Task {
+            id: h.0 as isize,
+            pid: std::process::id(),
+            name: "Fixture".into(),
+            path: "fixture.exe".into(),
+            active: false,
+            minimized: false,
+            title: "Private".into(),
+            icon: None,
+            monitor: None,
+        };
+        let tasks = [task(a), task(b)];
+        let seats = capture(&tasks, &[primary, secondary]);
+        assert_eq!(seats.len(), 2);
+        let saved = serde_json::to_string(&seats).unwrap();
+        assert!(!saved.contains("live") && !saved.contains("Private"));
+        let remaining = [primary, replacement];
+        assert_eq!(restore_layout(&seats, &[task(b), task(a)], &remaining), 2);
+        let bounds = |hwnd| {
+            let mut rect = RECT::default();
+            GetWindowRect(hwnd, &mut rect).unwrap();
+            rect
+        };
+        assert_eq!(
+            bounds(a),
+            RECT {
+                left: 80,
+                top: 60,
+                right: 320,
+                bottom: 300
+            }
+        );
+        assert_eq!(
+            bounds(b),
+            RECT {
+                left: 400,
+                top: 60,
+                right: 640,
+                bottom: 300
+            }
+        );
+        DestroyWindow(a).unwrap();
+        assert_eq!(restore_layout(&seats, &tasks, &remaining), 1);
+        assert_eq!(bounds(b).left, 400);
+        let loaded: Vec<Seat> = serde_json::from_str(&saved).unwrap();
+        assert_eq!(restore_layout(&loaded, &[task(b)], &remaining), 1);
+        let r = bounds(b);
+        assert!(r.left >= 0 && r.right <= 800 && r.top >= 0 && r.bottom <= 600);
+        DestroyWindow(b).unwrap();
+    }
 }
 
 pub fn utc_offset() -> i32 {

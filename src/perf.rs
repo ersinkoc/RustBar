@@ -74,19 +74,29 @@ pub fn start(window: &mut Window, cx: &mut Context<Bar>) {
     window
         .spawn(cx, async move |cx| {
             cx.background_executor().timer(Duration::from_secs(3)).await;
-            let mut rows = Vec::new();
+            let mut rows = Vec::with_capacity(1440);
+            let hz = if std::env::args().any(|a| a == "--bench-60") {
+                60.
+            } else {
+                120.
+            };
             for phase in 0..3 {
                 let start = Instant::now();
                 let mut slot = 0;
                 while slot < 480 {
-                    let target = start + Duration::from_secs_f64(slot as f64 / 120.);
-                    if target > Instant::now() {
+                    let target = start + Duration::from_secs_f64(slot as f64 / hz);
+                    let awake = if target > Instant::now() {
                         cx.background_executor()
                             .spawn(async move {
-                                std::thread::sleep(target.saturating_duration_since(Instant::now()))
+                                std::thread::sleep(
+                                    target.saturating_duration_since(Instant::now()),
+                                );
+                                Instant::now()
                             })
-                            .await;
-                    }
+                            .await
+                    } else {
+                        Instant::now()
+                    };
                     let requested = slot;
                     let result = cx
                         .update(|window, cx| {
@@ -126,14 +136,20 @@ pub fn start(window: &mut Window, cx: &mut Context<Bar>) {
                             )
                         })
                         .unwrap();
-                    rows.push((phase, requested, result.0, result.1));
-                    slot = (slot + 1).max((start.elapsed().as_secs_f64() * 120.).floor() as usize);
+                    rows.push((
+                        phase,
+                        requested,
+                        result.0,
+                        result.1,
+                        awake.duration_since(start).as_nanos(),
+                    ));
+                    slot = (slot + 1).max((start.elapsed().as_secs_f64() * hz).floor() as usize);
                 }
             }
             let mut file = File::create(path.join("motion.csv")).unwrap();
-            writeln!(file, "phase,slot,start_ns,draw_ns").unwrap();
-            for (phase, slot, start, draw) in rows {
-                writeln!(file, "{phase},{slot},{start},{draw}").unwrap()
+            writeln!(file, "phase,slot,start_ns,draw_ns,wake_ns").unwrap();
+            for (phase, slot, start, draw, wake) in rows {
+                writeln!(file, "{phase},{slot},{start},{draw},{wake}").unwrap()
             }
             drop(file);
             let _ = cx.update(|_, cx| cx.quit());

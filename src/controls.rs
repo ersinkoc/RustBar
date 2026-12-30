@@ -9,7 +9,7 @@ use windows::{
     core::Result,
 };
 
-#[derive(Default)]
+#[derive(Default, PartialEq, Eq)]
 pub struct Status {
     pub audio: Option<(u8, bool)>,
     pub network: Option<&'static str>,
@@ -134,6 +134,7 @@ impl crate::Bar {
                     s.note(s.tr("Audio unavailable").into())
                 }
                 let old=&s.tools.controls;
+                let repaint=old!=&status || !matches!(change,Change::Read);
                 let changed=old.power.is_some() && status.power.is_some() &&
                     (old.power!=status.power || old.charging!=status.charging ||
                      matches!((old.battery,status.battery),(Some(a),Some(b)) if (a>20 && b<=20) || (a>10 && b<=10)));
@@ -142,7 +143,7 @@ impl crate::Bar {
                 if let Some(next) = s.tools.audio_queue.pop_front() {
                     s.controls(next, cx)
                 }
-                cx.notify()
+                if repaint{cx.notify()}
             });
         })
         .detach()
