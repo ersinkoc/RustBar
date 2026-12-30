@@ -5,3 +5,6 @@ Source [gpui_platform_windows 0.3.0](https://crates.io/crates/gpui_platform_wind
 RustBar modifies `src/vsync.rs`, `src/platform.rs`, `src/events.rs`, `src/window.rs` and `src/gpui_platform_windows.rs`. The new `src/frame_probe.rs` module is compiled only with test support. The platform worker queues a single frame message per presentable window. The UI validates the region before drawing and yields between foreground task batches after 2 ms. The Windows 11 backend waits for the compositor clock, retries one short wake and falls back to DWM when the clock is unavailable. The signal thread uses above-normal priority. The fallback handles both performance-counter frequencies and display refresh fractions.
 
 The Cargo patch is local to this checkout. Cargo's registry cache stays unchanged. See [measurements](../../docs/PIPELINE.md).
+
+RustBar 0.3.13 clears the previous Windows system backdrop when changing materials. The frame probe also exposes placement events to visual test builds.
+The compositor signal thread uses THREAD_PRIORITY_HIGHEST and waits between ticks. It does not enter the real-time priority class.

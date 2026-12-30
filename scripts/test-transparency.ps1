@@ -17,7 +17,7 @@ public static class RegionCheck {
     [DllImport("gdi32.dll")] static extern bool PtInRegion(IntPtr region,int x,int y);
     [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr handle);
 
-    public static void Verify(IntPtr window,bool top,bool wide) {
+    public static void Verify(IntPtr window,bool top,bool wide,bool taskbar=false,bool open=false) {
         IntPtr old=SetThreadDpiAwarenessContext(new IntPtr(-4));
         IntPtr region=CreateRectRgn(0,0,0,0);
         try {
@@ -28,13 +28,27 @@ public static class RegionCheck {
                 throw new Exception("Cannot read the dock region");
             double scale=GetDpiForWindow(window)/96.0;
             int width=(int)Math.Round(client.Right/scale);
-            if(width<850 || Math.Abs(client.Bottom/scale-492)>2)throw new Exception("Expected a split dock and open Island");
+
             Action<int,int,bool> check=(x,y,inside)=>{
                 int px=origin.X-outer.Left+(int)Math.Round(x*scale);
                 int py=origin.Y-outer.Top+(int)Math.Round((top ? y : 492-y)*scale);
                 if(PtInRegion(region,px,py)!=inside)
                     throw new Exception("Unexpected native region at "+x+","+y);
             };
+            if(taskbar) {
+                int height=open?634:52;
+                if(width<=1250 || Math.Abs(client.Bottom/scale-height)>2) throw new Exception("Unexpected taskbar bounds");
+                check(24,height-26,true);
+                check(width-24,height-26,true);
+                check(0,0,false);
+                if(open){
+                    check(width/2,240,true);
+                    check(width/2-620,240,false);
+                    check(width/2+620,240,false);
+                }
+                return;
+            }
+            if(width<850 || Math.Abs(client.Bottom/scale-492)>2)throw new Exception("Expected a split dock and open Island");
             check(50,34,true);check(width/2,34,true);check(width-50,34,true);
             check(252,34,false);check(width-304,34,false);
             check(width/2,72,false);check(width/2,160,true);
@@ -56,13 +70,31 @@ foreach($edge in 'bottom','top'){
             Start-Sleep -Seconds 3
             $child.Refresh()
             if($child.HasExited -or !$child.MainWindowHandle){throw 'Missing dock'}
-            [RegionCheck]::Verify($child.MainWindowHandle,($edge -eq 'top'),($size -eq 'island-wide'))
+            [RegionCheck]::Verify($child.MainWindowHandle,($edge -eq 'top'),($size -eq 'island-wide'),$false,$false)
             "Passed native hit regions for $edge $size"
         }finally{
             if(!$child.HasExited){
                 [void]$child.CloseMainWindow()
                 if(!$child.WaitForExit(6000)){$child.Kill();throw 'Shutdown timeout'}
             }
+        }
+    }
+}
+
+foreach($open in $true,$false){
+    $flags=@('--standalone','--no-downloads','--no-audio','--taskbar')
+    if($open){$flags+='--panel'}else{$flags+='--show-dock'}
+    $child=Start-Process $exe -ArgumentList $flags -PassThru -WindowStyle Hidden
+    try {
+        Start-Sleep -Seconds 3
+        $child.Refresh()
+        if($child.HasExited -or !$child.MainWindowHandle){throw 'Missing taskbar'}
+        [RegionCheck]::Verify($child.MainWindowHandle,$true,$false,$true,$open)
+        "Passed native taskbar hit regions with dashboard open=$open"
+    } finally {
+        if(!$child.HasExited){
+            [void]$child.CloseMainWindow()
+            if(!$child.WaitForExit(6000)){$child.Kill();throw 'Shutdown timeout'}
         }
     }
 }

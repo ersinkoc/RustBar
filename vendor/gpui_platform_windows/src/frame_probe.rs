@@ -10,7 +10,7 @@ pub fn start() {
     TRACE.get_or_init(|| Mutex::new(Vec::with_capacity(24576)));
 }
 
-pub(crate) fn record(stage: &'static str) {
+pub fn record(stage: &'static str) {
     if let Some(trace) = TRACE.get() {
         let mut stamp = 0;
         if unsafe { QueryPerformanceCounter(&mut stamp) }.is_ok() {

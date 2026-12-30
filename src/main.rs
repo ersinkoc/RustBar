@@ -29,6 +29,7 @@ mod surfaces;
 mod taskbar;
 mod themes;
 mod tray_catalog;
+mod update;
 mod view;
 mod workbench;
 use settings::Settings;
@@ -166,6 +167,7 @@ impl Bar {
         })
         .detach();
         signals::watch(cx);
+        update::watch(cx);
         let (media, updates) = media::start();
         cx.spawn(async move |this, cx| {
             let mut animate = false;
@@ -1155,25 +1157,26 @@ impl Bar {
                                 || s.tab == 11
                                 || (s.tab == 3 && s.query == "/")
                                 || (s.tab == 13 && !s.tools.sample_windows.is_empty())
-                                || matches!(s.tab, 4 | 5 | 14)
+                                || s.takeover.is_some()
+                                || matches!(s.tab, 4 | 5 | 14 | 15)
                                 || (s.tab == 1
                                     && std::env::args().any(|a| {
                                         matches!(a.as_str(), "--sample-center" | "--native-center")
                                     }))
                                 || (matches!(s.tab, 9 | 12) && !s.auto_tray && !s.local_icons))
                     {
-                        if !s.expanded && !s.tools.tucked {
+                        if !s.expanded && !s.tools.tucked && s.takeover.is_none() {
                             desktop::check_islands(s.id, w.scale_factor());
                         }
                         let mut frame = w.render_to_image().expect("Render test image");
                         if let Some(scale) = perf::dashboard_scale() {
                             perf::verify_controls(w, scale, frame.width(), frame.height());
                         }
-                        if !s.expanded {
+                        if !s.expanded || s.takeover.is_some() {
                             let mask = desktop::island_mask(s.id, frame.width(), frame.height());
                             desktop::apply_region(&mut frame, &mask);
                         }
-                        let h = if !s.expanded || matches!(s.tab, 11 | 12) {
+                        let h = if !s.expanded || s.takeover.is_some() || matches!(s.tab, 11 | 12) {
                             frame.height()
                         } else {
                             frame
@@ -1182,10 +1185,14 @@ impl Bar {
                         };
                         image::imageops::crop_imm(&frame, 0, 0, frame.width(), h)
                             .to_image()
-                            .save(if !s.expanded {
+                            .save(if s.takeover.is_some() {
+                                "target/taskbar-preview.png"
+                            } else if !s.expanded {
                                 "target/dock-preview.png"
                             } else if s.tab == 4 {
                                 "target/widgets-preview.png"
+                            } else if s.tab == 15 {
+                                "target/updates-preview.png"
                             } else if s.tab == 14 {
                                 "target/gallery-preview.png"
                             } else if s.tab == 1 && !s.tools.test_chats {
@@ -1230,6 +1237,7 @@ impl Bar {
         keyboard.focus(window, cx);
         Self {
             tools: workbench::Tools {
+                update: update::Status::new(),
                 overview_pid: std::env::args().find_map(|s| {
                     s.strip_prefix("--overview-pid=")
                         .map(|v| v.parse().unwrap_or(0))
@@ -1276,6 +1284,8 @@ impl Bar {
                 .any(|a| matches!(a.as_str(), "--plugins" | "--themes" | "--versions"))
             {
                 14
+            } else if std::env::args().any(|a| a == "--updates") {
+                15
             } else if std::env::args().any(|a| a == "--activity") {
                 1
             } else if std::env::args().any(|a| a == "--boards") {
@@ -1928,6 +1938,25 @@ impl Bar {
 }
 
 fn main() {
+    match std::env::args_os()
+        .nth(1)
+        .and_then(|v| v.into_string().ok())
+        .as_deref()
+    {
+        Some("--finish-update" | "--restore-build") => {
+            std::process::exit(i32::from(!update::worker(
+                std::env::args().nth(1).as_deref() == Some("--restore-build"),
+            )));
+        }
+        Some("--verify-update") => {
+            let mut args = std::env::args_os().skip(2);
+            let valid = args.next().zip(args.next()).is_some_and(|(m, b)| {
+                update::verify_package(std::path::Path::new(&m), std::path::Path::new(&b))
+            });
+            std::process::exit(if valid { 0 } else { 2 });
+        }
+        _ => {}
+    }
     if std::env::args_os().nth(1).is_some_and(|s| s == "--version") {
         println!("RustBar {}", env!("CARGO_PKG_VERSION"));
         return;
@@ -1954,11 +1983,19 @@ fn main() {
                 || matches!(a.as_str(), "--overview" | "--desktops")
                 || matches!(
                     a.as_str(),
-                    "--boards" | "--plugins" | "--themes" | "--versions" | "--activity"
+                    "--boards"
+                        | "--plugins"
+                        | "--themes"
+                        | "--versions"
+                        | "--activity"
+                        | "--updates"
                 )
                 || matches!(a.as_str(), "--tray" | "--verify-tray" | "--arrange-tray")
         });
     let mut prefs = Settings::load();
+    if update::on_start(prefs.app_updates) {
+        return;
+    }
     #[cfg(feature = "visual-tests")]
     if std::env::args().any(|a| a == "--visual-test") {
         prefs.language = 0;
@@ -2011,7 +2048,7 @@ fn main() {
                 display_id,
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 titlebar: None,
-                window_background: prefs.appearance(),
+                window_background: gpui::WindowBackgroundAppearance::Transparent,
                 kind: WindowKind::PopUp,
                 focus: false,
                 // A dock intentionally leaves focus on the foreground app.

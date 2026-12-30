@@ -15,9 +15,15 @@
 
 Home adapts to narrow displays. Use the palette to edit the dashboard and the close button to return to the dock. The illuminated 24-hour scale follows local time. The CPU graph leaves unobserved samples empty.
 
-[100% layout](docs/screenshots/layout-100.png) · [150% layout](docs/screenshots/layout-150.png) · [200% layout](docs/screenshots/layout-200.png) · [120 Hz delivery and remaining stalls](docs/PIPELINE.md) · [Paired clock measurements](docs/CLOCK.md) · [Earlier interval audit](docs/INTERVALS.md) · [Earlier output markers](docs/OUTPUT.md) · [4K presentation trace](docs/PRESENTATION.md)
+[100% layout](docs/screenshots/layout-100.png) · [150% layout](docs/screenshots/layout-150.png) · [200% layout](docs/screenshots/layout-200.png) · [120 Hz delivery and remaining stalls](docs/DELIVERY.md) · [Paired clock measurements](docs/CLOCK.md) · [Earlier interval audit](docs/INTERVALS.md) · [Earlier output markers](docs/OUTPUT.md) · [4K presentation trace](docs/PRESENTATION.md)
 
 Screenshots use the English interface and sample activities. English is the default language.
+
+## Transparent taskbar
+
+![The centered dashboard and full-width dock with transparent sides](docs/screenshots/taskbar.png)
+
+In taskbar mode the side areas beside the dashboard belong to the desktop. Click through them to work in other apps. RustBar clips the window to the dock, dashboard and active Island even when Windows transparency effects are disabled. The controls retain a dark surface for legibility. Explorer can still draw its own taskbar beneath RustBar.
 
 ## Install or update
 
@@ -39,6 +45,14 @@ The installer checks the ZIP's SHA-256 and executable version, then installs onl
 ```
 
 Use the same custom directory for future runs. The installer refuses to overwrite an unmanaged executable or downgrade a newer version. For offline installation, put the official ZIP and its matching `.sha256` file together and pass the ZIP path to `-PackagePath`. The portable ZIP also contains the SDK, examples and documentation.
+
+### In-app updates
+
+![Updates with automatic checks and release protection](docs/screenshots/updates.png)
+
+From 0.3.13, open **Updates** or run `rustbar.exe --updates`. **Check for updates** stages a newer stable executable. Automatic updates are off by default. When enabled, RustBar checks after 15 seconds and every six hours, then applies a staged update on the next normal launch. **Restart and install** applies it immediately after you close any running terminals.
+
+RustBar verifies the signed Windows x64 metadata and SHA-256 before switching files. Interrupted transfers resume on the next check when supported. A successful in-app upgrade keeps one previous executable in `.rustbar-update` beside RustBar. Confirm **Roll back** to restore it and pause automatic updates. The ZIP installer, documentation, SDK, themes and widgets have separate update paths.
 
 ## Run
 
@@ -100,7 +114,7 @@ On displays with at least 850 logical pixels of dock space, RustBar uses three r
 
 In floating mode, Windows clips the area outside the Island and the gaps between the three dock sections. Clicks in those gaps reach the desktop or window behind RustBar. The panel and controls keep their own colors. The English PNG previews and animated WebP preserve the transparent areas, so a viewer's background can show through.
 
-RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. The initial 0.3.7 run had 17 intervals longer than 12.5 ms in 12 seconds. See the [0.3.12 pipeline measurements](docs/PIPELINE.md) for newer results. These measurements track callbacks, not GPU presentation.
+RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. The initial 0.3.7 run had 17 intervals longer than 12.5 ms in 12 seconds. See the [0.3.13 delivery measurements](docs/DELIVERY.md) for newer results. These measurements track callbacks, not GPU presentation.
 
 The compact view and expanded deck share a window surface. Only the visible panel and dock receive clicks. Drag the grip to resize. Power and download progress use segmented meters, with an independent animation for charging. Turn off **Motion** to keep the readouts without the moving highlights. See the [0.3.4 timing comparison](docs/ISLAND.md).
 

@@ -45,12 +45,13 @@ impl VSyncProvider {
             .context("Failed to get DWM interval")
             .log_err()
             .unwrap_or(DEFAULT_VSYNC_INTERVAL);
-        // This worker only signals frames. It performs no application rendering.
+        // Keep the signal thread above background load. It blocks on the compositor
+        // between ticks and never renders or requests real-time scheduling.
         use windows::Win32::System::Threading::{
-            GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_ABOVE_NORMAL,
+            GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_HIGHEST,
         };
         unsafe {
-            let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
+            let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
         }
         let f = Box::new(|| unsafe {
             // No event handles. Success means the compositor signalled a tick.

@@ -93,3 +93,11 @@ Pull requests and pushes to main run Windows verification. Changes to implementa
 After review, push a tag named `vMAJOR.MINOR.PATCH` pointing to the tested commit on main. The tag must match the package version. Only a tag push starts the publishing job. That job downloads the Windows artifact, checks its digest and tag commit, then creates a GitHub Release with generated notes. The release job extracts install.ps1 from that exact ZIP and publishes it alongside its SHA-256 file. It never rebuilds the binary. The workflow does not overwrite existing releases.
 
 The portable executable is unsigned. The SHA-256 file detects changes to the archive. Widget and theme signatures cover their respective catalogs. Keep account, device and interactive desktop tests outside unattended CI.
+
+## Application update channel
+
+Only the tag signing step receives the dedicated Actions secret `RUSTBAR_UPDATE_KEY`. It must match `packaging/update-public.hex`. The plugin key is separate. The Windows job signs the exact UTF-8 manifest payload with ECDSA P-256 and SHA-256 and verifies both positive and negative cases using the built executable. The release job compares the manifest digest with the executable extracted from the tested ZIP before publishing `RustBar-update.json` and `rustbar.exe`. This signature authenticates the update manifest. The executable has no Authenticode signature.
+
+For local verification use `./packaging/sign-update.ps1 -Binary target/release/rustbar.exe -Version (./scripts/version.ps1) -OutputPath target/RustBar-update.json` on the signing workstation and run `./scripts/test-update.ps1`. Never include private signing material in a checkout or build artifact.
+
+Use `./scripts/preview.ps1 -Taskbar` for English expanded and collapsed renders and `python scripts/measure-isolated.py --mode transparency` for independent native region checks on the packaged window.

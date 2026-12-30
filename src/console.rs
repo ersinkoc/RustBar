@@ -29,6 +29,9 @@ pub struct Console {
     screen: Arc<Mutex<vt100::Parser>>,
 }
 impl Console {
+    pub fn running(&mut self) -> bool {
+        !matches!(self.child.try_wait(), Ok(Some(_)))
+    }
     pub fn start(program: &str, dir: &Path) -> Result<Self, String> {
         Self::start_args(program, dir, &[])
     }

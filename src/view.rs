@@ -21,6 +21,7 @@ mod studio;
 mod surfaces;
 mod themes;
 mod turntable;
+mod updates;
 mod versions;
 use super::Bar;
 use crate::{desktop::Task, model::Focus};
@@ -640,6 +641,12 @@ impl Bar {
             .flex_shrink_0()
             .px(px(12.))
             .gap(px(8.))
+            .rounded(px(16.))
+            .bg(rgba(if self.prefs.material == 2 {
+                0x101521ff
+            } else {
+                0x101521a8
+            }))
             .child(
                 button("home")
                     .h(px(44.))
@@ -1310,7 +1317,7 @@ impl Bar {
                         .px(px(if index == 0 { 5. } else { 11. }))
                         .when(i == current, |s| s.bg(rgb(tint)))
                         .child(bold(self.tr(key), 12., if i == current { a } else { DIM }))
-                        .on_click(cx.listener(move |s, _, window, cx| {
+                        .on_click(cx.listener(move |s, _, _window, cx| {
                             match index {
                                 0 => {
                                     s.prefs.pack = None;
@@ -1319,10 +1326,6 @@ impl Bar {
                                 }
                                 1 => {
                                     s.prefs.material = i;
-                                    window.set_background_appearance(
-                                        gpui::WindowBackgroundAppearance::Opaque,
-                                    );
-                                    window.set_background_appearance(s.prefs.appearance())
                                 }
                                 2 => {
                                     if s.takeover.is_some() {
@@ -1430,6 +1433,15 @@ impl Bar {
                     })),
             );
         }
+        widgets = widgets.child(div().flex_1()).child(
+            button("app-updates")
+                .h(px(42.))
+                .gap(px(8.))
+                .bg(rgb(tint))
+                .child(glyph("\u{e895}"))
+                .child(bold(self.tr("Updates"), 14., a))
+                .on_click(cx.listener(|s, _, _, cx| s.navigate(15, cx))),
+        );
         let mut pins =
             card()
                 .flex_1()
@@ -1485,6 +1497,7 @@ impl Bar {
             3 => self.launcher(cx),
             4 => self.board(width, cx),
             14 => self.gallery(width, cx),
+            15 => self.updates(cx),
             5 => self.home(width, cx),
             6 => self.shelf(cx),
             7 => self.dev(cx),
@@ -1571,6 +1584,15 @@ impl Render for Bar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         #[cfg(feature = "visual-tests")]
         let started = Instant::now();
+        let backdrop = if self.takeover.is_some() || !self.expanded {
+            gpui::WindowBackgroundAppearance::Transparent
+        } else {
+            self.prefs.appearance()
+        };
+        if self.tools.backdrop != Some(backdrop) {
+            window.set_background_appearance(backdrop);
+            self.tools.backdrop = Some(backdrop);
+        }
         let width = f32::from(window.viewport_size().width);
         #[cfg(feature = "visual-tests")]
         let width = crate::perf::dashboard_scale().map_or(width, |s| 1360. - s * 320.);
@@ -1585,8 +1607,7 @@ impl Render for Bar {
             self.tools.last_draw.replace(now).is_some_and(|last| {
                 now.duration_since(last) < std::time::Duration::from_millis(32)
             });
-        let active = enabled
-            && (moving || (continuous && !self.expanded && self.tools.island.page.is_some()));
+        let active = enabled && (moving || (continuous && !self.expanded));
         if active {
             self.tools
                 .motion_priority
@@ -1681,21 +1702,17 @@ impl Render for Bar {
             .size_full()
             .font_family("Segoe UI")
             .text_color(rgb(TEXT))
-            .bg(rgba(
-                if self.prefs.material == 2 || self.takeover.is_some() {
-                    0x0c0f19ff
-                } else {
-                    if self.prefs.orbit {
-                        0x0d0c20fc
-                    } else if self.prefs.beacon {
-                        0x04141bf7
-                    } else {
-                        0x050611ed
-                    }
-                },
-            ))
             .border_1()
-            .border_color(rgba(0xffffff22));
+            .border_color(rgba(0));
+        let surface = rgba(if self.prefs.material == 2 {
+            0x0c0f19ff
+        } else if self.prefs.orbit {
+            0x0d0c20ed
+        } else if self.prefs.beacon {
+            0x04141bea
+        } else {
+            0x080a16e8
+        });
         #[cfg(feature = "visual-tests")]
         if crate::perf::dashboard_scale().is_some() {
             root = root.w(px(width)).h(px(650.));
@@ -1704,6 +1721,7 @@ impl Render for Bar {
             self.preview.borrow_mut().clear()
         }
         if self.expanded && matches!(self.tab, 11 | 12) {
+            root = root.bg(surface).rounded(px(21.));
             let layer = if self.tab == 12 {
                 self.pocket_tray(cx)
             } else if self.tools.music {
@@ -1745,11 +1763,14 @@ impl Render for Bar {
                 .child(
                     div()
                         .w(px(width.min(1220.) - 2.))
+                        .bg(surface)
+                        .rounded(px(21.))
+                        .overflow_hidden()
                         .flex()
                         .flex_col()
                         .child(self.panel(width.min(1220.), cx)),
                 );
-            let line = div().h(px(1.)).bg(rgb(LINE));
+            let line = div().h(px(1.));
             root = if self.top {
                 root.child(dock).child(line).child(panel)
             } else {
@@ -1779,7 +1800,7 @@ impl Render for Bar {
                     .right(px(if matches!(self.tab, 11 | 12) {
                         (width - 344.) / 2.
                     } else {
-                        24.
+                        24. + (width - 1220.).max(0.) / 2.
                     }))
                     .when(matches!(self.tab, 11 | 12), |d| d.top(px(12.)))
                     .when(!matches!(self.tab, 11 | 12) && self.top, |d| d.top(px(80.)))

@@ -937,10 +937,17 @@ impl PlatformWindow for WindowsWindow {
     }
 
     fn set_background_appearance(&self, background_appearance: WindowBackgroundAppearance) {
-        self.state.background_appearance.set(background_appearance);
+        let previous = self.state.background_appearance.replace(background_appearance);
         let hwnd = self.inner.hwnd;
         let build_number = self.inner.windows_build_number;
 
+        // Mica and accent policies are independent. Release the old backdrop
+        // before switching so transparent popup surfaces do not inherit it.
+        if matches!(previous, WindowBackgroundAppearance::MicaBackdrop | WindowBackgroundAppearance::MicaAltBackdrop) {
+            dwm_set_window_composition_attribute(hwnd, build_number, 1);
+        } else if previous == WindowBackgroundAppearance::Blurred {
+            set_window_composition_attribute(hwnd, build_number, None, 0);
+        }
         // using Dwm APIs for Mica and MicaAlt backdrops.
         // others follow the set_window_composition_attribute approach
         match background_appearance {

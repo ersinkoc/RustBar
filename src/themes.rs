@@ -200,7 +200,7 @@ impl Bar {
         })
         .detach()
     }
-    pub fn apply_style(&mut self, t: Option<&Theme>, w: &mut Window, cx: &mut Context<Self>) {
+    pub fn apply_style(&mut self, t: Option<&Theme>, _w: &mut Window, cx: &mut Context<Self>) {
         if let Some(t) = t {
             if !self
                 .workspace
@@ -222,8 +222,6 @@ impl Bar {
         } else {
             "Previous appearance restored"
         });
-        w.set_background_appearance(gpui::WindowBackgroundAppearance::Opaque);
-        w.set_background_appearance(self.prefs.appearance());
         self.save();
         let wallpaper = self.prefs.wallpaper.clone();
         let scene = self.prefs.scene();

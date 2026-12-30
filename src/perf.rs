@@ -425,3 +425,7 @@ pub fn output_marker() -> Option<impl gpui::IntoElement> {
         .h(px(24.)),
     )
 }
+
+pub fn placement(stage: &'static str) {
+    gpui_platform_windows::frame_probe::record(stage);
+}

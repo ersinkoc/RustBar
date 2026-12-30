@@ -1,11 +1,11 @@
 # Render sample data in fresh profiles. This command never requests notification access.
-param([switch]$Reuse,[switch]$Dashboard,[switch]$Overview,[switch]$Launcher,[switch]$Player,[switch]$Island)
+param([switch]$Reuse,[switch]$Dashboard,[switch]$Overview,[switch]$Launcher,[switch]$Player,[switch]$Island,[switch]$Updates,[switch]$Taskbar)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
 $previous=$env:LOCALAPPDATA
 Push-Location $root
 try {
-    if (Get-Process rustbar,rustbar-visual,rustbar-bench -ErrorAction SilentlyContinue) {throw 'Close the running dock first'}
+    if (Get-Process rustbar-visual,rustbar-bench -ErrorAction SilentlyContinue) {throw 'Close the running dock first'}
     $binary=Join-Path $root 'target/rustbar-visual.exe'
     if (!$Reuse) {
         cargo build --locked --release --features visual-tests -j 2
@@ -16,7 +16,7 @@ try {
     $dest=Join-Path $root 'target/previews'
     New-Item -ItemType Directory -Force $dest|Out-Null
     $checks=@{}
-    $scenes=if($Island){'island'}elseif($Player){'media','halo','horizon'}elseif($Launcher){'commands','fallback'}elseif($Overview){'overview'}elseif($Dashboard){'home','layout-100','layout-150','layout-200'}else{'reentry','home','remove','denied','disabled','missing','unsupported','themes','versions','media','commands','wallpaper','strip','island'}
+    $scenes=if($Taskbar){'taskbar','compact'}elseif($Updates){'updates'}elseif($Island){'island'}elseif($Player){'media','halo','horizon'}elseif($Launcher){'commands','fallback'}elseif($Overview){'overview'}elseif($Dashboard){'home','layout-100','layout-150','layout-200'}else{'reentry','home','remove','denied','disabled','missing','unsupported','themes','versions','media','commands','wallpaper','strip','island'}
     foreach($scene in $scenes){
         $env:LOCALAPPDATA=Join-Path $env:TEMP ("RustBar-Preview-"+[guid]::NewGuid().ToString("N"))
         $plugins=Join-Path $env:LOCALAPPDATA 'RustBar/plugins'
@@ -59,6 +59,9 @@ try {
             elseif($mode -in 'media','halo','horizon'){$options+=@('--media','--visual-media');$pic='media'}
             elseif($mode -eq 'commands'){$options+='--commands';$pic='commands'}
             elseif($mode -eq 'fallback'){$options+=@('--sample-windows','--desktops','--sample-shell-unavailable');$pic='windows'}
+            elseif($mode -eq 'taskbar'){$options+=@('--taskbar','--panel','--sample-windows');$pic='taskbar'}
+            elseif($mode -eq 'compact'){$options+=@('--taskbar','--sample-windows');$pic='taskbar'}
+            elseif($mode -eq 'updates'){$options+='--updates';$pic='updates'}
             elseif($mode -eq 'overview'){$options+=@('--sample-windows','--desktops');$pic='windows'}
             elseif($mode -eq 'strip'){$options+=@('--sample-displays','--sample-windows','--desktops');$pic='strip'}
             elseif($mode -eq 'island'){$options+=@('--island-reel','--live-reel','--island-wide','--visual-media');$pic='live0'}
@@ -77,6 +80,23 @@ try {
             $source=Get-Item "target/$pic-preview.png"
             if($source.LastWriteTimeUtc -lt $since){throw "Stale image for $scene"}
             Copy-Item $source.FullName "$dest/$scene.png" -Force
+            if($mode -in 'taskbar','compact'){
+                Add-Type -AssemblyName System.Drawing
+                $frame=[Drawing.Bitmap]::new($source.FullName)
+                try {
+                    $scale=if($mode -eq 'taskbar'){$frame.Height/634}else{$frame.Height/52}
+                    $middle=[int]($frame.Width/2)
+                    if($frame.GetPixel(0,0).A -ne 0){throw 'Opaque outside corner'}
+                    if($frame.GetPixel([int](45*$scale),$frame.Height-[int](26*$scale)).A -eq 0){throw 'Missing dock'}
+                    if($mode -eq 'taskbar' -and $frame.Width -gt 1250*$scale){
+                        $y=[int](260*$scale)
+                        foreach($x in ($middle-[int](620*$scale)),($middle+[int](620*$scale))){
+                            if($frame.GetPixel($x,$y).A -ne 0){throw 'Opaque dashboard wing'}
+                        }
+                        if(!$frame.GetPixel($middle,$y).A){throw 'Missing dashboard'}
+                    }
+                } finally {$frame.Dispose()}
+            }
             if($mode -eq 'island'){
                 $files=Get-Item 'target/live1-preview.png'
                 if($files.LastWriteTimeUtc -lt $since){throw 'Stale operations preview'}
@@ -94,7 +114,7 @@ try {
         }
         Write-Output "Passed $scene"
     }
-    if($Dashboard -or $Overview -or $Launcher -or $Player){return}
+    if($Dashboard -or $Overview -or $Launcher -or $Player -or $Updates -or $Taskbar){return}
     & "$PSScriptRoot/check-island-png.ps1" -Directory $dest
 } finally {
     $env:LOCALAPPDATA=$previous

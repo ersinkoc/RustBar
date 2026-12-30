@@ -374,7 +374,17 @@ pub struct Host {
 }
 impl Host {
     pub fn start() -> Option<Self> {
-        let private = Self::endpoint(PRIVATE)?;
+        #[cfg(feature = "visual-tests")]
+        let endpoint = if std::env::args()
+            .any(|arg| matches!(arg.as_str(), "--bench-native" | "--visual-test"))
+        {
+            w!("RustBarPreviewNotificationHost")
+        } else {
+            PRIVATE
+        };
+        #[cfg(not(feature = "visual-tests"))]
+        let endpoint = PRIVATE;
+        let private = Self::endpoint(endpoint)?;
         let external = crate::taskbar::native();
         let mut host = Self {
             private,

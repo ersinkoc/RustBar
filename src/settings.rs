@@ -31,6 +31,7 @@ pub struct Settings {
     pub layout: Vec<crate::desktop::Seat>,
     pub spotlight: Option<String>,
     pub automatic_updates: bool,
+    pub app_updates: bool,
     pub catalog_revision: u64,
     pub store_receipts: crate::publisher::Receipts,
     pub wasm_grants: crate::extensions::Grants,
@@ -81,6 +82,7 @@ impl Default for Settings {
             layout: vec![],
             spotlight: None,
             automatic_updates: false,
+            app_updates: false,
             catalog_revision: 0,
             store_receipts: Default::default(),
             wasm_grants: Default::default(),
@@ -148,7 +150,7 @@ fn write_new(path: &std::path::Path, bytes: &[u8]) -> io::Result<()> {
 fn preserve(path: &std::path::Path, bytes: &[u8]) -> io::Result<()> {
     write_new(&unique(path, "damaged"), bytes)
 }
-fn atomic_write(path: &std::path::Path, bytes: &[u8]) -> io::Result<()> {
+pub(crate) fn atomic_write(path: &std::path::Path, bytes: &[u8]) -> io::Result<()> {
     let tmp = unique(path, "writing");
     write_new(&tmp, bytes)?;
     fs::rename(tmp, path)

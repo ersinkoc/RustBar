@@ -68,7 +68,7 @@ $name=$screen.DeviceName
 $before=[NativeRate]::Read($name)
 if($before.hz -ne 120){throw 'This read-only test needs a 120 Hz secondary display'}
 $exe=(Resolve-Path $Binary).Path
-if(Get-Process rustbar,([IO.Path]::GetFileNameWithoutExtension($exe)) -ErrorAction SilentlyContinue){throw 'Close the existing dock before this test'}
+if(Get-Process ([IO.Path]::GetFileNameWithoutExtension($exe)) -ErrorAction SilentlyContinue){throw 'Close the existing probe before this test'}
 $dir=Join-Path $PWD ('target/native-'+[Guid]::NewGuid().ToString('N'))
 $previousProfile=$env:LOCALAPPDATA
 $previousTrace=$env:RUSTBAR_TRACE

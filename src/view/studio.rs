@@ -79,6 +79,7 @@ impl Bar {
             (8, "Terminal", "\u{e756}"),
             (10, "Studio", "\u{e790}"),
             (2, "Customize", "\u{e713}"),
+            (15, "Updates", "\u{e895}"),
         ] {
             if i == 7 || i == 10 {
                 side = side.child(div().h(px(1.)).bg(rgb(LINE)).my(px(6.)))
@@ -103,9 +104,10 @@ impl Bar {
                             if i == self.tab { a } else { TEXT },
                         ))
                     })
-                    .when(i == 1 && self.unread, |s| {
-                        s.child(div().size(px(6.)).rounded_full().bg(rgb(b)))
-                    })
+                    .when(
+                        i == 1 && self.unread || i == 15 && self.tools.update.available.is_some(),
+                        |s| s.child(div().size(px(6.)).rounded_full().bg(rgb(b))),
+                    )
                     .on_click(cx.listener(move |s, _, _, cx| {
                         s.open_tab(i);
                         if i == 3 {

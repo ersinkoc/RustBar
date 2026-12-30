@@ -21,6 +21,8 @@ pub struct Tools {
     pub hover: Option<(crate::groups::Key, std::time::Instant)>,
     pub signals: crate::signals::Signals,
     pub operations: crate::operations::Inventory,
+    pub update: crate::update::Status,
+    pub backdrop: Option<gpui::WindowBackgroundAppearance>,
     pub center: crate::center::Center,
     pub downloads: crate::downloads::Inventory,
     pub agents: Vec<crate::console::Agent>,

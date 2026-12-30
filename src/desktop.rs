@@ -444,10 +444,6 @@ pub const GAP: f32 = 12.;
 fn shape(hwnd: HWND, w: i32, h: i32, scale: f32, expanded: bool, full: bool) {
     unsafe {
         let island = ISLAND.get().filter(|_| !expanded);
-        if full && !GLANCE.get() && island.is_none() {
-            let _ = SetWindowRgn(hwnd, None, true);
-            return;
-        }
         let mut origin = POINT::default();
         let mut frame = RECT::default();
         if !ClientToScreen(hwnd, &mut origin).as_bool() || GetWindowRect(hwnd, &mut frame).is_err()
@@ -509,8 +505,28 @@ fn shape(hwnd: HWND, w: i32, h: i32, scale: f32, expanded: bool, full: bool) {
                 radius,
             )
         };
-        let region = if full && island.is_some() {
-            CreateRectRgn(x, y, x + w, y + h)
+        let region = if full && !GLANCE.get() {
+            // Exclude the dashboard wings from both composition and hit testing.
+            let bar = y + if expanded { scaled(582.) } else { 0 };
+            let d = scaled(32.).min(y + h - bar);
+            let strip = CreateRoundRectRgn(x, bar, x + w + 1, y + h + 1, d, d);
+            if expanded && !strip.0.is_null() {
+                let width = scaled(1220.).min(w);
+                let left = x + (w - width) / 2;
+                let dashboard = CreateRoundRectRgn(
+                    left,
+                    y,
+                    left + width + 1,
+                    bar + 1,
+                    scaled(42.),
+                    scaled(42.),
+                );
+                if !dashboard.0.is_null() {
+                    let _ = CombineRgn(Some(strip), Some(strip), Some(dashboard), RGN_OR);
+                    let _ = DeleteObject(dashboard.into());
+                }
+            }
+            strip
         } else {
             make(0, if split { scaled(LEFT) } else { w })
         };
@@ -552,7 +568,9 @@ fn shape(hwnd: HWND, w: i32, h: i32, scale: f32, expanded: bool, full: bool) {
                 let _ = DeleteObject(part.into());
             }
         }
-        if SetWindowRgn(hwnd, Some(region), true) == 0 {
+        // An Island transition already schedules a GPUI draw. Forcing a second
+        // WM_PAINT here submits an intermediate layout between compositor ticks.
+        if SetWindowRgn(hwnd, Some(region), island.is_none()) == 0 {
             let _ = DeleteObject(region.into());
         }
     }
@@ -706,6 +724,8 @@ pub fn place(id: isize, expanded: bool, top: bool, screen: Screen) {
                 SWP_NOACTIVATE,
             );
         }
+        #[cfg(feature = "visual-tests")]
+        crate::perf::placement(if same { "clip" } else { "resize" });
         shape(hwnd, w, h, scale, expanded, full);
     }
 }
@@ -1062,6 +1082,53 @@ pub fn island_mask(id: isize, width: u32, height: u32) -> Vec<bool> {
         }
         let _ = DeleteObject(region.into());
         mask
+    }
+}
+#[test]
+#[ignore = "Verifies island hit testing on a hidden disposable window"]
+fn taskbar_region() {
+    use windows::core::w;
+    unsafe {
+        let hwnd = CreateWindowExW(
+            WS_EX_TOOLWINDOW,
+            w!("STATIC"),
+            w!("RustBar taskbar fixture"),
+            WS_POPUP,
+            0,
+            0,
+            3840,
+            1300,
+            None,
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+        let region = CreateRectRgn(0, 0, 0, 0);
+        for dpi in [1., 1.25, 1.5, 1.75, 2.] {
+            let at = |n: f32| (dpi * n).round() as i32;
+            for (open, island, height) in [
+                (true, None, 634.),
+                (false, None, 52.),
+                (false, Some(false), 476.),
+                (true, None, 634.),
+            ] {
+                ISLAND.set(island);
+                shape(hwnd, 3840, at(height), dpi, open, true);
+                let _ = GetWindowRgn(hwnd, region);
+                let hit = |x, y| PtInRegion(region, x, at(y)).as_bool();
+                assert!(hit(30, height - 26.) && hit(3810, height - 26.));
+                assert!(!hit(0, 0.));
+                if open || island.is_some() {
+                    assert!(!hit(60, 300.) && !hit(3780, 300.) && hit(1920, 300.));
+                }
+                if open {
+                    assert!(hit(1920 - at(600.), 100.) && !hit(1920 + at(612.), 100.));
+                }
+            }
+        }
+        let _ = DeleteObject(region.into());
+        DestroyWindow(hwnd).unwrap();
     }
 }
 #[test]

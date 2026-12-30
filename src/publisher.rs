@@ -36,14 +36,14 @@ fn decode<const N: usize>(hex: &str) -> Result<[u8; N]> {
     Ok(bytes)
 }
 pub(crate) fn authenticated(bytes: &[u8]) -> Result<String> {
+    authenticated_with(bytes, include_str!("../examples/publisher.hex"))
+}
+pub(crate) fn authenticated_with(bytes: &[u8], public: &str) -> Result<String> {
     if bytes.len() > crate::extensions::LIMIT {
         return Err(INVALID);
     }
     let e: Envelope = serde_json::from_slice(bytes).map_err(|_| INVALID)?;
-    let key = VerifyingKey::from_sec1_bytes(&decode::<65>(
-        include_str!("../examples/publisher.hex").trim(),
-    )?)
-    .map_err(|_| INVALID)?;
+    let key = VerifyingKey::from_sec1_bytes(&decode::<65>(public.trim())?).map_err(|_| INVALID)?;
     let signature = Signature::from_slice(&decode::<64>(&e.signature)?).map_err(|_| INVALID)?;
     key.verify(e.payload.as_bytes(), &signature)
         .map_err(|_| INVALID)?;
