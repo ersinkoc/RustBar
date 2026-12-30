@@ -1,7 +1,9 @@
 mod arrange;
 mod board;
+mod center;
 mod chat;
 mod displays;
+mod gallery;
 mod glance;
 mod inspector;
 mod island;
@@ -324,6 +326,7 @@ impl Bar {
             .prefs
             .spotlight
             .as_ref()
+            .filter(|k| !self.prefs.disabled_plugins.contains(k))
             .and_then(|k| self.workspace.catalog.get(k));
         let alert = self.unread && self.last_notice.is_some_and(|t| t.elapsed().as_secs() < 8);
         let live = self.live_count_island();
@@ -1379,7 +1382,8 @@ impl Bar {
             1 => self.inbox(cx),
             2 => self.settings(cx),
             3 => self.launcher(cx),
-            4 => self.board(cx),
+            4 => self.board(width, cx),
+            14 => self.gallery(cx),
             5 => self.home(cx),
             6 => self.shelf(cx),
             7 => self.dev(cx),

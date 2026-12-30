@@ -11,6 +11,7 @@ try {
     New-Item -ItemType Directory -Force $dir | Out-Null
     $files = @('rustbar.exe','README.md','PLUGINS.md','TRAY.md','client/registration.rs','examples/handoff.rs','examples/handoff.exe','examples/direct_client.rs','examples/direct_client.exe','examples/system-drive.ps1','examples/services/github-status.json','examples/services/rust.json')
     Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $files += @(Get-ChildItem -LiteralPath 'examples/plugins' -File -Filter '*.json' | ForEach-Object { "examples/plugins/$($_.Name)" })
     $temp = Join-Path $meta.target_directory "portable-$([guid]::NewGuid().ToString('N')).zip"
     $archive = [IO.Compression.ZipFile]::Open($temp, [IO.Compression.ZipArchiveMode]::Create)
     try{

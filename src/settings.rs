@@ -28,6 +28,7 @@ pub struct Settings {
     pub tasks: Vec<String>,
     pub layout: Vec<crate::desktop::Seat>,
     pub spotlight: Option<String>,
+    pub disabled_plugins: Vec<String>,
     pub language: usize,
     pub screen: usize,
     pub material: usize,
@@ -55,6 +56,7 @@ impl Default for Settings {
             tasks: vec![],
             layout: vec![],
             spotlight: None,
+            disabled_plugins: vec![],
             top: false,
             aurora: false,
             coast: false,
@@ -137,6 +139,9 @@ impl Settings {
             s.boards = crate::boards::defaults()
         }
         s.boards.truncate(12);
+        for b in &mut s.boards {
+            b.normalize()
+        }
         s.material %= 3;
         s.pins.retain(|p| {
             std::path::Path::new(p).is_absolute() && p.to_ascii_lowercase().ends_with(".exe")

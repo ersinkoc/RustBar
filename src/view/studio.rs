@@ -53,6 +53,7 @@ impl Bar {
             (13, "Overview", "\u{e8a9}"),
             (3, "Launcher", "\u{e721}"),
             (4, "Boards", "\u{e80a}"),
+            (14, "Plugins", "\u{e74c}"),
             (6, "Shelf", "\u{e8b7}"),
             (1, "Activity", "\u{e7f4}"),
             (9, "System tray", "\u{e74c}"),

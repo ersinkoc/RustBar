@@ -1020,6 +1020,8 @@ impl Bar {
                                 s.tools.watch_until = None;
                                 s.tools.stored_chats = None;
                                 s.tools.test_chats = false;
+                                s.tools.targets.clear();
+                                s.tools.reply = None;
                                 s.sync_notices(None, cx)
                             }
                         })),
@@ -1036,6 +1038,8 @@ impl Bar {
                             s.tools.test_chats = false;
                             s.tools.message_app = None;
                             s.tools.reply = None;
+                            s.tools.center.leave();
+                            s.query.clear();
                             s.tools.notices.clear();
                             s.tools.status.clear();
                             s.tools.clip_epoch += 1;
@@ -1047,6 +1051,9 @@ impl Bar {
         );
         if self.tools.test_chats && self.tools.reply.is_none() {
             return body.child(self.chat_report(cx));
+        }
+        if self.tools.targets.is_empty() && self.tools.reply.is_none() && !self.tools.scanning {
+            return body.child(self.notification_center(cx));
         }
         if !self.tools.status.is_empty() {
             body = body.child(label(self.tools.status.clone(), 13., b).truncate())
@@ -1168,10 +1175,14 @@ impl Bar {
             });
         }
         for item in &self.tools.notices {
+            if self.tools.center.hidden(item) {
+                continue;
+            }
             if source.is_some_and(|app| !crate::surfaces::app_matches(&item.app, app)) {
                 continue;
             }
             let id = item.id;
+            let identity = item.identity();
             let app = item.app_id.clone();
             feed = feed.child(
                 row()
@@ -1205,7 +1216,9 @@ impl Bar {
                         button(("dismiss", id as usize))
                             .size(px(32.))
                             .child(glyph("\u{e711}"))
-                            .on_click(cx.listener(move |s, _, _, cx| s.sync_notices(Some(id), cx))),
+                            .on_click(cx.listener(move |s, _, _, cx| {
+                                s.sync_notices(Some(identity.clone()), cx)
+                            })),
                     ),
             );
         }

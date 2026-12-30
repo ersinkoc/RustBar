@@ -3,6 +3,7 @@ use crate::boards::{self, Action, Edit};
 
 #[derive(Clone)]
 pub(super) struct Drag {
+    pub board: usize,
     pub index: usize,
     pub title: String,
 }
@@ -42,6 +43,13 @@ fn bars(values: &[u8], accent: u32) -> Div {
     chart
 }
 impl Bar {
+    pub(super) fn change_board(&mut self, edit: impl FnOnce(&mut boards::Board)) {
+        let i = self.workspace.index;
+        let board = &mut self.prefs.boards[i];
+        self.workspace.undo = Some((i, board.clone()));
+        edit(board);
+        self.save()
+    }
     fn board_page(&mut self, step: usize) {
         self.workspace.index = (self.workspace.index + step) % self.prefs.boards.len();
         self.workspace.edit = None;
@@ -87,7 +95,7 @@ impl Bar {
     }
     fn tile_name(&self, key: &str) -> String {
         if let Some(plugin) = self.workspace.catalog.get(key) {
-            return plugin.title.clone();
+            return self.plugin_title(key, plugin);
         }
         boards::BUILTINS
             .iter()
@@ -364,6 +372,11 @@ impl Bar {
             }
             "Media" => body.child(self.player(cx).h_full().p(px(6.)).border_0()),
             _ => {
+                if self.prefs.disabled_plugins.iter().any(|k| k == key) {
+                    return body
+                        .justify_center()
+                        .child(label(self.tr("Disabled"), 14., DIM));
+                }
                 let Some(plugin) = self.workspace.catalog.get(key) else {
                     return body.child(label(self.tr("Choose widget"), 14., DIM));
                 };
@@ -389,12 +402,9 @@ impl Bar {
                             .on_click(cx.listener(move |s, _, _, cx| {
                                 match action {
                                     Action::Focus => s.focus.toggle(Instant::now(), s.minutes),
-                                    Action::Activity => {
-                                        s.tab = 1;
-                                        s.unread = false
-                                    }
+                                    Action::Activity => s.navigate(1, cx),
                                     Action::Launcher => s.navigate(3, cx),
-                                    Action::Overview => s.tab = 0,
+                                    Action::Overview => s.navigate(13, cx),
                                 }
                                 cx.notify()
                             })),
@@ -410,7 +420,13 @@ impl Bar {
         for (i, key) in boards::BUILTINS
             .iter()
             .map(|s| s.to_string())
-            .chain(self.workspace.catalog.keys().cloned())
+            .chain(
+                self.workspace
+                    .catalog
+                    .keys()
+                    .filter(|k| !self.prefs.disabled_plugins.contains(k))
+                    .cloned(),
+            )
             .enumerate()
         {
             let name = self.tile_name(&key);
@@ -436,9 +452,19 @@ impl Bar {
                             .child(div().flex_1())
                             .child(label(if custom { "JSON" } else { "RustBar" }, 12., DIM))
                             .on_click(cx.listener(move |s, _, _, cx| {
-                                s.prefs.boards[s.workspace.index].cells[index] = key.clone();
+                                let insert = s.workspace.insert.take();
+                                s.change_board(|b| {
+                                    if let Some(at) = insert
+                                        && at <= b.cells.len()
+                                        && b.cells.len() < boards::MAX_WIDGETS
+                                    {
+                                        b.cells.insert(at, key.clone());
+                                        b.widths.insert(at, 1)
+                                    } else {
+                                        b.put(index, key.clone());
+                                    }
+                                });
                                 s.workspace.picker = None;
-                                s.save();
                                 cx.notify()
                             })),
                     )
@@ -505,14 +531,14 @@ impl Bar {
             )
             .child(list)
     }
-    pub(super) fn board(&self, cx: &mut Context<Self>) -> Div {
+    pub(super) fn board(&self, width: f32, cx: &mut Context<Self>) -> Div {
         if let Some(i) = self.workspace.picker {
             return self.picker(i, cx);
         }
         let (a, b, tint) = self.colors();
         let board = &self.prefs.boards[self.workspace.index];
         let count = self.prefs.boards.len();
-        let mut header = row().gap(px(7.)).h(px(34.));
+        let mut header = row().gap(px(7.)).h(px(35.)).flex_shrink_0();
         if let Some(edit) = self.workspace.edit {
             header = header
                 .child(bold(
@@ -559,7 +585,11 @@ impl Bar {
                         .gap(px(9.))
                         .px(px(10.))
                         .h(px(32.))
-                        .child(bold(board.name.clone(), 16., TEXT).truncate())
+                        .child(
+                            bold(board.name.clone(), 16., TEXT)
+                                .max_w(px(155.))
+                                .truncate(),
+                        )
                         .child(glyph("\u{e70f}"))
                         .on_click(cx.listener(|s, _, _, cx| {
                             s.workspace.edit = Some(Edit::Title);
@@ -568,7 +598,62 @@ impl Bar {
                         })),
                 )
                 .child(div().flex_1())
-                .child(label(self.tr("Drag cards to rearrange"), 12., DIM))
+                .when(
+                    self.workspace
+                        .undo
+                        .as_ref()
+                        .is_some_and(|(i, _)| *i == self.workspace.index),
+                    |d| {
+                        d.child(
+                            button("undo-board")
+                                .px(px(9.))
+                                .gap(px(6.))
+                                .h(px(32.))
+                                .child(glyph("\u{e7a7}"))
+                                .child(label(self.tr("Undo"), 12., TEXT))
+                                .on_click(cx.listener(|s, _, _, cx| {
+                                    if let Some((i, b)) = s.workspace.undo.take()
+                                        && i == s.workspace.index
+                                    {
+                                        s.prefs.boards[i] = b;
+                                        s.save();
+                                        cx.notify()
+                                    }
+                                })),
+                        )
+                    },
+                )
+                .child(
+                    button("board-columns")
+                        .h(px(32.))
+                        .px(px(11.))
+                        .gap(px(6.))
+                        .bg(rgb(CARD))
+                        .child(glyph("\u{e8a9}"))
+                        .child(bold(format!("{}×", board.columns), 13., TEXT))
+                        .on_click(cx.listener(|s, _, _, cx| {
+                            s.change_board(|b| b.columns = if b.columns == 2 { 3 } else { 2 });
+                            cx.notify()
+                        })),
+                )
+                .when(board.cells.len() < boards::MAX_WIDGETS, |d| {
+                    d.child(
+                        button("add-widget")
+                            .px(px(11.))
+                            .gap(px(7.))
+                            .h(px(32.))
+                            .bg(rgb(a))
+                            .child(glyph("\u{e710}").text_color(rgb(BG)))
+                            .child(bold(self.tr("Add widget"), 13., BG))
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                s.workspace.insert = None;
+                                s.workspace.picker =
+                                    Some(s.prefs.boards[s.workspace.index].cells.len());
+                                s.workspace.confirm = false;
+                                cx.notify()
+                            })),
+                    )
+                })
                 .when(count < 12, |h| {
                     h.child(
                         button("add-board")
@@ -600,6 +685,7 @@ impl Bar {
                             })
                             .on_click(cx.listener(|s, _, _, cx| {
                                 if s.workspace.confirm {
+                                    s.workspace.undo = None;
                                     s.prefs.boards.remove(s.workspace.index);
                                     s.workspace.index = 0;
                                     s.save()
@@ -610,30 +696,70 @@ impl Bar {
                     )
                 });
         }
-        let mut grid = col().size_full().gap(px(11.)).child(header);
-        for y in 0..2 {
-            let mut line = row().items_stretch().gap(px(12.)).flex_1().min_h_0();
-            for x in 0..3 {
-                let i = y * 3 + x;
+        let columns = board.columns.min(if width < 720. {
+            1
+        } else if width < 960. {
+            2
+        } else {
+            3
+        });
+        let rows = board.rows(columns);
+        let mut grid = col()
+            .id(("board-grid", self.workspace.index))
+            .flex_1()
+            .min_h_0()
+            .gap(px(11.))
+            .overflow_y_scroll();
+        if rows.is_empty() {
+            grid = grid.child(
+                self.landscape().h(px(205.)).child(
+                    col()
+                        .relative()
+                        .size_full()
+                        .justify_end()
+                        .p(px(24.))
+                        .child(bold(self.tr("Add widget"), 24., TEXT)),
+                ),
+            );
+        }
+        for (row_index, entries) in rows.into_iter().enumerate() {
+            let used = entries.iter().map(|(_, width)| *width).sum::<usize>();
+            let after = entries.last().map(|(i, _)| i + 1).unwrap_or_default();
+            let mut line = row()
+                .gap(px(12.))
+                .items_stretch()
+                .h(px(237.))
+                .flex_shrink_0();
+            for (i, span) in entries {
                 let key = &board.cells[i];
                 let title = self.tile_name(key);
                 let drag = Drag {
+                    board: self.workspace.index,
                     index: i,
                     title: title.clone(),
                 };
+                let hue = [a, 0x88e5d6, 0xc3acff, 0xffcb89, 0x82c9ff, 0xffa6bd][i % 6];
+                let base = [tint, 0x12353b, 0x2e2550, 0x3e2e26, 0x162e4a, 0x412239][i % 6];
                 let tile = card()
                     .id(("tile", i))
-                    .flex_1()
+                    .relative()
+                    .overflow_hidden()
+                    .flex_basis(px(0.))
+                    .flex_grow(span as f32)
                     .min_w_0()
                     .p(px(13.))
                     .gap(px(7.))
-                    .bg(gradient(if i == 1 || i == 3 { tint } else { CARD }, BG))
+                    .bg(gradient(base, 0x0d1120))
+                    .border_color(rgba((hue << 8) | 62))
+                    .child(crate::art::contours(hue, i))
                     .drag_over::<Drag>(move |style, _, _, _| {
                         style.border_color(rgb(b)).bg(rgb(tint))
                     })
                     .on_drop(cx.listener(move |s, item: &Drag, _, cx| {
-                        s.prefs.boards[s.workspace.index].cells.swap(item.index, i);
-                        s.save();
+                        if item.board != s.workspace.index || item.index == i {
+                            return;
+                        }
+                        s.change_board(|board| board.swap(item.index, i));
                         cx.notify()
                     }))
                     .child(
@@ -648,8 +774,33 @@ impl Bar {
                                     .flex_1()
                                     .h_full()
                                     .child(glyph("\u{e700}").opacity(0.65))
-                                    .child(bold(title, 13., a).truncate())
+                                    .min_w_0()
+                                    .child(bold(title, 14., hue).flex_1().truncate())
                                     .on_drag(drag, |item, _, _, cx| cx.new(|_| item.clone())),
+                            )
+                            .child(
+                                button(("span", i))
+                                    .h(px(24.))
+                                    .px(px(8.))
+                                    .rounded(px(7.))
+                                    .bg(rgba((hue << 8) | 22))
+                                    .child(bold(format!("{}×", span), 12., hue))
+                                    .on_click(cx.listener(move |s, _, _, cx| {
+                                        s.change_board(|b| b.widths[i] = b.widths[i] % columns + 1);
+                                        cx.notify()
+                                    })),
+                            )
+                            .child(
+                                button(("remove-widget", i))
+                                    .size(px(24.))
+                                    .child(glyph("\u{e711}").text_color(rgb(DIM)))
+                                    .on_click(cx.listener(move |s, _, _, cx| {
+                                        s.change_board(|b| {
+                                            b.widths.remove(i);
+                                            b.cells.remove(i);
+                                        });
+                                        cx.notify()
+                                    })),
                             )
                             .child(
                                 button(("edit", i))
@@ -658,16 +809,29 @@ impl Bar {
                                     .on_click(cx.listener(move |s, _, _, cx| {
                                         s.workspace.edit = None;
                                         s.query.clear();
+                                        s.workspace.insert = None;
                                         s.workspace.picker = Some(i);
                                         cx.notify()
                                     })),
                             ),
                     )
-                    .child(self.tile_content(key, i, cx));
+                    .child(if key == "Time" && span > 1 {
+                        self.landscape().flex_1().child(
+                            col()
+                                .relative()
+                                .size_full()
+                                .justify_center()
+                                .pl(px(24.))
+                                .child(bold(self.state.time.clone(), 52., TEXT))
+                                .child(label(self.state.date.clone(), 15., TEXT)),
+                        )
+                    } else {
+                        self.tile_content(key, i, cx)
+                    });
                 line = if self.prefs.motion {
                     line.child(
                         tile.with_animation(
-                            ("appear", self.workspace.index * 6 + i),
+                            ("appear", self.workspace.index * boards::MAX_WIDGETS + i),
                             Animation::new(std::time::Duration::from_millis(200 + 35 * i as u64))
                                 .with_easing(ease_in_out),
                             |d, t| d.opacity(0.42 + 0.58 * t),
@@ -677,8 +841,31 @@ impl Bar {
                     line.child(tile)
                 };
             }
+            if used < columns && board.cells.len() < boards::MAX_WIDGETS {
+                line = line.child(
+                    button(("free-space", row_index))
+                        .flex_basis(px(0.))
+                        .flex_grow((columns - used) as f32)
+                        .h_full()
+                        .rounded(px(18.))
+                        .border_1()
+                        .border_color(rgb(LINE))
+                        .bg(rgba(0xffffff04))
+                        .gap(px(9.))
+                        .child(glyph("\u{e710}"))
+                        .child(label(self.tr("Add widget"), 13., DIM))
+                        .on_click(cx.listener(move |s, _, _, cx| {
+                            if s.prefs.boards[s.workspace.index].cells.len() < boards::MAX_WIDGETS {
+                                s.workspace.insert = Some(after);
+                                s.workspace.picker =
+                                    Some(s.prefs.boards[s.workspace.index].cells.len());
+                                cx.notify()
+                            }
+                        })),
+                );
+            }
             grid = grid.child(line);
         }
-        grid
+        col().size_full().gap(px(11.)).child(header).child(grid)
     }
 }

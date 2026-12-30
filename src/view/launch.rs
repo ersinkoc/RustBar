@@ -147,6 +147,7 @@ impl Bar {
                     9 => "System tray",
                     10 => "Studio",
                     11 => "Glance",
+                    14 => "Plugins",
                     _ => "Quick tray",
                 })
                 .into(),
@@ -355,6 +356,7 @@ impl Bar {
                         9 => "Manage tray icons, audio and connections.",
                         10 => "Change the landscape and accent palette.",
                         11 => "Open the compact dashboard.",
+                        14 => "Plugin library",
                         _ => "Open the compact tray.",
                     };
                     (self.tr(msg).to_owned(), kind)

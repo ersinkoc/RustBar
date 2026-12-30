@@ -52,6 +52,7 @@ pub fn history() -> Result<Vec<String>> {
 }
 
 pub struct Notice {
+    pub created: i64,
     pub app_id: String,
     pub id: u32,
     pub app: String,
@@ -104,7 +105,7 @@ fn notification_watch_detects_replacement_but_ignores_removal() {
     assert!(has_new_card(&old, &[vec![1, 3], vec![3]]));
 }
 
-pub fn notices(dismiss: Option<u32>) -> Result<Vec<Notice>> {
+pub fn notices(dismiss: Option<crate::center::NoticeKey>) -> Result<Vec<Notice>> {
     let _apt = Apartment::enter()?;
     let listener = Listener::Current()?;
     if listener.GetAccessStatus()? != Access::Allowed {
@@ -112,8 +113,17 @@ pub fn notices(dismiss: Option<u32>) -> Result<Vec<Notice>> {
             windows::Win32::Foundation::E_ACCESSDENIED,
         ));
     }
-    if let Some(id) = dismiss {
-        listener.RemoveNotification(id)?
+    if let Some(key) = dismiss {
+        let current = listener.GetNotification(key.id)?;
+        if key.source.is_empty()
+            || current.AppInfo()?.AppUserModelId()?.to_string_lossy() != key.source
+            || current.CreationTime()?.universal_time != key.created
+        {
+            return Err(windows::core::Error::from(
+                windows::Win32::Foundation::E_FAIL,
+            ));
+        }
+        listener.RemoveNotification(key.id)?
     }
     let mut items = vec![];
     for n in listener
@@ -146,6 +156,10 @@ pub fn notices(dismiss: Option<u32>) -> Result<Vec<Notice>> {
             .join("  ·  ");
         if let Ok(id) = n.Id() {
             items.push(Notice {
+                created: n
+                    .CreationTime()
+                    .map(|t| t.universal_time)
+                    .unwrap_or_default(),
                 id,
                 app,
                 message,

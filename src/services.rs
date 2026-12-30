@@ -36,6 +36,7 @@ fn project(feed: &Feed, document: &serde_json::Value) -> Option<Plugin> {
     };
     Some(Plugin {
         version: 1,
+        source: None,
         title: feed.title.chars().take(48).collect(),
         value: field(&feed.value)?,
         detail: feed.detail.as_deref().and_then(field).unwrap_or_default(),

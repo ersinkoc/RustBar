@@ -72,7 +72,7 @@ Move the pointer over pinned shortcuts or running groups to magnify the closest 
 
 Select the music note in Glance, click the cover or launch with --media. Select **Vinyl** for a sleeve, rotating record and animated ribbons. Select **Halo** for a circular playback arc. The choice is saved locally. Click the timeline to seek when the player exposes a duration and supports positioning. The Halo ring and horizontal bars show the most recent 48 peak readings from the default multimedia output. These reflect the combined output of the device, including other applications. RustBar samples amplitude about every 40 ms while a visible player is running with motion enabled. It never opens the microphone or records audio. When a device is unavailable the trace settles to a flat line. Use the back button or Escape to return to Glance.
 
-New RustBar activity appears as a five-second banner while a panel is open. Click it to open Activity or use × to hide the banner. This keeps the entry in Activity. Turn off **Customize → Motion** to disable animated transitions and the live meter. Windows notifications are read on demand.
+New RustBar activity appears as a five-second banner while a panel is open. Click it to open Activity or use × to hide the banner. This keeps the entry in Activity. Turn off **Customize → Motion** to disable animated transitions and the live meter. Windows notifications are read on demand or during an explicitly enabled live session.
 
 The position flags override the saved edge at launch. Combine one with `--panel` to open the dashboard immediately.
 
@@ -106,15 +106,25 @@ Home shows local time, quick actions, live CPU history, the current focus sessio
 - Start up to four local ConPTY sessions with PowerShell, CMD, Codex or Claude. Agent buttons launch the corresponding installed CLI from PATH. They use its existing account and settings. Opening the dashboard does not send prompts. Use Page Up / Down for scrollback and Ctrl+Shift+V to paste as a single line. The viewport is 94 × 23 cells with plain text output. Closing a session or quitting RustBar ends its process. Collapsing the dock leaves sessions running.
 - **Studio** offers Twilight, Aurora, Coast, Metro, Beacon and Orbit landscapes, an accent palette, three spacing levels and a custom landscape. Drop a PNG or JPEG up to 12 MiB onto Studio. Use the six scene selectors on Home to change landscapes. New profiles start in Orbit, a mountain observatory scene with animated radio waves and star trails. Beacon features a sweeping lantern and coastal reflections. The station clock shows local time alongside the UTC offset. The marker on the line above the shortcuts moves once per second. Existing scene choices are preserved. Coast features animated water reflections. Twilight, Aurora and Metro use a moving night sky. Motion effects are controlled in **Customize**. HTTPS data sources are disabled by default. See [PLUGINS.md](PLUGINS.md).
 
+## Notification center
+
+Open **Activity** with `--activity` and select **Read notifications**. Windows controls listener access. Type to filter by app or message, select a source to narrow the list and click a group heading to collapse it. Expand a card to read more. The arrow opens the app. **× dismisses the matching Windows notification**.
+
+Use **15 min** for a single alert or mute a source to move its alerts to **Later**. Restoring a muted alert also unmutes its source. These filters last only for the current RustBar session. Windows may withdraw an alert before its timer expires. **Live** requests a new snapshot about every eight seconds while this view is open. Leaving stops refresh and clears the local message list.
+
 ## Boards
 
-Select Boards in the dashboard or launch with `--boards`. Studio and Monitor are starting layouts. Create up to 12 named boards with six slots each. Use the arrows or Left and Right keys to change pages. Select a board title to rename it. Enter saves and Escape cancels. Deleting a page requires a second click.
+Select Boards in the dashboard or launch with `--boards`. Studio and Monitor are starting layouts. Create up to 12 named boards with up to 18 cards each. Existing six-card boards keep their order. Use the arrows or Left and Right keys to change pages. Select a board title to rename it. Enter saves and Escape cancels. Deleting a page requires a second click.
 
-- Drag a card by its heading onto another card to exchange their positions. Drag a pinned executable over a different pin to swap their dock order.
+- Choose two or three columns. Narrow panels automatically use fewer columns. Click the width indicator on a card to cycle its span. Cards wrap in reading order.
+- Choose **Add widget** to append a card, or select free space in a row to insert one there. Use × to remove a card and **Undo** to reverse the latest layout edit.
+- Drag a card by its heading onto another card to exchange their positions and widths. Drag a pinned executable over a different pin to swap their dock order.
 - Use the three dots to choose from ten built-in widgets or local data plugins. The [plugin guide](PLUGINS.md) includes the JSON protocol and a live system drive example.
 - The Tasks widget stores a shared checklist. Choose Add task, type a title and press Enter. Clicking a task removes it.
 - Layout saves one shared snapshot of visible, non-minimized desktop windows. Restore matches open windows by executable path and occurrence, then scales their rectangles to the available work areas. Multiple windows of the same app may change order. Missing apps are skipped. Restore affects real windows across displays.
 - A recent activity update takes over the status area for eight seconds. After that the dock prioritizes the focus timer, active playback, the pinned data plugin and CPU usage in that order.
+
+Open **Plugins** with `--plugins` or search for `/plugins` in the launcher. Install a local widget, add it to a board or pin it to the dock. See [the plugin guide](PLUGINS.md) for the bundled widgets and custom data sources.
 
 ## Optional taskbar mode
 

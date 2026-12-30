@@ -2,6 +2,28 @@
 
 A plugin is a small JSON document supplied by a local producer. RustBar renders the current snapshot and can dispatch a built-in action. RustBar never starts the producer itself. A producer can be a build step, a scheduled script or an application that exports local state.
 
+## Browse and install
+
+Open **Plugins** (`--plugins`). Search the offline catalog, review installed widgets or inspect connected services. Install a bundled widget and add it to the selected board. Use **Pin** for the dock. Disabling a widget preserves its file and board placements. Re-enable it to resume displaying its data.
+
+To import a local widget, drop one regular UTF-8 JSON file onto **Plugins**. Use a lowercase `.json` extension and a filename stem of 1–80 ASCII letters, digits, underscores or hyphens. Imports are limited to 16 KiB and never overwrite an existing file. RustBar copies the document. For continuous external updates, publish directly into the plugins directory.
+
+## Built-in data sources
+
+The six files under `examples/plugins` use manifest format 2. They reuse RustBar's local readings. Choose one `source` from `cpu`, `memory`, `downloads`, `power`, `agents` and `windows`. Availability depends on hardware and enabled monitors. The following example uses the same fields as format 1 with a required source and a fallback value. RustBar supplies the live value and chart data where available. Format 1 remains supported for producer snapshots and omits the source field.
+
+```json
+{
+  "version": 2,
+  "title": "Memory load",
+  "source": "memory",
+  "value": "—",
+  "action": "overview"
+}
+```
+
+Local manifests cannot run code or request a URL. HTTPS services use separate configuration and require explicit opt-in.
+
 ## First plugin
 
 1. Open **Boards** and select the three dots on a card, then **Open plugins folder**.

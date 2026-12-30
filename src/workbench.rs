@@ -14,6 +14,7 @@ use std::{
 
 #[derive(Default)]
 pub struct Tools {
+    pub center: crate::center::Center,
     pub downloads: crate::downloads::Inventory,
     pub agents: Vec<crate::console::Agent>,
     pub lens: crate::dynamics::Lens,
@@ -186,21 +187,45 @@ impl Bar {
         })
         .detach();
     }
-    pub fn sync_notices(&mut self, dismiss: Option<u32>, cx: &mut Context<Self>) {
+    pub fn sync_notices(
+        &mut self,
+        dismiss: Option<crate::center::NoticeKey>,
+        cx: &mut Context<Self>,
+    ) {
+        self.read_center(dismiss, true, cx)
+    }
+    pub fn read_center(
+        &mut self,
+        dismiss: Option<crate::center::NoticeKey>,
+        manual: bool,
+        cx: &mut Context<Self>,
+    ) {
         use windows::UI::Notifications::Management::{
             UserNotificationListener as Listener, UserNotificationListenerAccessStatus as Access,
         };
         let Ok(listener) = Listener::Current() else {
+            self.tools.center.live = false;
             self.tools.status = self.tr("Requires notification access").into();
             cx.notify();
             return;
         };
         let access = if listener.GetAccessStatus().ok() == Some(Access::Allowed) {
             None
-        } else {
+        } else if manual {
             listener.RequestAccessAsync().ok()
+        } else {
+            self.tools.center.live = false;
+            self.tools.status = self.tr("Requires notification access").into();
+            cx.notify();
+            return;
         };
-        self.tools.status = self.tr("Loading").into();
+        self.tools.center.refreshing = true;
+        if manual {
+            self.tools.status = self.tr("Loading").into();
+        }
+        self.tools.center.epoch = self.tools.center.epoch.wrapping_add(1);
+        let epoch = self.tools.center.epoch;
+        let removing = dismiss.is_some();
         cx.spawn(async move |this, cx| {
             let list = cx
                 .background_executor()
@@ -212,8 +237,17 @@ impl Bar {
                 })
                 .await;
             let _ = this.update(cx, |s, cx| {
-                if s.tab == 1 && s.expanded {
-                    s.tools.status = if list.is_err() {
+                if s.tab == 1 && s.expanded && s.tools.center.epoch == epoch && !s.tools.test_chats
+                {
+                    s.tools.center.refreshing = false;
+                    s.tools.center.next =
+                        Some(std::time::Instant::now() + std::time::Duration::from_secs(8));
+                    if list.is_err() {
+                        s.tools.center.live = false
+                    }
+                    s.tools.status = if list.is_err() && removing {
+                        s.tr("Target changed or unavailable").into()
+                    } else if list.is_err() {
                         s.tr("Requires notification access").into()
                     } else {
                         format!(
@@ -222,7 +256,17 @@ impl Bar {
                             list.as_ref().map(Vec::len).unwrap_or_default()
                         )
                     };
-                    s.tools.notices = list.unwrap_or_default();
+                    if let Ok(items) = list {
+                        if s.tools
+                            .center
+                            .source
+                            .as_ref()
+                            .is_some_and(|id| !items.iter().any(|n| n.source() == *id))
+                        {
+                            s.tools.center.source = None
+                        }
+                        s.tools.notices = items
+                    }
                     cx.notify()
                 }
             });
@@ -465,6 +509,16 @@ impl Bar {
         .detach();
     }
     pub fn drop_paths(&mut self, paths: &ExternalPaths, cx: &mut Context<Self>) {
+        if self.tab == 14 {
+            if let Some(path) = paths.paths().first() {
+                let result = crate::plugins::import(path);
+                self.plugin_result(result);
+                self.workspace.gallery_filter = 1;
+                self.query.clear();
+                cx.notify()
+            }
+            return;
+        }
         if self.tab == 7
             && let Some(path) = paths.paths().iter().find(|p| p.is_dir())
         {
@@ -608,6 +662,7 @@ impl Bar {
         self.tools.status = self.tr("Looking for reply fields").into();
         self.tools.targets.clear();
         self.tools.watch_until = None;
+        self.tools.center.leave();
         self.tools.test_chats = tests_only;
         self.tools.checks = Default::default();
         self.tools.checked_at.clear();

@@ -49,6 +49,12 @@ fn mixer(change: Change) -> Result<(u8, bool)> {
 }
 
 impl Status {
+    pub fn refresh_power(&mut self) {
+        let mut power = SYSTEM_POWER_STATUS::default();
+        if unsafe { GetSystemPowerStatus(&mut power) }.is_ok() {
+            self.apply_power(power)
+        }
+    }
     fn apply_power(&mut self, power: SYSTEM_POWER_STATUS) {
         let flags = power.BatteryFlag;
         self.absent = flags != 255 && flags & 128 != 0;

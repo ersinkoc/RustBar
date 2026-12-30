@@ -1,5 +1,6 @@
 #![windows_subsystem = "windows"]
 mod boards;
+mod center;
 mod desktop;
 mod downloads;
 mod dynamics;
@@ -10,6 +11,7 @@ mod media;
 mod meter;
 mod model;
 mod overflow;
+mod plugins;
 mod settings;
 mod shell;
 mod surfaces;
@@ -261,11 +263,25 @@ impl Bar {
                             .filter_map(|(i, session)| session.agent(i))
                             .collect();
                         bar.state = snapshot;
+                        if bar.expanded && matches!(bar.tab, 4 | 14) {
+                            bar.tools.controls.refresh_power();
+                        }
+                        bar.tools.center.expire(Instant::now());
                         #[cfg(feature = "visual-tests")]
                         if !bar.tools.sample_windows.is_empty() {
                             bar.state.tasks = groups::samples();
                         }
                         bar.tools.groups.refresh(&bar.state.tasks);
+                        bar.refresh_local_widgets();
+                        if bar.tab == 1
+                            && bar.expanded
+                            && bar.tools.center.due(Instant::now())
+                            && !bar.tools.test_chats
+                            && bar.tools.reply.is_none()
+                            && bar.tools.targets.is_empty()
+                        {
+                            bar.read_center(None, false, cx)
+                        }
                         let count = if bar.tab == 13 {
                             bar.overview_indices().len()
                         } else {
@@ -354,7 +370,7 @@ impl Bar {
                 loop {
                     let Ok((visible, open)) = this.update(cx, |s, _| {
                         (
-                            !s.expanded && !s.tools.tucked,
+                            (!s.expanded || matches!(s.tab, 4 | 14)) && !s.tools.tucked,
                             s.tools.island.page.is_some(),
                         )
                     }) else {
@@ -467,6 +483,32 @@ impl Bar {
                     }
                     cx.notify()
                 });
+                if std::env::args().any(|a| a == "--sample-center") {
+                    let _ = this.update_in(cx, |s, _, cx| {
+                        s.tools.notices = [
+                            ("Atlas", "Project exports are ready to review."),
+                            ("Atlas", "The shared library has finished syncing."),
+                            ("Studio", "Preview rendered at 1920 × 1080."),
+                            ("Calendar", "Design review · 14:30"),
+                            ("Calendar", "Weekly planning · Friday"),
+                        ]
+                        .into_iter()
+                        .enumerate()
+                        .map(|(i, (app, body))| integrations::Notice {
+                            id: i as u32,
+                            created: 0,
+                            app: app.into(),
+                            app_id: format!("sample-{app}"),
+                            message: body.into(),
+                        })
+                        .collect();
+                        s.tools.status = s.tr("Sample notifications").into();
+                        s.tools
+                            .center
+                            .defer(s.tools.notices.last().unwrap().identity(), Instant::now());
+                        cx.notify()
+                    });
+                }
                 if std::env::args().any(|a| a == "--island-reel") {
                     use dynamics::Activity;
                     use std::io::Write;
@@ -876,7 +918,8 @@ impl Bar {
                                 || s.tab == 11
                                 || (s.tab == 3 && s.query == "/")
                                 || (s.tab == 13 && !s.tools.sample_windows.is_empty())
-                                || s.tab == 5
+                                || matches!(s.tab, 4 | 5 | 14)
+                                || (s.tab == 1 && std::env::args().any(|a| a == "--sample-center"))
                                 || (matches!(s.tab, 9 | 12) && !s.auto_tray && !s.local_icons))
                     {
                         if !s.expanded && !s.tools.tucked {
@@ -894,6 +937,12 @@ impl Bar {
                             .to_image()
                             .save(if !s.expanded {
                                 "target/dock-preview.png"
+                            } else if s.tab == 4 {
+                                "target/widgets-preview.png"
+                            } else if s.tab == 14 {
+                                "target/gallery-preview.png"
+                            } else if s.tab == 1 && !s.tools.test_chats {
+                                "target/center-preview.png"
                             } else if s.tab == 13 {
                                 "target/windows-preview.png"
                             } else if s.tab == 1 {
@@ -972,6 +1021,10 @@ impl Bar {
                 1
             } else if std::env::args().any(|a| a == "--overview") {
                 13
+            } else if std::env::args().any(|a| a == "--plugins") {
+                14
+            } else if std::env::args().any(|a| a == "--activity") {
+                1
             } else if std::env::args().any(|a| a == "--boards") {
                 4
             } else {
@@ -1082,6 +1135,36 @@ impl Bar {
         }
         if self.expanded && self.tab == 11 && self.tools.music && key.key == "escape" {
             self.tools.music = false;
+            cx.notify();
+            return;
+        }
+        if self.expanded
+            && (self.tab == 14
+                || (self.tab == 1
+                    && self.tools.reply.is_none()
+                    && self.tools.targets.is_empty()
+                    && !self.tools.test_chats))
+            && !key.modifiers.control
+            && !key.modifiers.alt
+            && !key.modifiers.platform
+        {
+            match key.key.as_str() {
+                "escape" if self.query.is_empty() => self.toggle(),
+                "escape" => self.query.clear(),
+                "backspace" => {
+                    self.query.pop();
+                }
+                _ => {
+                    let ch = if key.key == "space" {
+                        " "
+                    } else {
+                        key.key_char.as_deref().unwrap_or(&key.key)
+                    };
+                    if ch.chars().count() == 1 && self.query.len() < 128 {
+                        self.query.push_str(ch)
+                    }
+                }
+            }
             cx.notify();
             return;
         }
@@ -1275,6 +1358,7 @@ impl Bar {
         self.tools.targets.clear();
         self.tools.clips.clear();
         self.tools.notices.clear();
+        self.tools.center.leave();
         self.tools.clip_epoch += 1;
         let resize = matches!(self.tab, 11 | 12) != matches!(index, 11 | 12);
         self.tab = index;
@@ -1294,6 +1378,7 @@ impl Bar {
         self.workspace.picker = None;
         self.workspace.confirm = false;
         if index == 1 {
+            self.tools.status.clear();
             self.unread = false
         }
     }
@@ -1310,6 +1395,7 @@ impl Bar {
         self.tools.targets.clear();
         self.tools.clips.clear();
         self.tools.notices.clear();
+        self.tools.center.leave();
         self.tools.clip_epoch += 1;
         self.tools.arranging = false;
         self.tools.audit_visible = false;
@@ -1500,7 +1586,7 @@ fn main() {
                 || a == "--panel"
                 || a == "--test-chats"
                 || a == "--overview"
-                || a == "--boards"
+                || matches!(a.as_str(), "--boards" | "--plugins" | "--activity")
                 || matches!(a.as_str(), "--tray" | "--verify-tray" | "--arrange-tray")
         });
     let mut prefs = Settings::load();
