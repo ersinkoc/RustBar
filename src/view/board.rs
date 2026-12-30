@@ -58,6 +58,12 @@ impl Bar {
         self.query.clear()
     }
     pub(crate) fn board_key(&mut self, key: &Keystroke) {
+        if self.workspace.import.is_some() {
+            if key.key == "escape" {
+                self.workspace.import = None;
+            }
+            return;
+        }
         if let Some(edit) = self.workspace.edit {
             match key.key.as_str() {
                 "enter" | "escape" => {
@@ -536,7 +542,173 @@ impl Bar {
             )
             .child(list)
     }
+    fn board_review(&self, board: &boards::Board, cx: &mut Context<Self>) -> Div {
+        let (a, b, tint) = self.colors();
+        let name = crate::board_file::destination(&board.name, &self.prefs.boards);
+        let full = self.prefs.boards.len() >= 12;
+        let mut missing = 0;
+        let mut grid = col()
+            .id("layout-preview")
+            .gap(px(9.))
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll();
+        for entries in board.rows(board.columns) {
+            let mut line = row().gap(px(9.)).h(px(77.)).flex_shrink_0().items_stretch();
+            let mut used = 0;
+            for (i, span) in entries {
+                used += span;
+                let key = &board.cells[i];
+                let available = boards::BUILTINS.contains(&key.as_str())
+                    || self.workspace.catalog.contains_key(key);
+                if !available {
+                    missing += 1
+                }
+                let ink = if available {
+                    [b, a, 0x9dc6ff][i % 3]
+                } else {
+                    0xffb477
+                };
+                let title = if available {
+                    self.tile_name(key)
+                } else {
+                    key.clone()
+                };
+                line = line.child(
+                    col()
+                        .relative()
+                        .flex_grow(span as f32)
+                        .flex_basis(px(0.))
+                        .min_w_0()
+                        .rounded(px(16.))
+                        .overflow_hidden()
+                        .p(px(13.))
+                        .justify_between()
+                        .border_1()
+                        .border_color(rgba((ink << 8) | 66))
+                        .bg(gradient(super::motion::blend(BG, ink, 0.19), CARD))
+                        .child(crate::art::contours(ink, i))
+                        .child(
+                            row()
+                                .relative()
+                                .justify_between()
+                                .child(
+                                    glyph(if available { "\u{e8a9}" } else { "\u{e7ba}" })
+                                        .text_color(rgb(ink)),
+                                )
+                                .child(bold(format!("{span}×"), 12., ink)),
+                        )
+                        .child(bold(title, 15., ink).truncate()),
+                );
+            }
+            if used < board.columns {
+                line = line.child(
+                    div()
+                        .flex_grow((board.columns - used) as f32)
+                        .flex_basis(px(0.)),
+                )
+            }
+            grid = grid.child(line);
+        }
+        col()
+            .size_full()
+            .gap(px(14.))
+            .child(
+                self.landscape()
+                    .h(px(150.))
+                    .flex_shrink_0()
+                    .child(crate::art::filaments(a, b))
+                    .child(
+                        col()
+                            .relative()
+                            .size_full()
+                            .justify_center()
+                            .gap(px(8.))
+                            .px(px(23.))
+                            .child(bold(self.tr("Board preview").to_uppercase(), 12., b))
+                            .child(bold(name.clone(), 28., TEXT).truncate())
+                            .child(
+                                row()
+                                    .gap(px(8.))
+                                    .when(name != board.name, |r| {
+                                        r.child(bold(self.tr("Name conflict"), 13., 0xffb477))
+                                    })
+                                    .child(label(
+                                        self.tr("No plugins or permissions will be imported."),
+                                        13.,
+                                        TEXT,
+                                    )),
+                            ),
+                    ),
+            )
+            .child(grid)
+            .child(
+                row()
+                    .gap(px(12.))
+                    .h(px(44.))
+                    .flex_shrink_0()
+                    .child(bold(
+                        format!("{}  ·  {}", self.tr("Missing widgets"), missing),
+                        14.,
+                        if missing > 0 { 0xffb477 } else { b },
+                    ))
+                    .child(div().flex_1())
+                    .child(
+                        button("cancel-import")
+                            .h(px(40.))
+                            .rounded_full()
+                            .px(px(17.))
+                            .bg(rgb(tint))
+                            .child(bold(self.tr("Cancel"), 13., TEXT))
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                s.workspace.import = None;
+                                cx.notify()
+                            })),
+                    )
+                    .child(
+                        button("accept-import")
+                            .h(px(40.))
+                            .rounded_full()
+                            .px(px(17.))
+                            .gap(px(8.))
+                            .bg(rgb(if full { LINE } else { a }))
+                            .child(glyph("\u{e710}").text_color(rgb(BG)))
+                            .child(bold(
+                                self.tr(if full {
+                                    "Board limit reached"
+                                } else {
+                                    "Import copy"
+                                }),
+                                13.,
+                                if full { DIM } else { BG },
+                            ))
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                if s.prefs.boards.len() >= 12 {
+                                    return;
+                                }
+                                if let Some(mut item) = s.workspace.import.clone() {
+                                    item.name =
+                                        crate::board_file::destination(&item.name, &s.prefs.boards);
+                                    s.prefs.boards.push(item);
+                                    if s.prefs.save().is_err() {
+                                        s.prefs.boards.pop();
+                                        s.note(s.tr("Could not save preferences").into());
+                                    } else {
+                                        s.workspace.index = s.prefs.boards.len() - 1;
+                                        s.workspace.import = None;
+                                        s.workspace.undo = None;
+                                        s.workspace.insert = None;
+                                    }
+                                    cx.notify()
+                                }
+                            })),
+                    ),
+            )
+    }
     pub(super) fn board(&self, width: f32, cx: &mut Context<Self>) -> Div {
+        if let Some(board) = &self.workspace.import {
+            return self.board_review(board, cx);
+        }
         if let Some(i) = self.workspace.picker {
             return self.picker(i, cx);
         }
@@ -627,6 +799,36 @@ impl Bar {
                                 })),
                         )
                     },
+                )
+                .child(
+                    button("export-board")
+                        .h(px(32.))
+                        .gap(px(5.))
+                        .px(px(9.))
+                        .bg(rgb(CARD))
+                        .child(glyph("\u{e898}"))
+                        .when(width > 1120., |d| {
+                            d.child(label(self.tr("Export"), 12., TEXT))
+                        })
+                        .on_click(cx.listener(|s, _, _, cx| {
+                            let copy = s.prefs.boards[s.workspace.index].clone();
+                            cx.spawn(async move |this, cx| {
+                                let ok = cx
+                                    .background_executor()
+                                    .spawn(async move {
+                                        crate::board_file::export(copy)
+                                            .is_some_and(|dir| crate::integrations::open(&dir))
+                                    })
+                                    .await;
+                                if !ok {
+                                    let _ = this.update(cx, |s, cx| {
+                                        s.note(s.tr("Could not export board").into());
+                                        cx.notify()
+                                    });
+                                }
+                            })
+                            .detach()
+                        })),
                 )
                 .child(
                     button("board-columns")

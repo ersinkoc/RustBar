@@ -14,6 +14,7 @@ try {
     $files = @('install.ps1','ROADMAP.md','scripts/roadmap.ps1','rustbar.exe','README.md','PLUGINS.md','TRAY.md','client/registration.rs','examples/handoff.rs','examples/handoff.exe','examples/direct_client.rs','examples/direct_client.exe','examples/system-drive.ps1','examples/load-meter.wat','examples/catalog.json','examples/publisher.hex','examples/headroom.wat','examples/peak-load.wat','examples/services/github-status.json','examples/services/rust.json')
     $files += @('examples/themes.json','sdk/Cargo.toml','sdk/Cargo.lock','sdk/src/lib.rs','sdk/starter/Cargo.toml','sdk/starter/src/lib.rs','sdk/README.md','sdk/build.ps1','sdk/new.ps1','sdk/pulse.wasm')
     $files += @('docs/PERFORMANCE.md','scripts/report.py')
+    $files += @('docs/QUEUE.md','scripts/queue-report.py','docs/screenshots/import.png','docs/screenshots/worktrees.png','docs/benchmarks/queue-0.3.15/runs.json.gz','docs/benchmarks/queue-0.3.15/timer.json','scripts/test-clock-floor.ps1')
     $files += @('docs/DISPATCH.md','scripts/dispatch-report.py','scripts/test-live-glass.ps1','docs/benchmarks/dispatch-0.3.14/runs.json.gz')
     $files += @('docs/DELIVERY.md','scripts/delivery-report.py','docs/screenshots/updates.png','docs/screenshots/taskbar.png','docs/benchmarks/delivery-0.3.13/runs.json.gz','packaging/update-public.hex')
     $files += @('docs/PIPELINE.md','scripts/pipeline-report.py','docs/screenshots/island-files.png','docs/benchmarks/pipeline-0.3.12/runs.json.gz','docs/benchmarks/pipeline-0.3.12/clean.json.gz','docs/benchmarks/pipeline-0.3.12/readback.json.gz')

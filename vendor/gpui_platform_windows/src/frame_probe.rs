@@ -7,7 +7,7 @@ type Event = (i64, &'static str);
 static TRACE: OnceLock<Mutex<Vec<Event>>> = OnceLock::new();
 
 pub fn start() {
-    TRACE.get_or_init(|| Mutex::new(Vec::with_capacity(24576)));
+    TRACE.get_or_init(|| Mutex::new(Vec::with_capacity(65536)));
 }
 
 pub fn record(stage: &'static str) {

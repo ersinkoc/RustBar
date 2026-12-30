@@ -21,6 +21,19 @@ fn veil(ink: u32, light: u32, phase: f32) -> impl IntoElement {
                     )
                 };
                 let samples: [_; 33] = std::array::from_fn(|j| at(j as f32 / 32.));
+                // Fade the ribbon towards the glass below each crest.
+                let mut glow = PathBuilder::stroke(px(8.));
+                for (i, (center, spacing)) in samples.iter().enumerate() {
+                    let p = *center + point(px(0.), *spacing * 1.5);
+                    if i == 0 {
+                        glow.move_to(p)
+                    } else {
+                        glow.line_to(p)
+                    }
+                }
+                if let Ok(p) = glow.build() {
+                    window.paint_path(p, rgba((color << 8) | 13))
+                }
                 let mut curve = PathBuilder::stroke(px(1.));
                 for k in 0..4 {
                     for (i, (center, spacing)) in samples.iter().enumerate() {
@@ -201,7 +214,12 @@ impl Bar {
                     .gap(px(6.))
                     .h_full()
                     .rounded_full()
-                    .when(selected, |s| s.bg(rgb(ink)))
+                    .when(selected, |s| {
+                        s.bg(gradient(ink, super::motion::blend(ink, 0xffffff, 0.32)))
+                    })
+                    .when(!selected && self.activity_running(p), |s| {
+                        s.bg(rgba((ink << 8) | 22))
+                    })
                     .child(
                         glyph(
                             [

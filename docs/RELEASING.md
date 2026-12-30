@@ -105,3 +105,7 @@ Use `./scripts/preview.ps1 -Taskbar` for English expanded and collapsed renders 
 ## Live shell coverage
 
 After packaging, close other RustBar instances. Run `./scripts/test-live-glass.ps1 -Binary target/release/rustbar.exe` on a wide primary display with a visible Windows taskbar at the bottom. The attended probe briefly displays two color swatches and an English dashboard on the input desktop. It verifies the swatches above Explorer, checks both wings with WindowFromPoint and GetPixel, changes their color and checks the strip for bleed. It samples four corners and the panel center. It does not synthesize a click or save desktop images. Use `python scripts/measure-isolated.py --mode transparency` for fallback placement without Explorer.
+
+## Board and project checks
+
+Use `./scripts/preview.ps1 -Import` and `./scripts/preview.ps1 -Reuse -Worktrees` to generate the English preview screens from synthetic data. Run `cargo test --locked --release board_file::tests` for layout exchange and `cargo test --locked --release workbench::worktree_terminal -- --ignored --exact` to exercise PowerShell in a disposable linked Git worktree with an uncommitted file.

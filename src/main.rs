@@ -1,4 +1,5 @@
 #![windows_subsystem = "windows"]
+mod board_file;
 mod boards;
 mod center;
 mod desks;
@@ -1159,6 +1160,7 @@ impl Bar {
                                 || (s.tab == 3 && s.query == "/")
                                 || (s.tab == 13 && !s.tools.sample_windows.is_empty())
                                 || s.takeover.is_some()
+                                || s.tab == 7
                                 || matches!(s.tab, 4 | 5 | 14 | 15)
                                 || (s.tab == 1
                                     && std::env::args().any(|a| {
@@ -1202,8 +1204,12 @@ impl Bar {
                                 "target/taskbar-preview.png"
                             } else if !s.expanded {
                                 "target/dock-preview.png"
+                            } else if s.tab == 4 && s.workspace.import.is_some() {
+                                "target/import-preview.png"
                             } else if s.tab == 4 {
                                 "target/widgets-preview.png"
+                            } else if s.tab == 7 {
+                                "target/worktrees-preview.png"
                             } else if s.tab == 15 {
                                 "target/updates-preview.png"
                             } else if s.tab == 14 {
@@ -1297,6 +1303,8 @@ impl Bar {
                 .any(|a| matches!(a.as_str(), "--plugins" | "--themes" | "--versions"))
             {
                 14
+            } else if std::env::args().any(|a| a == "--worktrees") {
+                7
             } else if std::env::args().any(|a| a == "--updates") {
                 15
             } else if std::env::args().any(|a| a == "--activity") {
@@ -2000,6 +2008,7 @@ fn main() {
                         | "--versions"
                         | "--activity"
                         | "--updates"
+                        | "--worktrees"
                 )
                 || matches!(a.as_str(), "--tray" | "--verify-tray" | "--arrange-tray")
         });
@@ -2092,6 +2101,24 @@ fn main() {
                 desktop::place(id, expanded, top, screen);
                 cx.new(|cx| {
                     let mut bar = Bar::new(window, id, expanded, prefs, cx);
+                    #[cfg(feature = "visual-tests")]
+                    if bar.tab == 4 && std::env::args().any(|a| a == "--sample-import") {
+                        let mut sample = boards::defaults().remove(0);
+                        sample.cells[3] = "plugin/wasm:solar".into();
+                        sample.widths[0] = 2;
+                        bar.workspace.import = Some(sample);
+                    }
+                    if bar.tab == 7 {
+                        bar.tools.show_worktrees = true;
+                        if cfg!(feature = "visual-tests")
+                            && std::env::args().any(|a| a == "--visual-test")
+                        {
+                            #[cfg(feature = "visual-tests")]
+                            bar.sample_worktrees();
+                        } else {
+                            bar.inspect(cx)
+                        }
+                    }
                     if let Some(key) = bar.prefs.recovery {
                         bar.note(bar.tr(key).into())
                     }

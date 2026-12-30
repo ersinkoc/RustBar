@@ -779,40 +779,186 @@ impl Bar {
                     ),
             );
         }
+        let trees = self.tools.show_worktrees;
+        if trees {
+            let mut list = col()
+                .id("trees")
+                .gap(px(8.))
+                .overflow_y_scroll()
+                .flex_1()
+                .min_h_0();
+            if self.tools.worktrees.is_empty() {
+                list = list.child(card().child(label(self.tr("No worktrees found"), 14., DIM)));
+            }
+            for (i, tree) in self.tools.worktrees.iter().enumerate() {
+                let ink = [b, a, 0xffbd91, 0x93bdff][i % 4];
+                let path = tree.path.clone();
+                let epoch = self.tools.worktree_epoch;
+                let locked = tree.locked;
+                let missing = tree.prunable;
+                list = list.child(
+                    row()
+                        .h(px(70.))
+                        .flex_shrink_0()
+                        .gap(px(13.))
+                        .px(px(15.))
+                        .rounded(px(16.))
+                        .bg(gradient(super::motion::blend(CARD, ink, 0.085), CARD))
+                        .border_1()
+                        .border_color(rgba((ink << 8) | 42))
+                        .child(
+                            row()
+                                .size(px(38.))
+                                .rounded(px(13.))
+                                .justify_center()
+                                .bg(rgba((ink << 8) | 30))
+                                .child(glyph("\u{e8b7}").text_color(rgb(ink))),
+                        )
+                        .child(
+                            col()
+                                .flex_1()
+                                .min_w_0()
+                                .gap(px(4.))
+                                .child(bold(tree.reference.clone(), 15., ink).truncate())
+                                .child(
+                                    label(path.display().to_string(), 12., DIM)
+                                        .font_family("Cascadia Mono")
+                                        .truncate(),
+                                ),
+                        )
+                        .when(locked, |d| d.child(label(self.tr("Locked"), 12., DIM)))
+                        .when(missing, |d| {
+                            d.child(label(self.tr("Folder unavailable"), 12., 0xffbd91))
+                        })
+                        .when(!missing, |d| {
+                            d.child(
+                                button(("worktree", i))
+                                    .rounded_full()
+                                    .px(px(13.))
+                                    .h(px(34.))
+                                    .gap(px(7.))
+                                    .bg(rgba((ink << 8) | 25))
+                                    .child(glyph("\u{e756}").text_color(rgb(ink)))
+                                    .child(bold(self.tr("Open PowerShell"), 12., TEXT))
+                                    .on_click(cx.listener(move |s, _, _, cx| {
+                                        if epoch == s.tools.worktree_epoch {
+                                            s.console_at("powershell.exe", &path);
+                                            cx.notify()
+                                        }
+                                    })),
+                            )
+                        }),
+                );
+            }
+            panes = row().items_stretch().flex_1().min_h_0().child(list);
+        }
+        let mut switch = row().gap(px(6.)).p(px(4.)).rounded_full().bg(rgb(CARD));
+        for (i, name) in ["Changes", "Worktrees"].into_iter().enumerate() {
+            let on = trees == (i == 1);
+            switch = switch.child(
+                button(("repo-view", i))
+                    .h(px(30.))
+                    .rounded_full()
+                    .px(px(14.))
+                    .when(on, |d| d.bg(rgb(a)))
+                    .child(bold(self.tr(name), 13., if on { BG } else { DIM }))
+                    .on_click(cx.listener(move |s, _, _, cx| {
+                        s.tools.show_worktrees = i == 1;
+                        cx.notify()
+                    })),
+            );
+        }
+        let project = self
+            .tools
+            .project
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_string();
         col()
             .size_full()
-            .gap(px(15.))
+            .gap(px(12.))
             .child(
-                row()
-                    .justify_between()
-                    .child(bold(self.tr("Developer"), 22., TEXT))
+                self.landscape()
+                    .h(px(143.))
+                    .flex_shrink_0()
+                    .child(crate::art::filaments(a, b))
                     .child(
-                        action("refresh", self.tr("Refresh"), b)
-                            .on_click(cx.listener(|s, _, _, cx| s.inspect(cx))),
-                    ),
-            )
-            .child(
-                card()
-                    .gap(px(10.))
-                    .bg(gradient(tint, BG))
+                        div()
+                            .absolute()
+                            .inset_0()
+                            .rounded(px(20.))
+                            .bg(linear_gradient(
+                                90.,
+                                linear_color_stop(rgba(0x030615cd), 0.),
+                                linear_color_stop(rgba(0x04061b2a), 1.),
+                            )),
+                    )
                     .child(
                         row()
-                            .gap(px(10.))
-                            .child(glyph("\u{e8b7}"))
+                            .relative()
+                            .size_full()
+                            .px(px(23.))
+                            .gap(px(15.))
                             .child(
-                                bold(self.tools.project.display().to_string(), 16., TEXT)
+                                col()
                                     .flex_1()
-                                    .truncate(),
+                                    .min_w_0()
+                                    .gap(px(6.))
+                                    .child(
+                                        row()
+                                            .gap(px(8.))
+                                            .child(div().size(px(7.)).rounded_full().bg(rgb(b)))
+                                            .child(overline(self.tr("Developer"), TEXT)),
+                                    )
+                                    .child(bold(project, 27., TEXT).truncate())
+                                    .child(
+                                        label(self.tools.project.display().to_string(), 13., TEXT)
+                                            .font_family("Cascadia Mono")
+                                            .truncate(),
+                                    )
+                                    .child(label(
+                                        self.tr("Drop a project folder to change directory"),
+                                        12.,
+                                        DIM,
+                                    )),
                             )
-                            .child(label(self.tools.branch.clone(), 14., b)),
-                    )
-                    .child(label(
-                        self.tr("Drop a project folder to change directory"),
-                        13.,
-                        DIM,
-                    )),
+                            .child(
+                                col()
+                                    .items_end()
+                                    .gap(px(9.))
+                                    .when(!self.tools.branch.is_empty(), |d| {
+                                        d.child(
+                                            row()
+                                                .max_w(px(210.))
+                                                .h(px(32.))
+                                                .gap(px(8.))
+                                                .px(px(14.))
+                                                .rounded_full()
+                                                .bg(rgba(0x080c19ee))
+                                                .child(glyph("\u{e8ab}").text_color(rgb(b)))
+                                                .child(
+                                                    bold(self.tools.branch.clone(), 14., b)
+                                                        .truncate(),
+                                                ),
+                                        )
+                                    })
+                                    .child(
+                                        action("refresh", self.tr("Refresh"), TEXT)
+                                            .rounded_full()
+                                            .bg(rgba(0x080c19ee))
+                                            .child(glyph("\u{e72c}"))
+                                            .on_click(cx.listener(|s, _, _, cx| s.inspect(cx))),
+                                    ),
+                            ),
+                    ),
             )
             .child(commands)
+            .child(row().justify_between().child(switch).child(label(
+                format!("{}  {}", self.tools.worktrees.len(), self.tr("Worktrees")),
+                13.,
+                DIM,
+            )))
             .child(panes)
     }
     pub(super) fn terminal(&self, cx: &mut Context<Self>) -> Div {

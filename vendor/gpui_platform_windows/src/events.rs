@@ -1399,6 +1399,8 @@ impl WindowsWindowInner {
         };
         let mut request_frame = self.state.callbacks.request_frame.take()?;
 
+        #[cfg(feature = "test-support")]
+        crate::frame_probe::record("input-start");
         self.state.direct_manipulation.update();
 
         let events = self.state.direct_manipulation.drain_events();
@@ -1411,6 +1413,8 @@ impl WindowsWindowInner {
             }
         }
 
+        #[cfg(feature = "test-support")]
+        crate::frame_probe::record("input-end");
         let force_render = force_render || self.state.force_render_pending.take();
         if force_render {
             // Re-enable drawing after a device loss recovery. The forced render

@@ -10,3 +10,5 @@ RustBar 0.3.13 clears the previous Windows system backdrop when changing materia
 The compositor signal thread uses THREAD_PRIORITY_HIGHEST and waits between ticks. It does not enter the real-time priority class.
 
 In 0.3.14 the foreground queue yields after one millisecond between tasks and services one pending clock tick before paint and input. Filtered message retrieval preserves WM_QUIT for the main loop. Visible windows still check minimization and visibility every tick. A DWM cloak check is refreshed after 32 ms or on each tick while hidden.
+
+In 0.3.15 one pending clock message can run before a foreground task batch. The between-task budget is 500 microseconds. The visual build records foreground, input and dequeue boundaries in a bounded trace without writing to disk during motion.

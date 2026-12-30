@@ -78,6 +78,9 @@ pub struct Tools {
     pub active: usize,
     pub status: String,
     pub git: String,
+    pub worktrees: Vec<Worktree>,
+    pub worktree_epoch: u64,
+    pub show_worktrees: bool,
     pub branch: String,
     pub commits: String,
     pub feeds: Catalog,
@@ -139,7 +142,52 @@ pub fn wallpaper(path: Option<&Path>) -> Option<Arc<RenderImage>> {
         .and_then(|b| picture(&b))
         .or_else(|| picture(include_bytes!("../assets/twilight.png")))
 }
-fn git(path: &Path, args: &[&str]) -> Option<String> {
+#[derive(Default, Debug)]
+pub struct Worktree {
+    pub path: PathBuf,
+    pub reference: String,
+    pub locked: bool,
+    pub prunable: bool,
+}
+
+fn worktrees(data: &[u8]) -> Vec<Worktree> {
+    let mut result = Vec::new();
+    let mut entry = None;
+    for field in data.split(|b| *b == 0) {
+        if field.is_empty() {
+            if let Some(tree) = entry.take() {
+                result.push(tree)
+            }
+            continue;
+        }
+        if let Some(raw) = field.strip_prefix(b"worktree ") {
+            entry = std::str::from_utf8(raw)
+                .ok()
+                .filter(|s| !s.is_empty())
+                .map(|s| Worktree {
+                    path: s.into(),
+                    ..Default::default()
+                });
+            continue;
+        }
+        if field == b"bare" {
+            entry = None;
+            continue;
+        }
+        let Some(tree) = entry.as_mut() else { continue };
+        if let Some(branch) = field.strip_prefix(b"branch refs/heads/") {
+            tree.reference = String::from_utf8_lossy(branch).into_owned();
+        } else if let Some(hash) = field.strip_prefix(b"HEAD ") {
+            tree.reference = String::from_utf8_lossy(hash).chars().take(8).collect();
+        } else if field == b"locked" || field.starts_with(b"locked ") {
+            tree.locked = true;
+        } else if field == b"prunable" || field.starts_with(b"prunable ") {
+            tree.prunable = true;
+        }
+    }
+    result
+}
+fn git_output(path: &Path, args: &[&str]) -> Option<Vec<u8>> {
     let out = Command::new("git.exe")
         .args([
             "--no-optional-locks",
@@ -154,8 +202,11 @@ fn git(path: &Path, args: &[&str]) -> Option<String> {
         .creation_flags(0x08000000)
         .output()
         .ok()?;
-    out.status.success().then(|| {
-        String::from_utf8_lossy(&out.stdout)
+    out.status.success().then_some(out.stdout)
+}
+fn git(path: &Path, args: &[&str]) -> Option<String> {
+    git_output(path, args).map(|data| {
+        String::from_utf8_lossy(&data)
             .lines()
             .take(80)
             .collect::<Vec<_>>()
@@ -163,20 +214,45 @@ fn git(path: &Path, args: &[&str]) -> Option<String> {
     })
 }
 impl Bar {
+    #[cfg(feature = "visual-tests")]
+    pub fn sample_worktrees(&mut self) {
+        self.tools.project = PathBuf::from(r"D:\Studio\Northstar");
+        self.tools.branch = "main".into();
+        self.tools.worktrees = [
+            ("Northstar", "main"),
+            ("Northstar Mobile", "feature/mobile"),
+            ("Northstar Review", "review/visuals"),
+        ]
+        .into_iter()
+        .map(|(name, branch)| Worktree {
+            path: PathBuf::from(r"D:\Studio").join(name),
+            reference: branch.into(),
+            locked: branch.starts_with("review/"),
+            prunable: false,
+        })
+        .collect()
+    }
     pub fn inspect(&mut self, cx: &mut Context<Self>) {
         let dir = self.tools.project.clone();
+        self.tools.worktree_epoch = self.tools.worktree_epoch.wrapping_add(1);
+        let epoch = self.tools.worktree_epoch;
+        self.tools.worktrees.clear();
         cx.spawn(async move |this, cx| {
-            let (dir, branch, files, log) = cx
+            let (dir, branch, files, log, trees) = cx
                 .background_executor()
                 .spawn(async move {
                     let b = git(&dir, &["branch", "--show-current"]).unwrap_or_default();
                     let files = git(&dir, &["status", "--short", "-uno"]);
                     let log = git(&dir, &["log", "-10", "--format=%h  %s"]).unwrap_or_default();
-                    (dir, b, files, log)
+                    let trees = git_output(&dir, &["worktree", "list", "--porcelain", "-z"])
+                        .map(|bytes| worktrees(&bytes))
+                        .unwrap_or_default();
+                    (dir, b, files, log, trees)
                 })
                 .await;
             let _ = this.update(cx, |s, cx| {
-                if dir == s.tools.project {
+                if dir == s.tools.project && epoch == s.tools.worktree_epoch {
+                    s.tools.worktrees = trees;
                     s.tools.branch = branch;
                     s.tools.commits = log;
                     s.tools.git = match files {
@@ -191,11 +267,18 @@ impl Bar {
         .detach();
     }
     pub fn start_console(&mut self, program: &str) {
+        self.console_at(program, &self.tools.project.clone())
+    }
+    pub fn console_at(&mut self, program: &str, dir: &Path) {
+        if !dir.is_dir() {
+            self.note(self.tr("Folder unavailable").into());
+            return;
+        }
         if self.tools.sessions.len() >= 4 {
             self.note(self.tr("Close a session first").into());
             return;
         }
-        match Console::start(program, &self.tools.project) {
+        match Console::start(program, dir) {
             Ok(t) => {
                 self.tools.sessions.push(t);
                 self.tools.active = self.tools.sessions.len() - 1;
@@ -556,6 +639,41 @@ impl Bar {
         .detach();
     }
     pub fn drop_paths(&mut self, paths: &ExternalPaths, cx: &mut Context<Self>) {
+        if self.tab == 4
+            && let Some(file) = paths.paths().iter().find(|p| {
+                p.extension()
+                    .and_then(|e| e.to_str())
+                    .is_some_and(|s| s.eq_ignore_ascii_case("rustbar-board"))
+            })
+        {
+            let path = file.clone();
+            self.workspace.import_epoch = self.workspace.import_epoch.wrapping_add(1);
+            let epoch = self.workspace.import_epoch;
+            self.workspace.import = None;
+            cx.spawn(async move |this, cx| {
+                let result = cx
+                    .background_executor()
+                    .spawn(async move { crate::board_file::load(&path) })
+                    .await;
+                let _ = this.update(cx, |bar, cx| {
+                    if bar.workspace.import_epoch != epoch || bar.tab != 4 || !bar.expanded {
+                        return;
+                    }
+                    if let Some(board) = result {
+                        bar.workspace.import = Some(board);
+                        bar.workspace.picker = None;
+                        bar.workspace.edit = None;
+                        bar.workspace.confirm = false;
+                        bar.query.clear();
+                    } else {
+                        bar.note(bar.tr("Invalid board file").into())
+                    }
+                    cx.notify()
+                });
+            })
+            .detach();
+            return;
+        }
         if self.tab == 14 {
             if let Some(path) = paths.paths().first() {
                 if path.extension().is_some_and(|e| e == "wasm") {
@@ -939,4 +1057,92 @@ impl Drop for MotionPriority {
             }
         }
     }
+}
+
+#[test]
+fn worktree_records_keep_paths_and_states_separate() {
+    let list=worktrees(b"worktree D:/My project\0HEAD 123456789ab\0branch refs/heads/feature/glass\0locked release\0\0worktree D:/Archive\0HEAD abcdef01234\0detached\0prunable missing\0\0worktree D:/bare\0bare\0\0worktree \xff\0\0");
+    assert_eq!(list.len(), 2);
+    assert_eq!(list[0].path, Path::new("D:/My project"));
+    assert_eq!(list[0].reference, "feature/glass");
+    assert!(list[0].locked && !list[0].prunable);
+    assert_eq!(list[1].reference, "abcdef01");
+    assert!(list[1].prunable && !list[1].locked);
+}
+#[test]
+#[ignore = "Create a disposable Git worktree and open a local PowerShell terminal"]
+fn worktree_terminal() {
+    let dir = std::env::temp_dir().join(format!(
+        "RustBar git {}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir(&dir).unwrap();
+    let root = dir.join("project");
+    let other = dir.join("review branch");
+    std::fs::create_dir(&root).unwrap();
+    git(&root, &["init", "--quiet"]).unwrap();
+    git(
+        &root,
+        &[
+            "-c",
+            "user.name=RustBar",
+            "-c",
+            "user.email=test@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "core.hooksPath=NUL",
+            "commit",
+            "--allow-empty",
+            "-m",
+            "Fixture",
+        ],
+    )
+    .unwrap();
+    git(
+        &root,
+        &[
+            "-c",
+            "core.hooksPath=NUL",
+            "worktree",
+            "add",
+            "-b",
+            "review",
+            other.to_str().unwrap(),
+        ],
+    )
+    .unwrap();
+    let marker = other.join("worktree.txt");
+    std::fs::write(&marker, b"untouched").unwrap();
+    let list = worktrees(&git_output(&root, &["worktree", "list", "--porcelain", "-z"]).unwrap());
+    assert_eq!(list.len(), 2);
+    let tree = list.iter().find(|tree| tree.reference == "review").unwrap();
+    assert_eq!(
+        tree.path.canonicalize().unwrap(),
+        other.canonicalize().unwrap()
+    );
+    let mut shell = Console::start("powershell.exe", &tree.path).unwrap();
+    shell.input(b"if ((Get-Content worktree.txt) -eq 'untouched') {Write-Host (173*59)}\r");
+    for _ in 0..100 {
+        if shell.frame().contains("10207") {
+            assert_eq!(std::fs::read(marker).unwrap(), b"untouched");
+            shell.input(b"exit\r");
+            for _ in 0..50 {
+                if !shell.running() {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            assert!(!shell.running(), "PowerShell did not exit");
+            drop(shell);
+            std::fs::remove_dir_all(&dir).unwrap();
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    panic!("Unexpected terminal working directory")
 }

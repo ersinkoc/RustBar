@@ -1,6 +1,58 @@
 use super::*;
 use crate::{dynamics::Activity, groups::Key};
 
+pub(super) fn orbit(progress: f32, ink: u32) -> impl IntoElement {
+    canvas(
+        |_, _, _| (),
+        move |bounds, _, window, _| {
+            let center = bounds.center();
+            let mut segment = PathBuilder::stroke(px(1.7));
+            let progress = progress.clamp(0., 1.);
+            if progress <= 0. {
+                return;
+            }
+            for step in 0..=32 {
+                let angle = std::f32::consts::TAU * progress * step as f32 / 32.;
+                let p = center + point(px(12. * angle.sin()), px(-12. * angle.cos()));
+                if step == 0 {
+                    segment.move_to(p)
+                } else {
+                    segment.line_to(p)
+                }
+            }
+            if let Ok(path) = segment.build() {
+                window.paint_path(path, rgb(ink));
+            }
+        },
+    )
+    .absolute()
+    .inset_0()
+}
+
+pub(super) fn trace(samples: [u8; 40], ink: u32) -> impl IntoElement {
+    canvas(
+        |_, _, _| (),
+        move |bounds, _, window, _| {
+            for (i, value) in samples[24..].iter().enumerate() {
+                let height = px(2. + 0.18 * f32::from(*value));
+                window.paint_quad(
+                    fill(
+                        Bounds::new(
+                            bounds.origin + point(px(i as f32 * 3.), px(20.) - height),
+                            size(px(2.), height),
+                        ),
+                        rgba((ink << 8) | (75 + i as u32 * 12)),
+                    )
+                    .corner_radii(px(1.)),
+                );
+            }
+        },
+    )
+    .w(px(48.))
+    .h(px(20.))
+    .flex_shrink_0()
+}
+
 // The rail is opaque underneath. Only the light reflected on it is translucent.
 pub(super) fn horizon(a: u32, b: u32, pointer: f32) -> impl IntoElement {
     canvas(

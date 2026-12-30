@@ -15,7 +15,7 @@
 
 Home adapts to narrow displays. Use the palette to edit the dashboard and the close button to return to the dock. The illuminated 24-hour scale follows local time. The CPU graph leaves unobserved samples empty.
 
-[100% layout](docs/screenshots/layout-100.png) · [150% layout](docs/screenshots/layout-150.png) · [200% layout](docs/screenshots/layout-200.png) · [120 Hz delivery and remaining stalls](docs/DISPATCH.md) · [Paired clock measurements](docs/CLOCK.md) · [Earlier interval audit](docs/INTERVALS.md) · [Earlier output markers](docs/OUTPUT.md) · [4K presentation trace](docs/PRESENTATION.md)
+[100% layout](docs/screenshots/layout-100.png) · [150% layout](docs/screenshots/layout-150.png) · [200% layout](docs/screenshots/layout-200.png) · [120 Hz delivery and remaining stalls](docs/QUEUE.md) · [Paired clock measurements](docs/CLOCK.md) · [Earlier interval audit](docs/INTERVALS.md) · [Earlier output markers](docs/OUTPUT.md) · [4K presentation trace](docs/PRESENTATION.md)
 
 Screenshots use the English interface and sample activities. English is the default language.
 
@@ -114,7 +114,7 @@ On displays with at least 850 logical pixels of dock space, RustBar uses three r
 
 On displays with enough vertical space, the floating dock reserves a 424 logical pixel surface for the Island so the first expansion can reuse the same window. In floating mode, Windows clips the area outside the Island and the gaps between the three dock sections. Clicks in those gaps reach the desktop or window behind RustBar. The panel and controls keep their own colors. The English PNG previews and animated WebP preserve the transparent areas, so a viewer's background can show through.
 
-RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. The initial 0.3.7 run had 17 intervals longer than 12.5 ms in 12 seconds. See the [0.3.14 dispatch measurements](docs/DISPATCH.md) for newer results. These measurements track callbacks, not GPU presentation.
+RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. The initial 0.3.7 run had 17 intervals longer than 12.5 ms in 12 seconds. See the [0.3.15 queue measurements](docs/QUEUE.md) for newer results. These measurements track callbacks, not GPU presentation.
 
 The compact view and expanded deck share a window surface. Only the visible panel and dock receive clicks. Drag the grip to resize. Power and download progress use segmented meters, with an independent animation for charging. Turn off **Motion** to keep the readouts without the moving highlights. See the [0.3.4 timing comparison](docs/ISLAND.md).
 
@@ -249,7 +249,19 @@ Use **15 min** for a single alert or mute a source to move its alerts to **Later
 - **Quiet for 1 hour** suppresses RustBar banners and transient Island alerts. Windows notification settings remain unchanged. Click again to resume.
 - Expand a current Windows alert and choose **Reply**. RustBar checks for a unique matching source and message, then checks the native reply control. Review the recipient before sending. If the mapping fails, use **Find replies**. **Clear all** clears RustBar's local feed and history. It does not dismiss Windows alerts.
 
+## Git worktrees
+
+![Developer view showing three sample worktrees and a locked branch](docs/screenshots/worktrees.png)
+
+Select **Developer → Worktrees** or start `rustbar.exe --worktrees`. Each row shows the branch or detached commit, full directory and any lock. **Open PowerShell** starts a local terminal in that folder, keeping the dashboard project unchanged. RustBar reads `git worktree list --porcelain -z` without checking out branches or modifying files. Refresh after adding or removing a worktree. Prunable entries have no launch button.
+
 ## Boards
+
+![Import preview with a renamed copy and one unavailable widget](docs/screenshots/import.png)
+
+Choose **Export** on the current board to save a new `.rustbar-board` file under `%LOCALAPPDATA%\RustBar\Boards` and open the export folder. Drop one of these files on **Boards** to review widget placement, missing references and the proposed name. **Import copy** adds a new board. Cancel or press Escape to leave the layout unchanged.
+
+Layout files contain the name, columns, widget identifiers and widths. They exclude personal tasks, plugin code and permissions. Missing widgets remain as references and can be replaced in the editor. Files larger than 64 KiB, unsupported versions and malformed layouts are rejected.
 
 **Layout → Restore** first matches open windows from this session, then matches remaining slots by executable. If a known display disappears, its windows move to the primary work area. The result reports matched and unmatched slots. Window handles and process IDs are never written to the layout.
 

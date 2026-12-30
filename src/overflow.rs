@@ -547,10 +547,54 @@ mod tests {
     #[test]
     #[ignore = "Inspects visible overflow controls without invoking applications"]
     fn verify_remaining() {
+        // Compare keys only in memory. Never print labels, registry keys or paths.
+        let inventory = || {
+            scan(true)
+                .0
+                .into_iter()
+                .map(|item| item.key)
+                .collect::<std::collections::HashSet<_>>()
+        };
+        let before = inventory();
         let report = inspect().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(450));
+        let after = inventory();
+        eprintln!(
+            "Current comparison: before={}, after={}, absent={}, new={}",
+            before.len(),
+            after.len(),
+            before.difference(&after).count(),
+            after.difference(&before).count()
+        );
         assert!(report.mapped <= report.visible);
-        for row in report.entries.iter().filter(|r| !r.mapped) {
-            eprintln!("{}: {}", row.title, row.status);
+        let ambiguous = report
+            .entries
+            .iter()
+            .filter(|r| matches!(r.status, "Multiple registrations" | "Ambiguous label"))
+            .count();
+        let unresolved = report
+            .entries
+            .iter()
+            .filter(|r| r.status == "Location unresolved")
+            .count();
+        let cached = report.entries.len() - report.mapped - ambiguous - unresolved;
+        eprintln!(
+            "Verified={}, cache-only={}, ambiguous={}, unresolved={unresolved}, visible unmatched={}",
+            report.mapped,
+            cached,
+            ambiguous,
+            report.visible - report.mapped
+        );
+        for reason in [
+            "No matching ID",
+            "Label only",
+            "Unresolved GUID",
+            "No owner window",
+        ] {
+            eprintln!(
+                "{reason}={}",
+                report.entries.iter().filter(|r| r.status == reason).count()
+            );
         }
         eprintln!(
             "Unmatched={}, visible overflow={}, mapped={}",

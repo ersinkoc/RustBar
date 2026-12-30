@@ -650,7 +650,26 @@ impl Platform for WindowsPlatform {
         let mut msg = MSG::default();
         unsafe {
             while GetMessageW(&mut msg, None, 0, 0).as_bool() {
-                if !self.inner.translate_accelerator(&msg) {
+                // A background completion may be ahead of a newly due frame.
+                // Service at most one tick before that batch, never before input.
+                if msg.message == WM_GPUI_TASK_DISPATCHED_ON_MAIN_THREAD
+                    && self.raw_window_handles.read().iter().any(|w| w.frame_pending.load(Ordering::Acquire))
+                {
+                    let mut tick = MSG::default();
+                    if PeekMessageW(&mut tick, None, WM_GPUI_CLOCK_TICK, WM_GPUI_CLOCK_TICK, PM_REMOVE).as_bool() {
+                        if tick.message == WM_QUIT {
+                            break;
+                        }
+                        #[cfg(feature = "test-support")]
+                        crate::frame_probe::record("promoted");
+                        DispatchMessageW(&tick);
+                    }
+                }
+                if msg.message == WM_GPUI_CLOCK_TICK {
+                    #[cfg(feature = "test-support")]
+                    crate::frame_probe::record("dequeue");
+                    DispatchMessageW(&msg);
+                } else if !self.inner.translate_accelerator(&msg) {
                     _ = TranslateMessage(&msg);
                     DispatchMessageW(&msg);
                 }
@@ -1307,7 +1326,14 @@ impl WindowsPlatformInner {
                 self.broadcast_recovery_message(message, lparam);
                 Some(0)
             }
-            WM_GPUI_TASK_DISPATCHED_ON_MAIN_THREAD => self.run_foreground_task(),
+            WM_GPUI_TASK_DISPATCHED_ON_MAIN_THREAD => {
+                #[cfg(feature = "test-support")]
+                crate::frame_probe::record("tasks-start");
+                let result = self.run_foreground_task();
+                #[cfg(feature = "test-support")]
+                crate::frame_probe::record("tasks-end");
+                result
+            }
             WM_GPUI_DOCK_MENU_ACTION => self.handle_dock_action_event(lparam.0 as _),
             WM_GPUI_KEYBOARD_LAYOUT_CHANGED => self.handle_keyboard_layout_change(),
             WM_GPUI_DISPLAYS_CHANGED => self.handle_displays_changed(),
@@ -1367,12 +1393,12 @@ impl WindowsPlatformInner {
     #[inline]
     fn run_foreground_task(&self) -> Option<isize> {
         // RustBar: yield between runnable batches within a 120 Hz frame.
-        const MAIN_TASK_TIMEOUT: u128 = 1;
+        const MAIN_TASK_TIMEOUT_US: u128 = 500;
 
         let start = std::time::Instant::now();
         'tasks: loop {
             'timeout_loop: loop {
-                if start.elapsed().as_millis() >= MAIN_TASK_TIMEOUT {
+                if start.elapsed().as_micros() >= MAIN_TASK_TIMEOUT_US {
                     log::debug!("foreground task timeout reached");
                     // we spent our budget on gpui tasks, we likely have a lot of work queued so drain system events first to stay responsive
                     // then quit out of foreground work to allow us to process other gpui events first before returning back to foreground task work

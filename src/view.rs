@@ -632,6 +632,37 @@ impl Bar {
                 .child(center)
                 .child(end);
         }
+        let focus_active = !matches!(self.focus, Focus::Ready) && self.prefs.widgets[1];
+        let (symbol, ink, progress) = if alert {
+            ("\u{e715}", 0xffbc8c, None)
+        } else if let Some(t) = transfer {
+            ("\u{e896}", 0x83ddff, t.percent().map(|n| n as f32 / 100.))
+        } else if focus_active {
+            (
+                "\u{e916}",
+                0xffc18c,
+                Some(
+                    1. - self
+                        .focus
+                        .remaining(Instant::now(), self.minutes)
+                        .as_secs_f32()
+                        / (self.minutes.max(1) * 60) as f32,
+                ),
+            )
+        } else if self.track.playing && self.prefs.widgets[2] {
+            ("\u{e8d6}", a, None)
+        } else if agent.is_some() {
+            ("\u{e756}", 0xcdbbff, None)
+        } else if self.tools.controls.charging {
+            (
+                "\u{e945}",
+                0x84f6d5,
+                self.tools.controls.battery.map(|n| n as f32 / 100.),
+            )
+        } else {
+            ("\u{e9d9}", b, None)
+        };
+        let expanded_status = width > 1400. && self.takeover.is_some();
         row()
             .h(px(if let Some(t) = &self.takeover {
                 (t.bounds.bottom - t.bounds.top) as f32 / self.screens[0].scale
@@ -709,15 +740,40 @@ impl Bar {
                     .max_w(px(if width > 1400. { 280. } else { 157. }))
                     .px(px(11.))
                     .gap(px(8.))
-                    .bg(rgb(CARD))
+                    .rounded_full()
+                    .border_1()
+                    .border_color(rgba((ink << 8) | 53))
+                    .bg(gradient(motion::blend(CARD, ink, 0.12), CARD))
                     .child(
-                        div()
-                            .size(px(7.))
+                        row()
+                            .relative()
                             .flex_shrink_0()
+                            .size(px(25.))
                             .rounded_full()
-                            .bg(rgb(if self.unread { 0xffb375 } else { b })),
+                            .justify_center()
+                            .bg(rgba((ink << 8) | 22))
+                            .when_some(progress, |d, p| d.child(prism::orbit(p, ink)))
+                            .child(glyph(symbol).text_size(px(13.)).text_color(rgb(ink))),
                     )
-                    .child(bold(status, 12., b).truncate())
+                    .child(bold(status, 12., ink).truncate())
+                    .when(expanded_status && live > 1, |r| {
+                        r.child(
+                            row()
+                                .h(px(20.))
+                                .px(px(7.))
+                                .rounded_full()
+                                .bg(rgba((ink << 8) | 27))
+                                .child(bold(live.to_string(), 11., ink)),
+                        )
+                    })
+                    .when(
+                        expanded_status
+                            && live == 0
+                            && plugin.is_none()
+                            && self.prefs.widgets[0]
+                            && !alert,
+                        |r| r.child(prism::trace(self.history, ink)),
+                    )
                     .on_click(cx.listener(|s, _, _, cx| {
                         if !s.expanded {
                             s.toggle_island();
