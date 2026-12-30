@@ -343,6 +343,51 @@ pub fn station_clock(
     .flex_shrink_0()
 }
 
+/// A 24-hour dial laid out as a strip. Each major tick represents six hours.
+pub fn daylight(hour: u16, minute: u16, ink: u32) -> impl IntoElement {
+    canvas(
+        |_, _, _| (),
+        move |bounds, _, window, _| {
+            let center = bounds.center();
+            let phase = (hour as f32 + minute as f32 / 60.) / 24.;
+            let x = |t: f32| bounds.origin.x + bounds.size.width * t;
+            for i in 0..=48 {
+                let t = i as f32 / 48.;
+                let h = if i % 12 == 0 {
+                    14.
+                } else if i % 2 == 0 {
+                    8.
+                } else {
+                    4.
+                };
+                let c = if t <= phase {
+                    (ink << 8) | 210
+                } else {
+                    0xffffff77
+                };
+                window.paint_quad(fill(
+                    Bounds::new(point(x(t), center.y - px(h / 2.)), size(px(1.5), px(h))),
+                    rgba(c),
+                ));
+            }
+            for (r, alpha) in [(10., 35), (6., 100), (3.5, 255)] {
+                window.paint_quad(
+                    fill(
+                        Bounds::new(
+                            point(x(phase) - px(r), center.y - px(r)),
+                            size(px(2. * r), px(2. * r)),
+                        ),
+                        rgba((ink << 8) | alpha),
+                    )
+                    .corner_radii(px(r)),
+                );
+            }
+        },
+    )
+    .w_full()
+    .h(px(28.))
+}
+
 /// A subtle illuminated rail connecting the dashboard shortcuts.
 pub fn transit_line(colors: [u32; 5], phase: f32) -> impl IntoElement {
     canvas(

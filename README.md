@@ -13,6 +13,10 @@
 
 [Launcher](#home-and-launcher) · [Notifications](#notification-center-20) · [Widgets and SDK](PLUGINS.md) · [System tray](TRAY.md) · [Build from source](#build-and-test)
 
+Home adapts to narrow displays. Use the palette to edit the dashboard and the close button to return to the dock. The illuminated 24-hour scale follows local time. The CPU graph leaves unobserved samples empty.
+
+[100% layout](docs/screenshots/layout-100.png) · [150% layout](docs/screenshots/layout-150.png) · [200% layout](docs/screenshots/layout-200.png) · [4K presentation trace](docs/PRESENTATION.md)
+
 Screenshots use the English interface and sample activities. English is the default language.
 
 ## Run

@@ -1,6 +1,24 @@
 use super::*;
 use gpui::ObjectFit;
 
+fn dashboard_control(id: &'static str, _index: usize) -> Stateful<Div> {
+    let control = button(id).relative().flex_shrink_0();
+    #[cfg(feature = "visual-tests")]
+    if crate::perf::dashboard_scale().is_some() {
+        return control.child(
+            canvas(
+                |_, _, _| (),
+                move |bounds, _, w, _| {
+                    crate::perf::record_control(_index, bounds, w);
+                },
+            )
+            .absolute()
+            .inset_0()
+            .size_full(),
+        );
+    }
+    control
+}
 fn action(id: &'static str, text: &'static str, color: u32) -> Stateful<Div> {
     button(id)
         .gap(px(8.))
@@ -166,7 +184,9 @@ impl Bar {
                     )),
             )
     }
-    pub(super) fn home(&self, cx: &mut Context<Self>) -> Div {
+    pub(super) fn home(&self, width: f32, cx: &mut Context<Self>) -> Div {
+        let compact = width < 960.;
+        let slim = width < 820.;
         let (a, signal, tint) = self.colors();
         let now = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
         let day = self.tr([
@@ -234,7 +254,7 @@ impl Bar {
             col()
                 .relative()
                 .size_full()
-                .p(px(26.))
+                .p(px(if compact { 16. } else { 22. }))
                 .justify_between()
                 .child(
                     row()
@@ -245,7 +265,21 @@ impl Bar {
                                 .child(glyph("\u{e787}").text_color(rgb(a)))
                                 .child(bold(date, 15., TEXT)),
                         )
-                        .child(scenes),
+                        .child(
+                            row().gap(px(10.)).child(scenes).child(
+                                dashboard_control("dismiss", 2)
+                                    .size(px(36.))
+                                    .rounded_full()
+                                    .bg(rgba(0x101222d9))
+                                    .border_1()
+                                    .border_color(rgba(0xffffff44))
+                                    .child(glyph("\u{e711}"))
+                                    .on_click(cx.listener(|s, _, _, cx| {
+                                        s.toggle();
+                                        cx.notify()
+                                    })),
+                            ),
+                        ),
                 )
                 .child(
                     row()
@@ -299,7 +333,7 @@ impl Bar {
                     row()
                         .gap(px(9.))
                         .child(
-                            button("search")
+                            dashboard_control("search", 0)
                                 .px(px(17.))
                                 .h(px(40.))
                                 .gap(px(12.))
@@ -308,12 +342,14 @@ impl Bar {
                                 .border_1()
                                 .border_color(rgba(0xffffff44))
                                 .child(glyph("\u{e721}"))
-                                .child(label(self.tr("Search apps and commands"), 14., TEXT))
+                                .when(!slim, |d| {
+                                    d.child(label(self.tr("Search apps and commands"), 14., TEXT))
+                                })
                                 .child(label("/", 14., DIM))
                                 .on_click(cx.listener(|s, _, _, cx| s.navigate(3, cx))),
                         )
                         .child(
-                            button("style")
+                            dashboard_control("style", 1)
                                 .size(px(40.))
                                 .rounded_full()
                                 .border_1()
@@ -322,8 +358,14 @@ impl Bar {
                                 .child(glyph("\u{e790}"))
                                 .on_click(cx.listener(|s, _, _, cx| s.navigate(10, cx))),
                         )
-                        .child(div().flex_1())
-                        .child(self.home_tray(cx))
+                        .child(div().flex_1().min_w_0().when(!compact, |d| {
+                            d.px(px(14.)).child(crate::art::daylight(
+                                now.wHour,
+                                now.wMinute,
+                                signal,
+                            ))
+                        }))
+                        .when(!slim, |d| d.child(self.home_tray(cx)))
                         .child(
                             button("hero-activity")
                                 .h(px(39.))
@@ -378,7 +420,7 @@ impl Bar {
                             .bg(rgba((hue << 8) | 26))
                             .child(glyph(code).text_color(rgb(hue))),
                     )
-                    .child(bold(self.tr(title), 13., TEXT))
+                    .when(!slim, |d| d.child(bold(self.tr(title), 13., TEXT)))
                     .child(div().flex_1())
                     .child(label(
                         if i == 9 && count == 0 {
@@ -408,15 +450,14 @@ impl Bar {
                 },
             ][i];
             let mut tile = card()
+                .when(compact, |d| d.p(px(10.)))
                 .flex_1()
                 .min_w_0()
                 .gap(px(9.))
                 .border_color(rgba((color << 8) | 55))
                 .relative()
                 .overflow_hidden()
-                .when(self.prefs.orbit, |tile| {
-                    tile.child(crate::art::contours(color, i))
-                })
+                .when(!compact, |tile| tile.child(crate::art::contours(color, i)))
                 .bg(gradient(
                     [
                         0x12383e,
@@ -458,7 +499,11 @@ impl Bar {
                             ))
                             .child(label("CPU   /   40 s", 12., DIM)),
                     )
-                    .child(crate::art::trace(self.history, color))
+                    .child(crate::art::telemetry(
+                        self.history,
+                        self.sample_count,
+                        color,
+                    ))
                     .child(
                         row()
                             .gap(px(12.))
@@ -467,7 +512,7 @@ impl Bar {
                             .child(bold(format!("{}%", self.state.ram), 12., TEXT)),
                     );
             } else if i == 1 {
-                let mut times = row().gap(px(6.));
+                let mut times = row().gap(px(4.));
                 for minutes in [15, 25, 50] {
                     times = times.child(
                         button(("preset", minutes as usize))
@@ -477,7 +522,11 @@ impl Bar {
                             .bg(rgba(0xffffff0d))
                             .when(self.minutes == minutes, |s| s.bg(rgb(color)))
                             .child(bold(
-                                format!("{minutes} min"),
+                                if slim {
+                                    minutes.to_string()
+                                } else {
+                                    format!("{minutes} min")
+                                },
                                 12.,
                                 if self.minutes == minutes { BG } else { DIM },
                             ))

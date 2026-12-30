@@ -1150,6 +1150,9 @@ impl Bar {
                             desktop::check_islands(s.id, w.scale_factor());
                         }
                         let mut frame = w.render_to_image().expect("Render test image");
+                        if let Some(scale) = perf::dashboard_scale() {
+                            perf::verify_controls(w, scale, frame.width(), frame.height());
+                        }
                         if !s.expanded {
                             let mask = desktop::island_mask(s.id, frame.width(), frame.height());
                             desktop::apply_region(&mut frame, &mask);
@@ -2001,6 +2004,10 @@ fn main() {
                 })
                 .detach();
                 window.set_window_title("RustBar");
+                #[cfg(feature = "visual-tests")]
+                if let Some(scale) = perf::dashboard_scale() {
+                    window.set_scale_factor(scale);
+                }
                 let RawWindowHandle::Win32(handle) =
                     HasWindowHandle::window_handle(window).unwrap().as_raw()
                 else {

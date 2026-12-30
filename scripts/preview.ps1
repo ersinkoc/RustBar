@@ -1,5 +1,5 @@
 # Render sample data in fresh profiles. This command never requests notification access.
-param([switch]$Reuse)
+param([switch]$Reuse,[switch]$Dashboard)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
 $previous=$env:LOCALAPPDATA
@@ -16,7 +16,8 @@ try {
     $dest=Join-Path $root 'target/previews'
     New-Item -ItemType Directory -Force $dest|Out-Null
     $checks=@{}
-    foreach($scene in 'reentry','home','remove','denied','disabled','missing','unsupported','themes','versions','media','commands','wallpaper','strip','island'){
+    $scenes=if($Dashboard){'home','layout-100','layout-150','layout-200'}else{'reentry','home','remove','denied','disabled','missing','unsupported','themes','versions','media','commands','wallpaper','strip','island'}
+    foreach($scene in $scenes){
         $env:LOCALAPPDATA=Join-Path $env:TEMP ("RustBar-Preview-"+[guid]::NewGuid().ToString("N"))
         $plugins=Join-Path $env:LOCALAPPDATA 'RustBar/plugins'
         New-Item -ItemType Directory -Force $plugins|Out-Null
@@ -57,6 +58,7 @@ try {
             elseif($mode -eq 'commands'){$options+='--commands';$pic='commands'}
             elseif($mode -eq 'strip'){$options+=@('--sample-displays','--sample-windows','--desktops');$pic='strip'}
             elseif($mode -eq 'island'){$options+=@('--island-reel','--live-reel','--island-wide','--visual-media');$pic='live1'}
+            elseif($mode -like 'layout-*'){$options+=@('--panel',"--$mode");$pic='home'}
             elseif($mode -in 'home','wallpaper'){$options+='--panel';$pic='home'}
             else{$options+=@('--activity','--sample-center',"--preview-$mode");$pic='center'}
         }
@@ -85,6 +87,7 @@ try {
         }
         Write-Output "Passed $scene"
     }
+    if($Dashboard){return}
     & "$PSScriptRoot/check-island-png.ps1" -Directory $dest
 } finally {
     $env:LOCALAPPDATA=$previous

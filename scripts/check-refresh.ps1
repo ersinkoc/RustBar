@@ -74,11 +74,11 @@ $previousProfile=$env:LOCALAPPDATA
 $previousTrace=$env:RUSTBAR_TRACE
 $child=$null
 try{
-$env:LOCALAPPDATA="$dir/profile"
-$env:RUSTBAR_TRACE=$dir
-New-Item -ItemType Directory -Force "$env:LOCALAPPDATA/RustBar"|Out-Null
-$pins=@('explorer.exe','System32/cmd.exe','System32/notepad.exe','System32/Taskmgr.exe','System32/mstsc.exe','System32/charmap.exe')|ForEach-Object {(Get-Item (Join-Path $env:SystemRoot $_)).FullName}
-@{language=0;screen=1;motion=$true;pins=$pins}|ConvertTo-Json|Set-Content "$env:LOCALAPPDATA/RustBar/settings.json"
+    $env:LOCALAPPDATA="$dir/profile"
+    $env:RUSTBAR_TRACE=$dir
+    New-Item -ItemType Directory -Force "$env:LOCALAPPDATA/RustBar"|Out-Null
+    $pins=@('explorer.exe','System32/cmd.exe','System32/notepad.exe','System32/Taskmgr.exe','System32/mstsc.exe','System32/charmap.exe')|ForEach-Object {(Get-Item (Join-Path $env:SystemRoot $_)).FullName}
+    @{language=0;screen=1;motion=$true;pins=$pins}|ConvertTo-Json|Set-Content "$env:LOCALAPPDATA/RustBar/settings.json"
     $child=Start-Process $exe -ArgumentList '--standalone','--no-downloads','--no-audio','--bottom','--show-dock','--bench-native' -WindowStyle Hidden -PassThru -RedirectStandardError "$dir/error.log"
     for($i=0;$i -lt 35;$i++){
         Start-Sleep -Milliseconds 50
@@ -104,4 +104,10 @@ $pins=@('explorer.exe','System32/cmd.exe','System32/notepad.exe','System32/Taskm
     }
 }
 if(!(Test-Path "$dir/native.csv")){throw 'Missing callback trace. Use a visual-tests binary'}
+if(Test-Path "$dir/dxgi.csv"){
+    $samples=Import-Csv "$dir/dxgi.csv"
+    if(!($samples | Where-Object { $_.status -eq '0' -and [long]$_.presented -gt 0 }) -or
+       ($samples | Where-Object { $_.present_status -ne '0' })){throw 'Invalid DXGI presentation trace'}
+    Write-Output "Recorded $($samples.Count) DXGI rows including warm-up"
+}
 Write-Output "Recorded callback intervals and vertical blank waits in $dir"

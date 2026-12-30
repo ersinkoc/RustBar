@@ -7,7 +7,7 @@ use std::{
     io::Write,
     time::{Duration, Instant},
 };
-thread_local! {static TRACE:RefCell<Option<(File,Instant)>>=const{RefCell::new(None)};}
+thread_local! {static TRACE:RefCell<Option<(std::io::BufWriter<File>,Instant)>>=const{RefCell::new(None)};}
 pub fn frame(t: Instant, hidden: bool) {
     TRACE.with_borrow_mut(|v| {
         if let Some((file, start)) = v {
@@ -38,6 +38,10 @@ impl Pacer {
         std::thread::Builder::new()
             .name("frame-clock".into())
             .spawn(move || {
+                // Keep the clock ahead of ordinary background work during the benchmark.
+                unsafe {
+                    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
+                }
                 let timer = unsafe {
                     CreateWaitableTimerExW(
                         std::ptr::null(),
@@ -72,13 +76,12 @@ impl Pacer {
             .expect("start deadline worker");
         Self { targets, wakes }
     }
-    async fn wait(&self, target: Instant) -> Instant {
-        if target <= Instant::now() {
-            return Instant::now();
-        }
+    fn arm(&self, target: Instant) {
         self.targets
             .try_send(target)
             .expect("one outstanding deadline");
+    }
+    async fn wait(&self) -> Instant {
         self.wakes.recv().await.expect("frame clock stopped")
     }
 }
@@ -113,27 +116,34 @@ fn exercise(s: &mut Bar, phase: usize, slot: usize) {
 struct NativeRun {
     bar: gpui::WeakEntity<Bar>,
     start: Option<Instant>,
-    samples: Vec<(usize, u128)>,
+    samples: Vec<(usize, u128, i64)>,
 }
 impl NativeRun {
     fn schedule(mut self, window: &Window) {
         window.on_next_frame(move |window, cx| {
             let now = Instant::now();
+            unsafe extern "system" {
+                fn QueryPerformanceCounter(value: *mut i64) -> i32;
+            }
+            let mut qpc = 0;
+            unsafe {
+                QueryPerformanceCounter(&mut qpc);
+            }
             let elapsed = now.duration_since(*self.start.get_or_insert(now));
             let slot = (elapsed.as_nanos() * 120 / 1_000_000_000) as usize;
             if slot >= 1440 {
                 let path = std::path::PathBuf::from(std::env::var_os("RUSTBAR_TRACE").unwrap());
                 let mut out =
                     std::io::BufWriter::new(File::create(path.join("native.csv")).unwrap());
-                writeln!(out, "phase,callback_ns").unwrap();
-                for (scene, ns) in self.samples {
-                    writeln!(out, "{scene},{ns}").unwrap()
+                writeln!(out, "phase,callback_ns,qpc").unwrap();
+                for (scene, ns, tick) in self.samples {
+                    writeln!(out, "{scene},{ns},{tick}").unwrap()
                 }
                 out.flush().unwrap();
                 cx.quit();
                 return;
             }
-            self.samples.push((slot / 480, elapsed.as_nanos()));
+            self.samples.push((slot / 480, elapsed.as_nanos(), qpc));
             let _ = self.bar.update(cx, |bar, cx| {
                 exercise(bar, slot / 480, slot % 480);
                 cx.notify()
@@ -191,7 +201,10 @@ pub fn start(window: &mut Window, cx: &mut Context<Bar>) {
         std::path::PathBuf::from(std::env::var_os("RUSTBAR_TRACE").expect("trace directory"));
     let mut trace = File::create(path.join("frames.csv")).unwrap();
     writeln!(trace, "elapsed_ns,tree_ns,tucked").unwrap();
-    TRACE.set(Some((trace, Instant::now())));
+    TRACE.set(Some((
+        std::io::BufWriter::with_capacity(if motion { 128 * 1024 } else { 0 }, trace),
+        Instant::now(),
+    )));
     if fixed_hidden() {
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(Duration::from_secs(2)).await;
@@ -224,7 +237,7 @@ pub fn start(window: &mut Window, cx: &mut Context<Bar>) {
                 while slot < 480 {
                     let target = start + Duration::from_secs_f64(slot as f64 / hz);
                     let awake = if !legacy {
-                        pacer.wait(target).await
+                        if slot == 0 { start } else { pacer.wait().await }
                     } else if target > Instant::now() {
                         cx.background_executor()
                             .spawn(async move {
@@ -237,6 +250,12 @@ pub fn start(window: &mut Window, cx: &mut Context<Bar>) {
                     } else {
                         Instant::now()
                     };
+                    // Arm the next timer before constructing the current frame.
+                    // Only one deadline can be pending. Drain it on a skipped slot.
+                    let armed = !legacy && slot + 1 < 480;
+                    if armed {
+                        pacer.arm(start + Duration::from_secs_f64((slot + 1) as f64 / hz));
+                    }
                     let requested = slot;
                     let result = cx
                         .update(|window, cx| {
@@ -261,6 +280,12 @@ pub fn start(window: &mut Window, cx: &mut Context<Bar>) {
                         awake.duration_since(start).as_nanos(),
                     ));
                     slot = (slot + 1).max((start.elapsed().as_secs_f64() * hz).floor() as usize);
+                    if armed && slot > requested + 1 {
+                        pacer.wait().await;
+                        if slot < 480 {
+                            pacer.arm(start + Duration::from_secs_f64(slot as f64 / hz));
+                        }
+                    }
                 }
             }
             let mut file = File::create(path.join("motion.csv")).unwrap();
@@ -269,7 +294,56 @@ pub fn start(window: &mut Window, cx: &mut Context<Bar>) {
                 writeln!(file, "{phase},{slot},{start},{draw},{wake}").unwrap()
             }
             drop(file);
+            TRACE.set(None);
             let _ = cx.update(|_, cx| cx.quit());
         })
         .detach();
+}
+
+pub fn dashboard_scale() -> Option<f32> {
+    static SCALE: std::sync::LazyLock<Option<f32>> = std::sync::LazyLock::new(|| {
+        if !std::env::args().any(|a| a == "--visual-test") {
+            return None;
+        }
+        std::env::args().find_map(|s| match s.as_str() {
+            "--layout-100" => Some(1.),
+            "--layout-150" => Some(1.5),
+            "--layout-200" => Some(2.),
+            _ => None,
+        })
+    });
+    *SCALE
+}
+thread_local! {static CONTROLS:RefCell<[Option<gpui::Bounds<gpui::Pixels>>;3]>=const{RefCell::new([None;3])};}
+pub fn record_control(i: usize, bounds: gpui::Bounds<gpui::Pixels>, w: &Window) {
+    if Some(w.scale_factor()) == dashboard_scale() {
+        CONTROLS.with_borrow_mut(|v| v[i] = Some(bounds))
+    }
+}
+pub fn verify_controls(w: &Window, scale: f32, width: u32, height: u32) {
+    let viewport = gpui::size(
+        gpui::px(width as f32 / scale),
+        gpui::px(height as f32 / scale),
+    );
+    assert_eq!(viewport.width, gpui::px(1360. - scale * 320.));
+    assert_eq!(viewport.height, gpui::px(650.));
+    assert_eq!(scale, w.scale_factor());
+    assert!(f32::from(viewport.width) < 1100.);
+    CONTROLS.with_borrow(|items| {
+        let rects = items.map(|b| b.expect("Dashboard control missing"));
+        for (i, b) in rects.iter().enumerate() {
+            assert!(
+                b.left() >= gpui::px(0.)
+                    && b.top() >= gpui::px(0.)
+                    && b.right() <= viewport.width
+                    && b.bottom() <= viewport.height
+            );
+            assert!(b.size.width >= gpui::px(32.) && b.size.height >= gpui::px(32.));
+            assert!(rects[..i].iter().all(|other| !other.intersects(b)));
+            eprintln!(
+                "Verified {} at scale {scale} in {viewport:?}: {b:?}",
+                ["search", "edit", "close"][i]
+            );
+        }
+    })
 }

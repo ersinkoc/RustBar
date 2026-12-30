@@ -47,6 +47,12 @@ python scripts/measure-isolated.py --mode meetings
 cargo test --release --locked desktop::restore_duplicate_instances_after_disconnect -- --ignored --exact
 ```
 
+## Dashboard and presentation checks
+
+Run `./scripts/preview.ps1 -Dashboard` on a 4K desktop. Test builds set the GPUI scale for each sample without changing Windows settings. The check compares the actual render target with the requested physical dimensions. It requires the Search, Studio and Close controls to be fully inside the logical viewport with no overlap and a minimum size of 32 logical pixels per axis.
+
+Run `python scripts/build-dxgi.py` from the source checkout after fetching locked dependencies. The script creates an isolated project and renderer copy under target. With the second display already at 120 Hz, run `./scripts/check-refresh.ps1 -Binary target/rustbar-dxgi.exe`. The output directory contains callback timestamps, vertical blank waits and DXGI counters. Keep the 0.3.8 replay data separate from new captures. See [presentation measurements](PRESENTATION.md).
+
 ## Publish from GitHub Actions
 
 Pull requests and pushes to main run Windows verification. Changes to implementation, SDK, examples, assets, translations, packaging or workflows require a newer version than the base revision. A manual run builds a candidate without publishing it. The Windows job keeps the verified portable ZIP and SHA-256 sidecar as one workflow artifact for 14 days.

@@ -1475,7 +1475,7 @@ impl Bar {
             3 => self.launcher(cx),
             4 => self.board(width, cx),
             14 => self.gallery(width, cx),
-            5 => self.home(cx),
+            5 => self.home(width, cx),
             6 => self.shelf(cx),
             7 => self.dev(cx),
             8 => self.terminal(cx),
@@ -1562,11 +1562,31 @@ impl Render for Bar {
         #[cfg(feature = "visual-tests")]
         let started = Instant::now();
         let width = f32::from(window.viewport_size().width);
+        #[cfg(feature = "visual-tests")]
+        let width = crate::perf::dashboard_scale().map_or(width, |s| 1360. - s * 320.);
         let enabled = self.prefs.motion && !self.tools.tucked && !matches!(self.tab, 11 | 12);
         let now = Instant::now();
         let light = self.tools.light.tick(now, enabled);
         let moving = self.tools.lens.tick(now, enabled) || light;
 
+        // Give the UI thread one scheduling step during continuous motion.
+        // Leave externally configured priorities alone and release at rest.
+        let active = enabled && (moving || (!self.expanded && self.tools.island.page.is_some()));
+        if active != self.tools.motion_priority {
+            use windows_sys::Win32::System::Threading::*;
+            unsafe {
+                let thread = GetCurrentThread();
+                let priority = GetThreadPriority(thread);
+                if active {
+                    self.tools.motion_priority = priority == THREAD_PRIORITY_NORMAL
+                        && SetThreadPriority(thread, THREAD_PRIORITY_ABOVE_NORMAL) != 0;
+                } else if priority != THREAD_PRIORITY_ABOVE_NORMAL
+                    || SetThreadPriority(thread, THREAD_PRIORITY_NORMAL) != 0
+                {
+                    self.tools.motion_priority = false;
+                }
+            }
+        }
         if moving {
             self.request_motion(window, cx)
         }
@@ -1669,6 +1689,10 @@ impl Render for Bar {
             ))
             .border_1()
             .border_color(rgba(0xffffff22));
+        #[cfg(feature = "visual-tests")]
+        if crate::perf::dashboard_scale().is_some() {
+            root = root.w(px(width)).h(px(650.));
+        }
         if !self.expanded || self.tab != 0 || !self.prefs.widgets[3] {
             self.preview.borrow_mut().clear()
         }

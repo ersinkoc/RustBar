@@ -15,6 +15,8 @@ try {
     try {
         $required=@('rustbar.exe','README.md','ROADMAP.md','docs/PERFORMANCE.md','scripts/report.py','docs/benchmarks/motion/motion.csv','scripts/roadmap.ps1','examples/catalog.json','examples/themes.json','examples/publisher.hex','sdk/Cargo.lock','sdk/Cargo.toml','sdk/src/lib.rs','sdk/starter/src/lib.rs','sdk/starter/Cargo.toml','sdk/pulse.wasm','sdk/build.ps1')
         $catalog=(Get-Content examples/catalog.json -Raw|ConvertFrom-Json).payload|ConvertFrom-Json
+        $required += @('docs/PRESENTATION.md','scripts/presentation-report.py','docs/screenshots/layout-100.png','docs/screenshots/layout-150.png','docs/screenshots/layout-200.png')
+        foreach($sample in 'initial.json.gz','blank.json','dxgi.csv','native.csv','run-1.csv','run-2.csv','run-3.csv','run-1.json','run-2.json','run-3.json'){$required += "docs/benchmarks/presentation-0.3.8/$sample"}
         $required+=@('docs/RELEASING.md','docs/ISLAND.md','docs/DOCK.md','docs/TIMING.md','docs/PACING.md','docs/NATIVE.md','docs/benchmarks/pacing-0.3.7/traces.json.gz','scripts/native-report.py','docs/screenshots/versions.png','docs/benchmarks/native-0.3.7/default.csv','docs/benchmarks/native-0.3.7/default.json','docs/benchmarks/native-0.3.7/fixed.csv','docs/benchmarks/native-0.3.7/fixed.json','docs/benchmarks/timing-0.3.6/traces.json.gz','docs/screenshots/island-power.png','docs/benchmarks/dock-0.3.5/traces.json.gz','docs/screenshots/island-motion.webp','docs/benchmarks/island-0.3.4/traces.json.gz','scripts/island-report.py')
         foreach($doc in 'README.md','PLUGINS.md'){
             $images=[regex]::Matches((Get-Content $doc -Raw),'docs/screenshots/[a-z0-9-]+\.png')

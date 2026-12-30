@@ -572,10 +572,16 @@ pub fn check_islands(id: isize, scale: f32) {
 pub fn geometry(expanded: bool, top: bool, screen: Screen) -> (i32, i32, i32, i32, f32) {
     let r = screen.work;
     let scale = screen.scale;
+    #[cfg(feature = "visual-tests")]
+    let scale = crate::perf::dashboard_scale().unwrap_or(scale);
     let w = (((if expanded && GLANCE.get() {
         456.
     } else if expanded {
-        1220.
+        #[cfg(feature = "visual-tests")]
+        let width = crate::perf::dashboard_scale().map_or(1220., |s| 1360. - s * 320.);
+        #[cfg(not(feature = "visual-tests"))]
+        let width = 1220.;
+        width
     } else {
         1080.
     }) * scale)
