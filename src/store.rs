@@ -5,6 +5,7 @@ use std::{io::Read, os::windows::process::CommandExt, path::Path, process::Comma
 type Result<T> = std::result::Result<T, &'static str>;
 #[derive(Default)]
 pub struct Store {
+    pub confirm_restore: Option<(String, String)>,
     pub index: Option<publisher::Index>,
     pub next: Option<std::time::Instant>,
     pub summary: Option<(usize, usize)>,
@@ -184,10 +185,11 @@ impl Bar {
         }
         let floor = self.prefs.catalog_revision;
         let current = self.workspace.store.index.clone();
-        let receipts = self
-            .prefs
-            .automatic_updates
-            .then(|| self.prefs.store_receipts.clone());
+        let receipts = self.prefs.automatic_updates.then(|| {
+            let mut active = self.prefs.store_receipts.clone();
+            active.retain(|file, _| !self.prefs.held_widgets.contains(file));
+            active
+        });
         if name.is_none() {
             self.workspace.store.next =
                 Some(std::time::Instant::now() + std::time::Duration::from_secs(6 * 3600));
@@ -236,16 +238,7 @@ impl Bar {
                 if let Some(updates) = updates {
                     store.summary = Some((updates.installed.len(), updates.blocked));
                     for (name, hash) in updates.installed {
-                        if let Some(id) = name.strip_suffix(".wasm") {
-                            let key = extensions::key(id);
-                            self.prefs.wasm_grants.remove(&key);
-                            if !self.prefs.disabled_plugins.contains(&key) {
-                                self.prefs.disabled_plugins.push(key)
-                            }
-                            self.workspace.gallery_status =
-                                Some("Updated WebAssembly · review to run");
-                        }
-                        self.prefs.store_receipts.insert(name, hash);
+                        self.register_change(name, hash);
                         save = true
                     }
                 }
@@ -256,12 +249,99 @@ impl Bar {
             Err(e) => self.workspace.gallery_status = Some(e),
         }
     }
+    fn register_change(&mut self, name: String, hash: String) {
+        if let Some(id) = name.strip_suffix(".wasm") {
+            let key = extensions::key(id);
+            self.prefs.wasm_grants.remove(&key);
+            if !self.prefs.disabled_plugins.contains(&key) {
+                self.prefs.disabled_plugins.push(key)
+            }
+            self.workspace.gallery_status = Some("Updated WebAssembly · review to run");
+        }
+        if let Some(old) = self.prefs.store_receipts.insert(name.clone(), hash.clone()) {
+            let versions = self.prefs.versions.entry(name.clone()).or_default();
+            versions.retain(|h| h != &hash && h != &old);
+            let time = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+            self.prefs.archive_dates.remove(&format!("{name}/{hash}"));
+            self.prefs.archive_dates.insert(
+                format!("{name}/{old}"),
+                format!(
+                    "{:04}-{:02}-{:02}  {:02}:{:02}",
+                    time.wYear, time.wMonth, time.wDay, time.wHour, time.wMinute
+                ),
+            );
+            versions.insert(0, old);
+            if let Some(dir) = boards::folder() {
+                for expired in versions.drain(versions.len().min(5)..) {
+                    self.prefs
+                        .archive_dates
+                        .remove(&format!("{name}/{expired}"));
+                    publisher::discard(&dir, &name, &expired)
+                }
+            }
+        }
+        self.workspace.store.confirm_restore = None;
+    }
+    pub fn restore_widget(&mut self, name: &str, wanted: &str, cx: &mut Context<Self>) {
+        if self.workspace.store.busy
+            || !self
+                .prefs
+                .versions
+                .get(name)
+                .is_some_and(|v| v.iter().any(|h| h == wanted))
+        {
+            return;
+        }
+        let pair = (name.to_owned(), wanted.to_owned());
+        if self.workspace.store.confirm_restore.as_ref() != Some(&pair) {
+            self.workspace.store.confirm_restore = Some(pair);
+            cx.notify();
+            return;
+        }
+        self.workspace.store.confirm_restore = None;
+        let Some(current) = self.prefs.store_receipts.get(name).cloned() else {
+            return;
+        };
+        let Some(dir) = boards::folder() else { return };
+        self.workspace.store.busy = true;
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let (file, hash) = pair.clone();
+            let result = cx
+                .background_executor()
+                .spawn(async move { publisher::restore(&dir, &file, &current, &hash) })
+                .await;
+            let _ = this.update(cx, |bar, cx| {
+                bar.workspace.store.busy = false;
+                match result {
+                    Ok(()) => {
+                        bar.workspace.gallery_status = Some("Restored · updates paused");
+                        bar.prefs.held_widgets.insert(pair.0.clone());
+                        bar.register_change(pair.0, pair.1);
+                        bar.save();
+                    }
+                    Err(e) => bar.workspace.gallery_status = Some(e),
+                }
+                cx.notify()
+            });
+        })
+        .detach()
+    }
     pub fn approve_widget(&mut self) -> Result<()> {
         let r = self.workspace.store.review.take().ok_or("Invalid plugin")?;
         let dir = boards::folder().ok_or("Install failed")?;
         if !r.existing {
             plugins::save_file(&dir, &r.id, if r.wasm { "wasm" } else { "json" }, &r.data)?;
             let filename = format!("{}.{}", r.id, if r.wasm { "wasm" } else { "json" });
+            if let Some(old) = self.prefs.versions.remove(&filename) {
+                for digest in old {
+                    self.prefs
+                        .archive_dates
+                        .remove(&format!("{filename}/{digest}"));
+                    publisher::discard(&dir, &filename, &digest)
+                }
+            }
+            self.prefs.held_widgets.remove(&filename);
             if r.source == publisher::OFFICIAL {
                 self.prefs
                     .store_receipts

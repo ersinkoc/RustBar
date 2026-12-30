@@ -81,6 +81,16 @@ impl Bar {
             (0, "Discover", plugins::PACKS.len()),
             (3, "Store", self.workspace.store.items.len()),
             (
+                4,
+                "Themes",
+                self.workspace
+                    .themes
+                    .catalog
+                    .as_ref()
+                    .map_or(0, |c| c.themes.len()),
+            ),
+            (5, "Versions", self.prefs.store_receipts.len()),
+            (
                 1,
                 "Installed",
                 catalog.keys().filter(|k| k.starts_with("plugin/")).count(),
@@ -94,14 +104,20 @@ impl Bar {
             let on = i == filter;
             tabs = tabs.child(
                 button(("plugin-filter", i))
-                    .px(px(13.))
-                    .gap(px(8.))
+                    .px(px(if width < 1050. { 7. } else { 11. }))
+                    .gap(px(6.))
                     .h_full()
                     .bg(rgb(if on { tint } else { CARD }))
                     .child(bold(self.tr(key), 13., if on { a } else { TEXT }))
-                    .child(label(n.to_string(), 12., DIM))
+                    .when(width >= 1000. && n != 0, |d| {
+                        d.child(label(n.to_string(), 12., DIM))
+                    })
                     .on_click(cx.listener(move |s, _, _, cx| {
                         s.workspace.gallery_filter = i;
+                        s.workspace.store.confirm_restore = None;
+                        if i == 4 {
+                            s.load_themes(cx)
+                        }
                         s.workspace.gallery_status = None;
                         s.query.clear();
                         cx.notify()
@@ -133,15 +149,25 @@ impl Bar {
                         .truncate(),
                     ),
             )
-            .child(label(
-                format!("{} {}", self.workspace.invalid, self.tr("Invalid")),
-                12.,
-                if self.workspace.invalid > 0 {
-                    0xffac91
-                } else {
-                    DIM
-                },
-            ));
+            .when(self.workspace.invalid > 0, |d| {
+                d.child(label(
+                    format!("{} {}", self.workspace.invalid, self.tr("Invalid")),
+                    12.,
+                    if self.workspace.invalid > 0 {
+                        0xffac91
+                    } else {
+                        DIM
+                    },
+                ))
+            });
+        if filter == 4 || filter == 5 {
+            let view = if filter == 4 {
+                self.theme_store(width, cx)
+            } else {
+                self.versions(cx)
+            };
+            return col().size_full().gap(px(11.)).child(tabs).child(view);
+        }
         if filter == 3 {
             return col()
                 .size_full()

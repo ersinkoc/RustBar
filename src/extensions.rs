@@ -65,12 +65,31 @@ fn run(bytes: &[u8], cpu: i32, ram: i32) -> Option<Plugin> {
     if !(1..=16384).contains(&len) {
         return None;
     }
+    let offset = if instance.get_export(&store, "rustbar_output").is_some() {
+        let pointer = instance
+            .get_typed_func::<(), i32>(&store, "rustbar_output")
+            .ok()?;
+        usize::try_from(pointer.call(&mut store, ()).ok()?).ok()?
+    } else {
+        0
+    };
     let data = instance
         .get_memory(&store, "memory")?
         .data(&store)
-        .get(..len)?;
+        .get(offset..offset.checked_add(len)?)?;
     let p = boards::parse(data)?;
     (p.version == 1 && p.action.is_none()).then_some(p)
+}
+
+/// Offline validation uses the production interpreter with synthetic metrics.
+pub fn check(path: &std::path::Path) -> bool {
+    let Ok(r) = crate::store::local(path) else {
+        return false;
+    };
+    !r.wasm
+        || [(-1, 15), (0, 0), (35, 83), (100, 100)]
+            .into_iter()
+            .all(|(cpu, ram)| run(&r.data, cpu, ram).is_some())
 }
 
 #[derive(Default)]
@@ -183,6 +202,15 @@ mod tests {
         assert_eq!(value(&grants), "WASM");
         std::fs::remove_file(path).unwrap();
         std::fs::remove_dir(dir).unwrap()
+    }
+    #[test]
+    fn sdk_widget_runs_in_host() {
+        let bytes = include_bytes!("../sdk/pulse.wasm");
+        assert!(check(std::path::Path::new("sdk/pulse.wasm")));
+        assert_eq!(run(bytes, 32, 68).unwrap().value, "68%");
+        assert_eq!(run(bytes, -1, 80).unwrap().progress, Some(80));
+        let bad=wat::parse_str(r#"(module (memory (export "memory") 1) (func (export "rustbar_output") (result i32) i32.const 65535) (func (export "render") (param i64 i32 i32) (result i32) i32.const 2))"#).unwrap();
+        assert!(run(&bad, 0, 0).is_none());
     }
     #[test]
     fn store_widgets_match_reviewed_sources() {

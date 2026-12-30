@@ -1,0 +1,192 @@
+# RustBar roadmap
+
+This checklist tracks the Windows 11 desktop experience in the shared working tree. The baseline is **0.3.1**. It includes local SDK, theme and rollback work. Publication of a catalog does not establish that the matching application build has shipped.
+
+## Progress
+
+<!-- progress:start -->
+**58 completed · 46 open · 104 tracked**
+
+| Area | Done | Next | Verify | Blocked | Later | Research | Open |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Dock and motion](#dock-and-motion) | 5 | 2 | 1 | 0 | 1 | 0 | 4 |
+| [Windows and virtual desktops](#windows-and-virtual-desktops) | 7 | 1 | 3 | 0 | 1 | 0 | 5 |
+| [System tray](#system-tray) | 7 | 0 | 2 | 0 | 1 | 1 | 4 |
+| [Activity Island and devices](#activity-island-and-devices) | 8 | 0 | 1 | 2 | 1 | 0 | 4 |
+| [Meetings](#meetings) | 5 | 0 | 1 | 3 | 0 | 0 | 4 |
+| [Notification center](#notification-center) | 6 | 1 | 0 | 3 | 0 | 0 | 4 |
+| [Boards and daily tools](#boards-and-daily-tools) | 5 | 0 | 1 | 0 | 1 | 0 | 2 |
+| [Extensions and themes](#extensions-and-themes) | 8 | 2 | 1 | 0 | 1 | 1 | 5 |
+| [Developer tools and agents](#developer-tools-and-agents) | 3 | 0 | 1 | 0 | 4 | 1 | 6 |
+| [Reliability and distribution](#reliability-and-distribution) | 4 | 3 | 1 | 1 | 3 | 0 | 8 |
+| **Total** | 58 | 9 | 12 | 9 | 13 | 3 | 46 |
+<!-- progress:end -->
+
+The table counts individual outcomes. A hardware check and a new installer each count once, so the totals measure scope rather than hours or release readiness. The proposed order below carries no deadline or version commitment.
+
+## What to do next
+
+1. **Finish the notification reply path.** Start with NTF-07 on a Windows profile that already permits notifications. Use the local test recipient before trying the two private chat checks.
+2. **Close the recovery gaps.** Prioritize EXT-09 and REL-06. An interrupted update or corrupt preferences file should leave a usable installation and a recoverable configuration.
+3. **Measure performance and layout.** Run VIS-06 and VIS-07 before adding more effects. Use the same hardware and scenes to compare builds.
+4. **Automate repeatable checks.** Start with REL-05. Keep live calls, personal messages and physical devices out of unattended tests.
+
+## How to maintain this file
+
+- A checked box means the stated outcome has evidence. Separate implementation, live detection, command execution and publication when they can succeed independently.
+- **@Next** is proposed near-term engineering work. **@Verify** has an implementation and needs the named check. **@Blocked** needs an external prerequisite. **@Later** is proposed future scope. **@Research** has an unresolved feasibility question.
+- Keep each ID stable. When closing an item, change its box to `[x]` and add the test name, commit or a short result. The update script removes the old queue label. If it regresses, reopen the same ID. Leave unrelated tasks unchanged.
+- For a new task, use the next unused ID in its area. Give it one observable completion condition. Record the prerequisite on blocked checks. Keep sensitive content out of test notes.
+- From the repository root, run `.\scripts\roadmap.ps1 -Update` after edits, then `.\scripts\roadmap.ps1 -Check`. Running the script without flags prints the live counts without writing. Review the roadmap diff with the implementation.
+
+## Work by area
+
+### Dock and motion
+
+- [x] **VIS-01** Render a floating dock with separate hit regions and click-through gaps. Covered by `desktop::island_region`.
+- [x] **VIS-02** Magnify the hovered icon and its neighbors with damped springs and fixed hit targets. Spring tests compare 60 Hz and 120 Hz integration.
+- [x] **VIS-03** Drive pointer lighting, scene parallax and panel transitions from motion settings. `light_settles_and_reduced_motion_resets` checks the rest state.
+- [x] **VIS-04** Offer Mica, Acrylic and solid surfaces, accent colors, spacing controls, six landscapes and local wallpaper import. See [Personalization](README.md#personalization).
+- [x] **VIS-05** Derive media colors from cover art and show output peaks in Vinyl, Halo and Island views. Covered by palette and meter tests.
+- [ ] **VIS-06** @Next Establish a repeatable CPU, memory, GPU and frame-time baseline. Record the machine, refresh rate, build, warm-up and five-minute idle samples with the dock visible and hidden. Evaluate the proposed idle CPU target below 0.5%.
+- [ ] **VIS-07** @Next Capture a 120 Hz trace for dock magnification, Island expansion and page changes. Report median and p95 frame time and missed frames against an 8.33 ms frame budget.
+- [ ] **VIS-08** @Verify Check contrast, focus indicators, reduced motion and effects with Windows transparency disabled. Cover both languages and a custom wallpaper.
+- [ ] **VIS-09** @Later Add responsive controls for dashboard widths below 1100 logical pixels. Verify that search, edit and close actions remain reachable at 100%, 150% and 200% scaling.
+
+### Windows and virtual desktops
+
+- [x] **WIN-01** Group running windows by executable, reorder groups per display and keep pinned launchers separate. Covered by `groups::tests`.
+- [x] **WIN-02** Show six DWM previews, filter by group and support keyboard selection and window snapping. The native preview test registered six thumbnails and rebound them at 150% scaling.
+- [x] **WIN-03** Provide top and bottom docking, automatic hiding and an optional primary taskbar mode with a restore path. See [Optional taskbar mode](README.md#optional-taskbar-mode).
+- [x] **WIN-04** Render independent secondary task strips with paging and edge selection. The display fixture checked placement with sample tasks.
+- [x] **WIN-05** Enumerate, create, rename and remove an inactive virtual desktop. The temporary desktop test preserved the original three desktops.
+- [x] **WIN-06** Move a window by dragging its preview or using a keyboard shortcut. Pin and unpin a window across desktops. `desks::tests::move_fixture` exercised native operations on a disposable window.
+- [x] **WIN-07** Switch desktops by name or keyboard, reject stale desktop IDs and offer native Task View when enumeration fails. See [Virtual desktops](README.md#virtual-desktops).
+- [ ] **WIN-08** @Verify Exercise switching, pinning RustBar itself and moving a preview from the packaged UI. Check focus, window placement and return to the original desktop.
+- [ ] **WIN-09** @Verify Test a physical monitor disconnect, reconnect and primary-display change at mixed DPI. Verify that no strip is duplicated or left off-screen.
+- [ ] **WIN-10** @Next Keep monitor preferences attached to the same physical display after Windows changes display indices. Preserve older settings during migration.
+- [ ] **WIN-11** @Verify Run the desktop lifecycle tests on the minimum supported Windows build and a second current build. Check the fallback when the shell interface is unavailable.
+- [ ] **WIN-12** @Later Improve packaged-app identity and relaunch behavior. Two apps sharing a host executable should remain independently selectable.
+
+### System tray
+
+- [x] **TRY-01** Ship Automatic, Direct and Local providers in one executable. Keep private registrations across provider changes.
+- [x] **TRY-02** Host standard registrations on a vacant desktop, handle re-registration and retire dead clients. See [Native tray](TRAY.md#one-host-automatic-discovery).
+- [x] **TRY-03** Merge accessible Explorer controls, direct clients and historical overflow records while preserving their different capabilities.
+- [x] **TRY-04** Match hidden icons against stable live controls, reject ambiguity and route original menus where supported. Covered by `surfaces::menu_tests`.
+- [x] **TRY-05** Provide pinning, reordering, local hiding, overflow paging and an inspector that explains unmatched records.
+- [x] **TRY-06** Verify cooperative handoff from Windows to RustBar and back with the packaged sample client. The client confirmed update and cleanup.
+- [x] **TRY-07** Document the results of parallel desktop, secondary appbar and GUID continuity experiments in [TRAY.md](TRAY.md).
+- [ ] **TRY-08** @Verify Recheck the six previously unresolved overflow entries against a fresh inventory. Record live, cached, ambiguous and absent counts separately. A disappeared entry requires an explanation.
+- [ ] **TRY-09** @Verify Exercise an Explorer restart with mixed direct and Windows clients. Check for duplicate icons, stale menus and restored callback routes.
+- [ ] **TRY-10** @Research Determine whether a supported mechanism can transfer existing registrations while Explorer is running without client cooperation. Require evidence of update, delete and callback continuity before claiming ownership. Explorer currently owns those registrations.
+- [ ] **TRY-11** @Later Extend native compatibility tests for icon rectangles, appbar negotiation and remaining balloon callbacks. Document unsupported cases individually.
+
+### Activity Island and devices
+
+- [x] **ISL-01** Open compact and expanded Island layouts by click, keyboard or grip. Test pull direction and upper and lower hit regions.
+- [x] **ISL-02** Combine media, focus, alerts, CPU, memory, transfers, power and agent sessions. Allow individual activity selection and wheel navigation.
+- [x] **ISL-03** Show three-window preview pages, middle-click group inspection and optional delayed hover previews.
+- [x] **ISL-04** Track BITS and growing partial downloads. Distinguish known percentages from unknown sizes. Covered by `downloads::tests`.
+- [x] **ISL-05** Read battery, charging, saver and remaining-time states. Unit tests cover battery states and the Windows probe reported no battery on the test machine.
+- [x] **ISL-06** Display microphone and camera usage indications from Windows capability timestamps without opening capture devices.
+- [x] **ISL-07** Sample classic Bluetooth and BLE independently. Repeated native reads returned zero connections. Simulated connect, disconnect and unavailable-data transitions passed.
+- [x] **ISL-08** Follow a Shell copy job hosted outside Explorer. The repeat test observed progress from 0% to 100% and verified all 4,096 files totaling 128 MiB.
+- [ ] **ISL-09** @Blocked Observe a real accessory disconnect and reconnect using `signals::bluetooth_watch`. A spare device is needed. The last 120-second observation saw no physical transition.
+- [ ] **ISL-10** @Blocked Verify charging, unplugging and low-power visuals on a battery-powered PC. Compare against Windows and check for duplicate alerts.
+- [ ] **ISL-11** @Verify Compare privacy indicators with a user-controlled camera or microphone session. Record delay and missing indications without capturing media.
+- [ ] **ISL-12** @Later Track concurrent Shell operations separately. Verify cancellation, completion and progress when the foreground operation changes.
+
+### Meetings
+
+- [x] **CAL-01** Detect a supported toolbar only when one leave or end action and another supported control are present. Reject ambiguous actions and expire confirmation after five seconds.
+- [x] **CAL-02** Verify Zoom in a live meeting. Four scans consistently identified mute, stop video, share and host end options.
+- [x] **CAL-03** Verify Teams in a live meeting. Four scans consistently identified unmute, stop video, share and leave. The pre-join screen did not pass the call check.
+- [x] **CAL-04** Verify Discord in a live voice channel. Four scans consistently identified the microphone toggle and disconnect. No video or sharing action was established by this check.
+- [x] **CAL-05** Exercise seven commands on the isolated Windows test form and reject stale repeats. See `packaging/test-meeting.ps1`.
+- [ ] **CAL-06** @Blocked Verify Discord camera and sharing controls in a private video-capable channel with both controls visible.
+- [ ] **CAL-07** @Blocked Verify Webex detection in a private meeting. Record the client build, language and stable button roles.
+- [ ] **CAL-08** @Blocked Validate actual command effects separately on Teams, Discord and Zoom in explicitly authorized private calls. Check the resulting state in each client, including cancellation of its sharing picker. Previous live tests were read-only.
+- [ ] **CAL-09** @Verify Exercise two concurrent client windows, switch the selected call, and close one between confirmation and dispatch. The stale target must receive no action.
+
+### Notification center
+
+- [x] **NTF-01** Read Windows alerts on demand or during an opt-in live session. Discard stale asynchronous results after navigation.
+- [x] **NTF-02** Provide source groups, search, priority stars, local read markers, snooze, mute, a one-hour quiet mode and an unread filter.
+- [x] **NTF-03** Offer an opt-in in-memory timeline capped at 100 alerts. Test history clearing, deduplication and retention boundaries.
+- [x] **NTF-04** Verify four real local Windows alerts, refuse a stale dismissal, remove only the selected alert and confirm three remained.
+- [x] **NTF-05** Match a direct reply to a current Windows snapshot and a unique visible card. Reject replacements, duplicates and mismatched recipients in `direct_reply_rejects_replaced_or_ambiguous_alerts`.
+- [x] **NTF-06** Provide separate WhatsApp and Telegram self-chat checks with an exact marker, a timeout and a review step. Discovery never sends a message.
+- [ ] **NTF-07** @Blocked Repeat the final direct-reply flow with Windows notifications enabled. Run `packaging/test-toast.ps1` with the panel initially closed and with `-KeepCenterOpen`. Require the local callback in both cases. Earlier runs passed before the last refactor. The final run returned `DisabledForUser`.
+- [ ] **NTF-08** @Blocked Verify a unique WhatsApp self-chat notification containing `RustBar test`. Confirm the recipient, send only the approved test reply and verify receipt in that chat.
+- [ ] **NTF-09** @Blocked Repeat the recipient and delivery check for Telegram Saved Messages. The last live checks for both messengers found zero matching Windows cards.
+- [ ] **NTF-10** @Next Show a distinct in-product explanation for denied listener access, disabled Windows notifications, an absent card and an unsupported reply field. Verify each failure path without changing Windows settings.
+
+### Boards and daily tools
+
+- [x] **BRD-01** Support up to 12 named boards and 18 widgets per board, with responsive columns, variable spans, drag and drop and one-step layout undo.
+- [x] **BRD-02** Preserve legacy six-card layouts. Reflow and persistence are covered by `boards::tests`.
+- [x] **BRD-03** Offer ten built-in widgets, shared tasks, a calendar, focus sessions and saved window layout restoration.
+- [x] **BRD-04** Search applications, windows, shelf items and commands. Provide keyboard navigation and a local calculator.
+- [x] **BRD-05** Keep file references on the shelf and read clipboard history on request. Clear temporary clipboard content on exit from the view.
+- [ ] **BRD-06** @Verify Restore a layout with repeated instances of the same application after a monitor is removed. Check bounds and report unmatched windows.
+- [ ] **BRD-07** @Later Add board import and export with a preview of conflicts and missing widgets. Reject malformed files without changing current layouts.
+
+### Extensions and themes
+
+- [x] **EXT-01** Accept bounded JSON snapshots, six local data sources and opt-in HTTPS services. Reject unsupported fields and invalid values.
+- [x] **EXT-02** Execute import-free WebAssembly with memory and fuel limits. Tie approval to the widget ID and SHA-256 digest and revoke it when disabled.
+- [x] **EXT-03** Publish and verify the [signed widget catalog](https://github.com/ersinkoc/RustBar/commit/c139502). The online test checked six JSON widgets and three WebAssembly modules.
+- [x] **EXT-04** Check for verified updates every six hours when enabled. The packaged test replaced two files, preserved a local edit and revoked the previous WebAssembly grant.
+- [x] **EXT-05** Keep up to five earlier managed builds, verify bytes before restoring and pause further updates for the restored widget. File-level tests covered rollback, return to the newer build and tampering.
+- [x] **EXT-06** Provide the [Rust SDK](sdk/README.md), starter, generator and host validator. The generated widget ran successfully. Invalid and missing inputs returned exit code 2.
+- [x] **EXT-07** Publish the [signed theme catalog](https://github.com/ersinkoc/RustBar/commit/815dc0b) with eight presets. Verify the online signature, tamper rejection and revision floor.
+- [x] **EXT-08** Preview, favorite, search, apply and undo themes. Test restoration after a settings round trip, including the previous wallpaper path.
+- [ ] **EXT-09** @Next Recover from interruption between writing a backup, replacing a widget and saving its receipt. Inject failures at each step and verify a consistent restart.
+- [ ] **EXT-10** @Verify Exercise rollback through the packaged UI across six successive updates. Check pruning, pause and resume, restart persistence and fresh WebAssembly approval.
+- [ ] **EXT-11** @Next Add uninstall with a list of affected boards, pins, approvals and backups. Preserve unrelated files and offer a choice about keeping backups.
+- [ ] **EXT-12** @Later Add store detail pages with screenshots, version notes, compatibility and source links before installation.
+- [ ] **EXT-13** @Research Design independent publisher identities, key rotation and revocation. Test an unknown signer and a revoked publisher before enabling community updates. Custom catalogs currently support manual installs only.
+
+### Developer tools and agents
+
+- [x] **DEV-01** Inspect the selected Git project's current branch, tracked changes and ten recent commits.
+- [x] **DEV-02** Run up to four local ConPTY sessions, switch tabs and keep sessions alive while the dock is collapsed. Shell round-trip tests passed.
+- [x] **DEV-03** Launch installed Codex and Claude CLIs and display session duration, state and output activity without sending terminal text to the Island.
+- [ ] **DEV-04** @Verify Record current interactive startup results for both agent CLIs. Keep signed-in prompt and quota tests separate from startup checks.
+- [ ] **DEV-05** @Later Add Gemini CLI detection and launch with a clear missing-installation state and a startup test.
+- [ ] **DEV-06** @Research Identify reliable per-provider token and cost data. Display unknown values when unavailable. Terminal output volume is not a usage measurement.
+- [ ] **DEV-07** @Later Show GitHub Actions run status for the selected project, with explicit account access, refresh controls and an offline state.
+- [ ] **DEV-08** @Later List Git worktrees and open a terminal in the selected worktree without altering uncommitted changes.
+- [ ] **DEV-09** @Later List Docker containers and their state. Handle an unavailable engine and require an explicit action before changing container state.
+
+### Reliability and distribution
+
+- [x] **REL-01** Maintain English and Turkish catalogs with matching keys. The latest package check compared 496 keys. `i18n::translations_match` checks parity.
+- [x] **REL-02** Preserve defaults for older settings and save through a temporary file. Covered by `settings::older_settings_keep_defaults`.
+- [x] **REL-03** Build one portable Windows x64 ZIP containing the application, examples, documentation and SDK. The local baseline passed package integrity and startup checks.
+- [x] **REL-04** Provide an optional MSIX manifest and packaging script. The executable and MSIX are currently unsigned.
+- [ ] **REL-05** @Next Add Windows CI for formatting, Clippy, locked tests, the SDK starter, signature checks and portable archive contents. Run hardware and account tests separately.
+- [ ] **REL-06** @Next Recover a damaged settings file without silently overwriting it. Preserve a diagnostic copy, restore a known-good configuration and test truncated JSON and interrupted writes.
+- [ ] **REL-07** @Next Test crash recovery in taskbar mode. Force termination on an isolated test desktop, run the recovery path and verify taskbar visibility and work area.
+- [ ] **REL-08** @Verify Run the portable archive from a clean user profile and a path containing spaces and non-ASCII characters. Verify startup, settings, tray fallback, SDK validation and clean exit.
+- [ ] **REL-09** @Blocked Obtain a release signing identity and test executable and MSIX trust on a clean Windows machine. Widget catalog signatures cover a separate trust boundary.
+- [ ] **REL-10** @Later Build an installer with update, repair and uninstall paths. Test preservation of user settings and removal of application-owned files.
+- [ ] **REL-11** @Later Add application updates with signature verification, interrupted-download recovery and a tested return to the previous executable.
+- [ ] **REL-12** @Later Add another language after selecting a target locale. Check plural forms, date formats, keyboard input, clipping and fallback text with a fluent reviewer.
+
+## Verification notes
+
+The baseline was reviewed against the local code, [README](README.md), [tray guide](TRAY.md), [plugin guide](PLUGINS.md) and available test results. The default application suite passed 69 tests with 41 ignored entries. The SDK workspace passed two tests. Ignored entries include interactive probes, helpers and a fixture generator. Their count is independent of the open work above.
+
+Run these from the source checkout for a routine update.
+
+```powershell
+cargo fmt --check
+cargo clippy --locked --all-targets --all-features -- -D warnings
+cargo test --release --locked
+cargo test --locked --manifest-path sdk/Cargo.toml --workspace
+.\scripts\roadmap.ps1 -Check
+```
+
+See [optional integration tests](README.md#optional-integration-tests) for targeted Windows checks. Record the OS build, client version or hardware where relevant, the action exercised and the observed result. A sample screenshot validates layout only. Never infer live delivery from a fixture, or real device transitions from simulated input.

@@ -18,7 +18,9 @@ mod prism;
 mod store;
 mod studio;
 mod surfaces;
+mod themes;
 mod turntable;
+mod versions;
 use super::Bar;
 use crate::{desktop::Task, model::Focus};
 use gpui::{prelude::*, *};
@@ -101,6 +103,9 @@ impl Bar {
             (0xffbc79, 0x68e4d7, 0x523526),
             (0xffb594, 0xd3b3ff, 0x563044),
         ][self.prefs.theme];
+        if let Some(pack) = &self.prefs.pack {
+            return (pack.colors[0], pack.colors[1], pack.colors[2]);
+        }
         if let Some(c) = self.prefs.accent {
             (c, b, ((c >> 2) & 0x3f3f3f) + 0x080c16)
         } else {
@@ -1258,6 +1263,7 @@ impl Bar {
                         .on_click(cx.listener(move |s, _, window, cx| {
                             match index {
                                 0 => {
+                                    s.prefs.pack = None;
                                     s.prefs.theme = i;
                                     s.prefs.accent = None
                                 }

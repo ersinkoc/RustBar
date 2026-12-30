@@ -90,11 +90,18 @@ fn classify(name: &str) -> Option<Action> {
         | "mute mic"
         | "mute microphone"
         | "mute my audio"
+        | "mikrofonun sesini kapat"
         | "mikrofonu kapat"
         | "sessize al"
         | "mikrofonu sessize al" => Mute,
-        "unmute" | "unmute mic" | "unmute microphone" | "unmute my audio" | "mikrofonu aç"
-        | "sesi aç" | "sessizden çıkar" => Unmute,
+        "unmute"
+        | "unmute mic"
+        | "unmute microphone"
+        | "unmute my audio"
+        | "mikrofonun sesini aç"
+        | "mikrofonu aç"
+        | "sesi aç"
+        | "sessizden çıkar" => Unmute,
         "start video" | "turn on camera" | "turn camera on" | "start my video" | "kamerayı aç"
         | "videoyu başlat" => VideoOn,
         "stop video" | "turn off camera" | "turn camera off" | "stop my video"
@@ -174,6 +181,7 @@ impl Host {
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Control {
+    toggle: bool,
     pub action: Action,
     key: Identity,
 }
@@ -242,6 +250,35 @@ fn button_key(host: &Host, e: &IUIAutomationElement, zoom: bool) -> Option<Ident
         })
     }
 }
+fn resolve_action(host: &Host, e: &IUIAutomationElement, zoom: bool) -> Option<(Action, bool)> {
+    unsafe {
+        let name = surfaces::text(e.CurrentName());
+        let toggle = e
+            .GetCurrentPatternAs::<IUIAutomationTogglePattern>(UIA_TogglePatternId)
+            .ok();
+        let action = if host.name == "Discord"
+            && matches!(name.to_lowercase().as_str(), "sustur" | "mute")
+        {
+            match toggle.as_ref()?.CurrentToggleState().ok()? {
+                state if state == ToggleState_On => Action::Unmute,
+                state if state == ToggleState_Off => Action::Mute,
+                _ => return None,
+            }
+        } else {
+            toolbar_action(&name, zoom)?
+        };
+        if e.GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId)
+            .is_ok()
+        {
+            Some((action, false))
+        } else if toggle.is_some() && action.slot() < 2 && matches!(host.name, "Teams" | "Discord")
+        {
+            Some((action, true))
+        } else {
+            None
+        }
+    }
+}
 fn toolbar(host: &Host) -> Option<Vec<Native>> {
     if !host.current() {
         return None;
@@ -266,17 +303,20 @@ fn toolbar(host: &Host) -> Option<Vec<Native>> {
             if !surfaces::visible(&e) || !e.CurrentIsEnabled().ok()?.as_bool() {
                 continue;
             }
-            let Some(action) = toolbar_action(&surfaces::text(e.CurrentName()), zoom) else {
+            let Some((action, toggle)) = resolve_action(host, &e, zoom) else {
                 continue;
             };
             let Some(key) = button_key(host, &e, zoom) else {
                 continue;
             };
-            if e.GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId)
-                .is_ok()
-            {
-                found.push((Control { action, key }, e));
-            }
+            found.push((
+                Control {
+                    action,
+                    key,
+                    toggle,
+                },
+                e,
+            ));
         }
     }
     Some(found)
@@ -292,20 +332,22 @@ fn invoke(expected: &Call, target: &Control) -> bool {
         return false;
     };
     unsafe {
-        let Ok(pattern) = el.GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId)
-        else {
+        let zoom = expected.host.name == "Zoom";
+        if !expected.host.current()
+            || !surfaces::visible(el)
+            || !el.CurrentIsEnabled().is_ok_and(|v| v.as_bool())
+            || resolve_action(&expected.host, el, zoom) != Some((target.action, target.toggle))
+            || button_key(&expected.host, el, zoom).as_ref() != Some(&target.key)
+        {
             return false;
-        };
-        expected.host.current()
-            && surfaces::visible(el)
-            && el.CurrentIsEnabled().is_ok_and(|v| v.as_bool())
-            && toolbar_action(
-                &surfaces::text(el.CurrentName()),
-                expected.host.name == "Zoom",
-            ) == Some(target.action)
-            && button_key(&expected.host, el, expected.host.name == "Zoom").as_ref()
-                == Some(&target.key)
-            && pattern.Invoke().is_ok()
+        }
+        if target.toggle {
+            el.GetCurrentPatternAs::<IUIAutomationTogglePattern>(UIA_TogglePatternId)
+                .is_ok_and(|p| p.Toggle().is_ok())
+        } else {
+            el.GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId)
+                .is_ok_and(|p| p.Invoke().is_ok())
+        }
     }
 }
 #[derive(Default)]
@@ -467,6 +509,7 @@ pub fn sample(sharing: bool) -> Call {
         ]
         .map(|action| {
             Some(Control {
+                toggle: false,
                 action,
                 key: Identity {
                     source: 0,
@@ -488,10 +531,12 @@ mod tests {
             runtime: vec![1],
         };
         let share = Control {
+            toggle: false,
             action: Action::Share,
             key: key.clone(),
         };
         let video = Control {
+            toggle: false,
             action: Action::VideoOn,
             key,
         };
@@ -507,6 +552,9 @@ mod tests {
     fn exact_labels_and_ambiguity() {
         assert_eq!(classify("Unmute (Ctrl+Shift+M)"), Some(Action::Unmute));
         assert_eq!(classify("Paylaşımı durdur"), Some(Action::Stop));
+        assert_eq!(classify("Mikrofonun sesini aç"), Some(Action::Unmute));
+        assert_eq!(classify("Bağlantıyı Kes"), Some(Action::Leave));
+        assert_eq!(classify("Şimdi katıl"), None);
         assert_eq!(toolbar_action("End, Alt+Q", true), Some(Action::EndMenu));
         assert_eq!(toolbar_action("End, Alt+Q", false), None);
         assert!(Action::EndMenu.confirm());
@@ -519,6 +567,7 @@ mod tests {
         assert_eq!(classify("Share a file"), None);
         assert_eq!(classify("Leave team"), None);
         let c = Control {
+            toggle: false,
             action: Action::Mute,
             key: Identity {
                 source: 1,
@@ -608,6 +657,11 @@ fn real_clients() {
     }
     eprintln!("Inspected: {seen:?}, live: {live:?}");
     assert!(!seen.is_empty(), "No real clients inspected");
+    if let Ok(requested) = std::env::var("RUSTBAR_REQUIRED_CLIENTS") {
+        for name in requested.split(',').map(str::trim) {
+            assert!(live.contains(name), "No stable live toolbar for {name}");
+        }
+    }
     if std::env::var_os("RUSTBAR_REQUIRE_CALL").is_some() {
         assert!(!live.is_empty(), "No supported live toolbar")
     }

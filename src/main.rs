@@ -22,6 +22,7 @@ mod signals;
 mod store;
 mod surfaces;
 mod taskbar;
+mod themes;
 mod tray_catalog;
 mod view;
 mod workbench;
@@ -91,6 +92,7 @@ impl Bar {
         })
         .detach();
         let wallpaper = prefs.wallpaper.clone();
+        let initial_path = wallpaper.clone();
         let scene = prefs.scene();
         cx.spawn(async move |this, cx| {
             let hero = cx
@@ -98,7 +100,9 @@ impl Bar {
                 .spawn(async move { workbench::landscape(wallpaper.as_deref(), scene) })
                 .await;
             let _ = this.update(cx, |bar, cx| {
-                bar.tools.hero = hero;
+                if bar.prefs.wallpaper == initial_path && bar.prefs.scene() == scene {
+                    bar.tools.hero = hero
+                }
                 bar.refresh_services(cx);
                 cx.notify()
             });
@@ -306,6 +310,9 @@ impl Bar {
                             .filter_map(|(i, session)| session.agent(i))
                             .collect();
                         bar.state = snapshot;
+                        if bar.expanded && bar.tab == 14 && bar.workspace.gallery_filter == 4 {
+                            bar.load_themes(cx)
+                        }
                         if bar.expanded && matches!(bar.tab, 4 | 14) {
                             bar.tools.controls.refresh_power();
                         }
@@ -1158,7 +1165,9 @@ impl Bar {
                 1
             } else if std::env::args().any(|a| matches!(a.as_str(), "--overview" | "--desktops")) {
                 13
-            } else if std::env::args().any(|a| a == "--plugins") {
+            } else if std::env::args()
+                .any(|a| matches!(a.as_str(), "--plugins" | "--themes" | "--versions"))
+            {
                 14
             } else if std::env::args().any(|a| a == "--activity") {
                 1
@@ -1167,7 +1176,16 @@ impl Bar {
             } else {
                 5
             },
-            workspace: Default::default(),
+            workspace: boards::Workspace {
+                gallery_filter: if std::env::args().any(|a| a == "--themes") {
+                    4
+                } else if std::env::args().any(|a| a == "--versions") {
+                    5
+                } else {
+                    0
+                },
+                ..Default::default()
+            },
             apps: vec![],
             selected: None,
             preview: Default::default(),
@@ -1561,6 +1579,7 @@ impl Bar {
         self.tools.clips.clear();
         self.tools.notices.clear();
         self.tools.center.leave();
+        self.workspace.store.confirm_restore = None;
         self.workspace.store.review = None;
         self.tools.clip_epoch += 1;
         let resize = matches!(self.tab, 11 | 12) != matches!(index, 11 | 12);
@@ -1602,6 +1621,7 @@ impl Bar {
         self.tools.clips.clear();
         self.tools.notices.clear();
         self.tools.center.leave();
+        self.workspace.store.confirm_restore = None;
         self.workspace.store.review = None;
         self.tools.clip_epoch += 1;
         self.tools.arranging = false;
@@ -1798,6 +1818,13 @@ impl Bar {
 }
 
 fn main() {
+    let mut args = std::env::args_os().skip(1);
+    if args.next().is_some_and(|s| s == "--check-widget") {
+        let valid = args
+            .next()
+            .is_some_and(|p| extensions::check(std::path::Path::new(&p)));
+        std::process::exit(if valid { 0 } else { 2 })
+    }
     if std::env::args().any(|a| a == "--restore") {
         return taskbar::restore();
     }
@@ -1811,7 +1838,10 @@ fn main() {
                 || a == "--panel"
                 || a == "--test-chats"
                 || matches!(a.as_str(), "--overview" | "--desktops")
-                || matches!(a.as_str(), "--boards" | "--plugins" | "--activity")
+                || matches!(
+                    a.as_str(),
+                    "--boards" | "--plugins" | "--themes" | "--versions" | "--activity"
+                )
                 || matches!(a.as_str(), "--tray" | "--verify-tray" | "--arrange-tray")
         });
     let mut prefs = Settings::load();

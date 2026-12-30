@@ -35,7 +35,10 @@ fn decode<const N: usize>(hex: &str) -> Result<[u8; N]> {
     }
     Ok(bytes)
 }
-pub fn verify(bytes: &[u8], floor: u64) -> Result<Index> {
+pub(crate) fn authenticated(bytes: &[u8]) -> Result<String> {
+    if bytes.len() > crate::extensions::LIMIT {
+        return Err(INVALID);
+    }
     let e: Envelope = serde_json::from_slice(bytes).map_err(|_| INVALID)?;
     let key = VerifyingKey::from_sec1_bytes(&decode::<65>(
         include_str!("../examples/publisher.hex").trim(),
@@ -44,7 +47,10 @@ pub fn verify(bytes: &[u8], floor: u64) -> Result<Index> {
     let signature = Signature::from_slice(&decode::<64>(&e.signature)?).map_err(|_| INVALID)?;
     key.verify(e.payload.as_bytes(), &signature)
         .map_err(|_| INVALID)?;
-    let index: Index = serde_json::from_str(&e.payload).map_err(|_| INVALID)?;
+    Ok(e.payload)
+}
+pub fn verify(bytes: &[u8], floor: u64) -> Result<Index> {
+    let index: Index = serde_json::from_str(&authenticated(bytes)?).map_err(|_| INVALID)?;
     if index.publisher != OFFICIAL
         || index.revision < floor.max(1)
         || index.files.is_empty()
@@ -105,6 +111,65 @@ fn replace(path: &Path, expected: &str, bytes: &[u8]) -> Result<()> {
     let _ = std::fs::remove_file(temp);
     Err("Local changes preserved")
 }
+fn archive_path(dir: &Path, name: &str, hash: &str) -> Result<std::path::PathBuf> {
+    if store::split(name).is_none() || decode::<32>(hash).is_err() {
+        return Err(INVALID);
+    }
+    Ok(dir.join(".versions").join(name).join(hash))
+}
+fn save_snapshot(dir: &Path, name: &str, hash: &str) -> Result<()> {
+    let path = archive_path(dir, name, hash)?;
+    if matches_file(&path, hash) {
+        return Ok(());
+    }
+    let mut bytes = Vec::new();
+    std::fs::File::open(dir.join(name))
+        .and_then(|f| f.take(extensions::LIMIT as u64 + 1).read_to_end(&mut bytes))
+        .map_err(|_| "Local changes preserved")?;
+    if bytes.len() > extensions::LIMIT || extensions::digest(&bytes) != hash {
+        return Err("Local changes preserved");
+    }
+    let folder = path.parent().ok_or(INVALID)?;
+    std::fs::create_dir_all(folder).map_err(|_| "Install failed")?;
+    let mut f = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path)
+        .map_err(|_| "Snapshot unavailable")?;
+    if f.write_all(&bytes).and_then(|_| f.sync_all()).is_err() {
+        drop(f);
+        let _ = std::fs::remove_file(&path);
+        return Err("Install failed");
+    }
+    Ok(())
+}
+pub fn restore(dir: &Path, name: &str, current: &str, wanted: &str) -> Result<()> {
+    let source = archive_path(dir, name, wanted)?;
+    if wanted == current || !matches_file(&source, wanted) {
+        return Err("Snapshot unavailable");
+    }
+    let path = dir.join(name);
+    if !matches_file(&path, current) {
+        return Err("Local changes preserved");
+    }
+    let mut bytes = vec![];
+    std::fs::File::open(&source)
+        .and_then(|f| f.take(extensions::LIMIT as u64 + 1).read_to_end(&mut bytes))
+        .map_err(|_| "Snapshot unavailable")?;
+    if extensions::digest(&bytes) != wanted {
+        return Err(INVALID);
+    }
+    store::inspect(name, bytes.clone(), OFFICIAL.into())?;
+    save_snapshot(dir, name, current)?;
+    replace(&path, current, &bytes)
+}
+pub fn discard(dir: &Path, name: &str, hash: &str) {
+    if let Ok(path) = archive_path(dir, name, hash)
+        && matches_file(&path, hash)
+    {
+        let _ = std::fs::remove_file(path);
+    }
+}
 #[derive(Default)]
 pub struct Updates {
     pub installed: Receipts,
@@ -132,6 +197,7 @@ pub fn apply(
             let bytes = fetch(name)?;
             index.check(name, &bytes)?;
             store::inspect(name, bytes.clone(), OFFICIAL.into())?;
+            save_snapshot(dir, name, old)?;
             replace(&path, old, &bytes)
         };
         if update().is_ok() {
@@ -190,6 +256,22 @@ mod tests {
             apply(&dir, &index, &result.installed, |_| panic!()).blocked,
             0
         );
+        let older = extensions::digest(old);
+        let latest = extensions::digest(new);
+        assert!(restore(&dir, "../headroom.wasm", &latest, &older).is_err());
+        assert!(restore(&dir, name, &latest, "bad").is_err());
+        restore(&dir, name, &latest, &older).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), old);
+        restore(&dir, name, &older, &latest).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), new);
+        let archive = archive_path(&dir, name, &older).unwrap();
+        std::fs::write(&archive, b"changed").unwrap();
+        assert!(restore(&dir, name, &latest, &older).is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), new);
+        std::fs::remove_file(archive).unwrap();
+        discard(&dir, name, &latest);
+        std::fs::remove_dir(dir.join(".versions").join(name)).unwrap();
+        std::fs::remove_dir(dir.join(".versions")).unwrap();
         std::fs::remove_file(path).unwrap();
         std::fs::remove_dir(dir).unwrap()
     }

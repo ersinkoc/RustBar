@@ -863,6 +863,7 @@ impl Bar {
                         s.child(div().size(px(12.)).rounded_full().bg(rgb(BG)))
                     })
                     .on_click(cx.listener(move |s, _, _, cx| {
+                        s.prefs.pack = None;
                         s.prefs.accent = Some(color);
                         s.save();
                         cx.notify()

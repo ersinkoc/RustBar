@@ -548,6 +548,7 @@ impl Bar {
             if path.metadata().is_ok_and(|m| m.len() <= 12 * 1024 * 1024)
                 && let Some(pic) = std::fs::read(path).ok().and_then(|data| picture(&data))
             {
+                self.prefs.pack = None;
                 self.prefs.wallpaper = Some(path.clone());
                 self.tools.hero = Some(pic)
             } else {

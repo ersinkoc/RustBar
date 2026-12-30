@@ -2,6 +2,8 @@
 
 RustBar is a floating Windows 11 dock and desktop dashboard built with Rust, GPUI and Win32. One executable hosts a native notification area and automatically includes icons from Explorer when available. No service or startup changes are required.
 
+[Roadmap and open work](ROADMAP.md) · [Tray guide](TRAY.md) · [Plugin guide](PLUGINS.md)
+
 ## Run
 
 Extract the portable archive and open `rustbar.exe`. Select the RustBar mark on the dock to expand the dashboard. Use **Quit** at the bottom of the navigation rail to exit. The tray icon toggles the dashboard on left-click and opens **Customize** on right-click.
@@ -10,6 +12,8 @@ Extract the portable archive and open `rustbar.exe`. Select the RustBar mark on 
 .\rustbar.exe --panel
 .\rustbar.exe --overview
 .\rustbar.exe --desktops
+.\rustbar.exe --themes
+.\rustbar.exe --versions
 .\rustbar.exe --island --no-audio
 .\rustbar.exe --island-live
 .\rustbar.exe --island-wide
@@ -167,6 +171,10 @@ Select Boards in the dashboard or launch with `--boards`. Studio and Monitor are
 
 Open **Plugins** with `--plugins` or search for `/plugins` in the launcher. Choose **Store → Connect** to search the signed official catalog and review downloads. Enable **Auto-update** for six-hour checks on verified store installs. Updated WebAssembly widgets require approval before execution. Install a local widget, add it to a board or pin it to the dock. Drop `examples/plugins/load-meter.wasm` onto Plugins to try a WebAssembly widget. The permission screen shows the source, data inputs and SHA-256 digest. Disable the widget to revoke approval. See [the plugin guide](PLUGINS.md) for the bundled widgets and custom data sources.
 
+### Themes, recovery and development
+
+**Plugins → Themes** offers a signed collection with previews, favorites and appearance undo. **Plugins → Versions** lists saved builds for verified store installs. Restoring a build pauses its updates and requires renewed approval for executable widgets. See [the plugin guide](PLUGINS.md) and [the Rust SDK](sdk/README.md) for details.
+
 ## Optional taskbar mode
 
 Choose **Customize → Use as taskbar** or launch with --taskbar. Automatic mode follows a supported primary bottom taskbar when present. Without a compatible taskbar, RustBar places a strip 52 logical pixels high at the bottom of the work area. RustBar keeps the current layout mode during a shell restart. Secondary monitors keep their current bars. Use **Restore Windows taskbar**, launch with --restore from the same installation, or quit RustBar to return to floating mode. RustBar does not replace the configured Windows shell.
@@ -291,7 +299,7 @@ cargo test --release --locked shortcut_inventory -- --ignored --nocapture
 cargo test --release --locked output_meter -- --ignored --nocapture
 cargo test --release --locked six_window_previews -- --ignored --nocapture
 cargo test --release --locked island_region -- --ignored --nocapture
-# Read-only checks of already-open meeting clients. Set RUSTBAR_REQUIRE_CALL=1 for a live toolbar.
+# Read-only checks of already-open meeting clients. Set RUSTBAR_REQUIRED_CLIENTS=Teams,Discord to require both live toolbars.
 cargo test --release --locked meeting::real_clients -- --ignored --exact --nocapture
 # Includes temporary desktop and window fixtures. Requires two desktops.
 cargo test --release --locked desks::tests -- --ignored --nocapture --test-threads=1

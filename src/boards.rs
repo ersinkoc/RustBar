@@ -179,6 +179,7 @@ pub fn scan() -> (Catalog, usize) {
 
 #[derive(Default)]
 pub struct Workspace {
+    pub themes: crate::themes::Library,
     pub index: usize,
     pub undo: Option<(usize, Board)>,
     pub store: crate::store::Store,

@@ -26,6 +26,8 @@ if((Get-FileHash "$dir/$file").Hash -ne (Get-FileHash "$root/examples/plugins/$f
 if($new.store_receipts.$file -ne (Get-FileHash "$dir/$file").Hash){throw 'Receipt mismatch'}
 }
 if((Get-FileHash "$dir/rustbar-power.json").Hash -ne $local){throw 'Local edit was overwritten'}
+if($new.versions.'headroom.wasm'[0] -ne $hash -or $new.versions.'rustbar-cpu.json'[0] -ne $rh){throw 'Version history mismatch'}
+if((Get-FileHash "$dir/.versions/headroom.wasm/$hash").Hash -ne $hash -or (Get-FileHash "$dir/.versions/rustbar-cpu.json/$rh").Hash -ne $rh){throw 'Backup mismatch'}
 if($new.wasm_grants.'plugin/wasm:headroom' -or 'plugin/wasm:headroom' -notin $new.disabled_plugins){throw 'Changed code still approved'}
 "Signed automatic update passed: two replacements, one local modification preserved, WebAssembly approval revoked"
 }finally{if(!$p.HasExited){[void]$p.CloseMainWindow();$p.WaitForExit(5000)};Get-Content signed-smoke.log -Tail 4}

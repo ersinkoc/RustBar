@@ -38,6 +38,13 @@ pub struct Settings {
     pub screen: usize,
     pub material: usize,
     pub theme: usize,
+    pub pack: Option<crate::themes::Theme>,
+    pub previous_style: Option<crate::themes::Style>,
+    pub theme_revision: u64,
+    pub favorite_themes: std::collections::BTreeSet<String>,
+    pub held_widgets: std::collections::BTreeSet<String>,
+    pub archive_dates: std::collections::BTreeMap<String, String>,
+    pub versions: std::collections::BTreeMap<String, Vec<String>>,
     pub widgets: [bool; 4],
     pub group_orders: std::collections::BTreeMap<usize, Vec<String>>,
     pub strip_edges: std::collections::BTreeMap<usize, bool>,
@@ -83,6 +90,13 @@ impl Default for Settings {
             screen: 0,
             material: 0,
             theme: 5,
+            pack: None,
+            previous_style: None,
+            theme_revision: 0,
+            favorite_themes: Default::default(),
+            held_widgets: Default::default(),
+            archive_dates: Default::default(),
+            versions: Default::default(),
             widgets: [true; 4],
             group_orders: Default::default(),
             strip_edges: Default::default(),
@@ -138,6 +152,7 @@ impl Settings {
         self.metro = n == 3;
         self.coast = n == 2;
         self.aurora = n == 1;
+        self.pack = None;
         self.theme = n % 6;
         self.accent = None;
         self.wallpaper = None
@@ -151,6 +166,7 @@ impl Settings {
         s.language %= 2;
         s.hide_mode %= 3;
         s.theme %= 6;
+        s.pack = s.pack.filter(crate::themes::Theme::valid);
         if s.boards.is_empty() {
             s.boards = crate::boards::defaults()
         }

@@ -2,6 +2,22 @@
 
 A data plugin is a small JSON document supplied by a local producer. RustBar renders the current snapshot and can dispatch a built-in action. RustBar never starts the producer itself. A producer can be a build step, a scheduled script or an application that exports local state.
 
+## SDK
+
+The [Rust SDK](sdk/README.md) includes a project generator, an allocation-free encoder, native tests, build tooling and a compiled example. Run `rustbar.exe --check-widget <file>` to test a widget locally without installing it. A WebAssembly widget is executed with synthetic data during validation.
+
+## Themes
+
+Open **Plugins → Themes** or launch with `--themes`. Select a card for a preview, star favorites, then choose **Apply theme**. The theme sets the scene, three palette colors, material and density. **Undo** restores the previous appearance, including a custom wallpaper path. The current theme, favorites and one previous appearance are stored locally. The motion preference is preserved.
+
+The eight bundled presets work offline. **Refresh themes** fetches the signed official `examples/themes.json` catalog for this session and validates its publisher, type, increasing revision floor, identifiers, colors and bounds. Theme definitions reference bundled landscapes and cannot load code or arbitrary URLs. A custom widget repository does not replace the official theme source.
+
+## Version history
+
+Choose **Plugins → Versions** or launch with `--versions`. Successful verified store updates preserve up to five earlier builds of each managed widget. RustBar records local backup times and identifies builds by SHA-256. **Roll back** requires a second click. Restore verifies both the selected backup and the current installation before replacing the file. Modified installations stay untouched. The replaced build is available for a return to the newer version.
+
+Rollback pauses automatic updates for that widget without reducing the catalog revision floor. Choose **Resume updates** and enable global **Auto-update** to follow signed releases again. Restored WebAssembly builds require fresh approval. Manual imports, SDK builds and installations from unsigned repositories have no automatic version history. Missing backups cannot be reconstructed. Backups are stored under the local plugin directory in `.versions`.
+
 ## Online store
 
 Open **Plugins → Store → Connect** to list the public catalog. **Review** downloads a selected file into memory. Check the source, filename, permissions and SHA-256 digest before installing. Cancel discards the pending download. The digest identifies the reviewed bytes. The official catalog requires a valid publisher signature and a matching digest for every download. A fresh install never overwrites an existing file. Click **Installed** to manage a local copy. To remove a widget, disable it first, remove it from boards and delete its file using **Open plugins folder**.
@@ -30,7 +46,7 @@ Approval is recorded in local settings for a specific widget ID and SHA-256 dige
 
 - Provide a binary WebAssembly module of at most 128 KiB without imports. Export linear memory as `memory` and a function `render(i64, i32, i32) -> i32`.
 - Inputs are Unix time in seconds, CPU percentage (−1 when unavailable) and memory percentage.
-- Write a UTF-8 format 1 snapshot at memory offset zero and return its byte length from 1 through 16,384. Omit actions and sources. The host checks the same field bounds as for JSON data.
+- Write a UTF-8 format 1 snapshot at memory offset zero or export `rustbar_output() -> i32` with its offset and return its byte length from 1 through 16,384. Omit actions and sources. The host checks the same field bounds as for JSON data.
 - The runtime allows 2 MiB of linear memory, one table with up to 1,024 entries and 200,000 fuel units per invocation including initialization. Traps or invalid output produce an error card.
 
 ## Browse and install
