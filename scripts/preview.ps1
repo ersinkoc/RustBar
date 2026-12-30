@@ -1,5 +1,5 @@
 # Render sample data in fresh profiles. This command never requests notification access.
-param([switch]$Reuse,[switch]$Dashboard)
+param([switch]$Reuse,[switch]$Dashboard,[switch]$Overview)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
 $previous=$env:LOCALAPPDATA
@@ -16,7 +16,7 @@ try {
     $dest=Join-Path $root 'target/previews'
     New-Item -ItemType Directory -Force $dest|Out-Null
     $checks=@{}
-    $scenes=if($Dashboard){'home','layout-100','layout-150','layout-200'}else{'reentry','home','remove','denied','disabled','missing','unsupported','themes','versions','media','commands','wallpaper','strip','island'}
+    $scenes=if($Overview){'overview'}elseif($Dashboard){'home','layout-100','layout-150','layout-200'}else{'reentry','home','remove','denied','disabled','missing','unsupported','themes','versions','media','commands','wallpaper','strip','island'}
     foreach($scene in $scenes){
         $env:LOCALAPPDATA=Join-Path $env:TEMP ("RustBar-Preview-"+[guid]::NewGuid().ToString("N"))
         $plugins=Join-Path $env:LOCALAPPDATA 'RustBar/plugins'
@@ -56,6 +56,7 @@ try {
             elseif($mode -eq 'themes'){$options+='--themes';$pic='gallery'}
             elseif($mode -eq 'media'){$options+=@('--media','--visual-media');$pic='media'}
             elseif($mode -eq 'commands'){$options+='--commands';$pic='commands'}
+            elseif($mode -eq 'overview'){$options+=@('--sample-windows','--desktops');$pic='windows'}
             elseif($mode -eq 'strip'){$options+=@('--sample-displays','--sample-windows','--desktops');$pic='strip'}
             elseif($mode -eq 'island'){$options+=@('--island-reel','--live-reel','--island-wide','--visual-media');$pic='live1'}
             elseif($mode -like 'layout-*'){$options+=@('--panel',"--$mode");$pic='home'}
@@ -87,7 +88,7 @@ try {
         }
         Write-Output "Passed $scene"
     }
-    if($Dashboard){return}
+    if($Dashboard -or $Overview){return}
     & "$PSScriptRoot/check-island-png.ps1" -Directory $dest
 } finally {
     $env:LOCALAPPDATA=$previous

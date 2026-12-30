@@ -140,10 +140,23 @@ impl NativeRun {
                     writeln!(out, "{scene},{ns},{tick}").unwrap()
                 }
                 out.flush().unwrap();
-                cx.quit();
+                if *MARKED {
+                    cx.spawn(async move |cx| {
+                        cx.background_executor()
+                            .timer(Duration::from_millis(300))
+                            .await;
+                        cx.update(|app| app.quit());
+                    })
+                    .detach();
+                } else {
+                    cx.quit();
+                }
                 return;
             }
             self.samples.push((slot / 480, elapsed.as_nanos(), qpc));
+            if *MARKED {
+                SEQUENCE.set(self.samples.len() as u16);
+            }
             let _ = self.bar.update(cx, |bar, cx| {
                 exercise(bar, slot / 480, slot % 480);
                 cx.notify()
@@ -346,4 +359,49 @@ pub fn verify_controls(w: &Window, scale: f32, width: u32, height: u32) {
             );
         }
     })
+}
+
+static MARKED: std::sync::LazyLock<bool> =
+    std::sync::LazyLock::new(|| std::env::args().any(|a| a == "--output-marker"));
+thread_local! {static SEQUENCE:std::cell::Cell<u16>=const{std::cell::Cell::new(0)};}
+
+// The reader samples only this 96 x 24 test strip. The payload carries
+// a start pattern and the entire word has a complement for tear rejection.
+pub fn output_marker() -> Option<impl gpui::IntoElement> {
+    use gpui::{prelude::*, *};
+    let seq = SEQUENCE.get();
+    if seq == 0 {
+        return None;
+    }
+    let word = 0xa000 | (seq & 0x0fff);
+    let code = u32::from(word) | (u32::from(!word) << 16);
+    Some(
+        canvas(
+            |_, _, _| (),
+            move |bounds, _, window, _| {
+                if seq == 20 || seq == 600 {
+                    eprintln!(
+                        "Output marker {seq} at {bounds:?} in {:?}",
+                        window.viewport_size()
+                    );
+                }
+                for i in 0..32 {
+                    let origin = bounds.origin + point(px(i as f32 * 3.), px(0.));
+                    window.paint_quad(fill(
+                        Bounds::new(origin, size(px(3.), px(24.))),
+                        rgb(if code & (1 << i) != 0 {
+                            0xeeeeee
+                        } else {
+                            0x101010
+                        }),
+                    ));
+                }
+            },
+        )
+        .absolute()
+        .left(px(492.))
+        .bottom(px(22.))
+        .w(px(96.))
+        .h(px(24.)),
+    )
 }

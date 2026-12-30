@@ -15,7 +15,7 @@
 
 Home adapts to narrow displays. Use the palette to edit the dashboard and the close button to return to the dock. The illuminated 24-hour scale follows local time. The CPU graph leaves unobserved samples empty.
 
-[100% layout](docs/screenshots/layout-100.png) · [150% layout](docs/screenshots/layout-150.png) · [200% layout](docs/screenshots/layout-200.png) · [4K presentation trace](docs/PRESENTATION.md)
+[100% layout](docs/screenshots/layout-100.png) · [150% layout](docs/screenshots/layout-150.png) · [200% layout](docs/screenshots/layout-200.png) · [120 Hz output markers](docs/OUTPUT.md) · [4K presentation trace](docs/PRESENTATION.md)
 
 Screenshots use the English interface and sample activities. English is the default language.
 
@@ -146,6 +146,10 @@ The position flags override the saved edge at launch. Combine one with `--panel`
 The main dock groups windows by executable path, falling back to process identity if the path is unavailable. A single window keeps the usual activate or minimize behavior. Click a group with several windows or right-click a running app to open its previews. Drag a running group onto another to change its position. Groups without an executable path keep session-only positions. Pinned shortcuts have their own saved order.
 
 #### Virtual desktops
+
+![Overview with desktop destinations and six sample window previews](docs/screenshots/overview.png)
+
+Use the arrow keys to select a preview and choose **Move** on the destination desktop. The highlighted card identifies the selected window. To limit Overview to one process at launch, use `--overview --overview-pid=1234` with its Windows process ID. Select **All windows** to clear the filter. Pinning temporarily gives RustBar an application window so Windows can track it across desktops. It may appear in Alt+Tab and the taskbar until unpinned.
 
 Open **Overview** with `--desktops` or `/desktops` in the launcher. Each landscape represents one Windows desktop. Landscapes are decorative. The window previews below belong to the current desktop. Select a desktop name to switch. **New desktop** creates a separate workspace. Select the pencil to edit a name, Enter to save or Escape to cancel. Closing an inactive desktop requires confirmation and moves its windows to the current desktop. The current desktop cannot be removed here.
 

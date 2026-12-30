@@ -428,7 +428,9 @@ impl Bar {
                         };
                         bar.tools.groups.cursor =
                             bar.tools.groups.cursor.min(count.saturating_sub(1));
-                        bar.page = bar.page.min(bar.results().len().saturating_sub(1) / 5);
+                        if bar.page != 0 {
+                            bar.page = bar.page.min(bar.results().len().saturating_sub(1) / 5);
+                        }
                         let running = matches!(bar.focus, Focus::Running(_));
                         bar.focus.tick(Instant::now());
                         if running && matches!(bar.focus, Focus::Done) {
@@ -1214,6 +1216,10 @@ impl Bar {
         keyboard.focus(window, cx);
         Self {
             tools: workbench::Tools {
+                overview_pid: std::env::args().find_map(|s| {
+                    s.strip_prefix("--overview-pid=")
+                        .map(|v| v.parse().unwrap_or(0))
+                }),
                 arranging: std::env::args().any(|a| a == "--arrange-tray"),
                 music: std::env::args().any(|a| a == "--media"),
                 agenda: std::env::args().any(|arg| arg == "--agenda"),
@@ -1676,6 +1682,7 @@ impl Bar {
         self.tools.desks.remove = None;
         self.tools.desks.next = None;
         self.tools.groups.selected = None;
+        self.tools.overview_pid = None;
         self.tools.groups.cursor = 0;
         self.tools.cursor = 0;
         if resize {
@@ -1980,8 +1987,14 @@ fn main() {
         let unit = |v: i32| px(v as f32 / s);
         let bounds = Bounds::new(point(unit(x), unit(y)), size(unit(w), unit(h)));
 
+        let display_id = cx
+            .displays()
+            .iter()
+            .find(|display| display.bounds().contains(&bounds.center()))
+            .map(|display| display.id());
         cx.open_window(
             WindowOptions {
+                display_id,
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 titlebar: None,
                 window_background: prefs.appearance(),

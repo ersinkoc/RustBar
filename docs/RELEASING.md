@@ -53,6 +53,21 @@ Run `./scripts/preview.ps1 -Dashboard` on a 4K desktop. Test builds set the GPUI
 
 Run `python scripts/build-dxgi.py` from the source checkout after fetching locked dependencies. The script creates an isolated project and renderer copy under target. With the second display already at 120 Hz, run `./scripts/check-refresh.ps1 -Binary target/rustbar-dxgi.exe`. The output directory contains callback timestamps, vertical blank waits and DXGI counters. Keep the 0.3.8 replay data separate from new captures. See [presentation measurements](PRESENTATION.md).
 
+## Secondary output and virtual desktops
+
+For a fresh hardware run, use a 4K secondary output already at 120 Hz and 100% scaling. Close other docks. In a Visual Studio x64 developer shell, run the following from the source checkout.
+
+```powershell
+./scripts/preview.ps1 -Overview
+cl.exe /nologo /EHsc /std:c++17 /O2 /W4 /Fe:target/output-reader.exe /Fo:target/output-reader.obj scripts/output-reader.cpp
+./scripts/check-refresh.ps1
+./scripts/check-refresh.ps1 -ObserveOutput
+```
+
+The optional reader uses DXGI Desktop Duplication on the secondary output. Only marker IDs, timing and accumulation counts are written. No image is saved. The two commands print their trace directories. See [output verification](OUTPUT.md).
+
+After packaging, `cargo run --release --locked --example desktop_check` reads desktop count and index. Add `-- --switch-test` only for an attended run with permission to switch desktops. Use 100% scaling, enough room for a 1220 × 650 panel and at most three existing desktops. The test creates a temporary desktop and window, launches the packaged executable in a fresh profile and checks the actual pin, move, switch, focus and return controls. One native click temporarily moves the pointer to the test preview, provided the target belongs to the packaged process. The test leaves a temporary desktop intact if another visible window appears there.
+
 ## Publish from GitHub Actions
 
 Pull requests and pushes to main run Windows verification. Changes to implementation, SDK, examples, assets, translations, packaging or workflows require a newer version than the base revision. A manual run builds a candidate without publishing it. The Windows job keeps the verified portable ZIP and SHA-256 sidecar as one workflow artifact for 14 days.

@@ -1,5 +1,5 @@
 # This probe does not change Windows settings.
-param([string]$Binary='target/rustbar-visual.exe')
+param([string]$Binary='target/rustbar-visual.exe',[switch]$ObserveOutput)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -TypeDefinition @"
@@ -73,13 +73,16 @@ $dir=Join-Path $PWD ('target/native-'+[Guid]::NewGuid().ToString('N'))
 $previousProfile=$env:LOCALAPPDATA
 $previousTrace=$env:RUSTBAR_TRACE
 $child=$null
+$reader=$null
 try{
     $env:LOCALAPPDATA="$dir/profile"
     $env:RUSTBAR_TRACE=$dir
     New-Item -ItemType Directory -Force "$env:LOCALAPPDATA/RustBar"|Out-Null
     $pins=@('explorer.exe','System32/cmd.exe','System32/notepad.exe','System32/Taskmgr.exe','System32/mstsc.exe','System32/charmap.exe')|ForEach-Object {(Get-Item (Join-Path $env:SystemRoot $_)).FullName}
     @{language=0;screen=1;motion=$true;pins=$pins}|ConvertTo-Json|Set-Content "$env:LOCALAPPDATA/RustBar/settings.json"
-    $child=Start-Process $exe -ArgumentList '--standalone','--no-downloads','--no-audio','--bottom','--show-dock','--bench-native' -WindowStyle Hidden -PassThru -RedirectStandardError "$dir/error.log"
+    $launch=@('--standalone','--no-downloads','--no-audio','--bottom','--show-dock','--bench-native')
+    if($ObserveOutput){$launch+='--output-marker'}
+    $child=Start-Process $exe -ArgumentList $launch -WindowStyle Hidden -PassThru -RedirectStandardError "$dir/error.log"
     for($i=0;$i -lt 35;$i++){
         Start-Sleep -Milliseconds 50
         $child.Refresh()
@@ -91,11 +94,16 @@ try{
     $during=[NativeRate]::Read($name)
     if($during.hz -ne 120 -or $during.width -ne $before.width -or $during.height -ne $before.height){throw 'Unsupported live configuration'}
     "Confirmed $($during.width)x$($during.height) at $($during.hz) Hz"
+    if($ObserveOutput){
+        $reader=Start-Process 'target/output-reader.exe' -WindowStyle Hidden -PassThru -ArgumentList @($child.Id,$child.MainWindowHandle.ToInt64(),$name,("`"$dir/output.csv`"")) -RedirectStandardError "$dir/reader.log"
+    }
     $samples=[NativeRate]::Sample($name)
     $samples|ConvertTo-Json|Set-Content "$dir/blank.json"
     if(![NativeRate]::OnDisplay($child.MainWindowHandle,$during)){throw 'Window relocated'}
     if(!$child.WaitForExit(22000) -or $child.ExitCode){throw 'Native callback run failed'}
+    if($reader -and (!$reader.WaitForExit(5000) -or $reader.ExitCode)){throw "Output reader failed in $dir"}
 }finally{
+    if($reader -and !$reader.HasExited){$reader.Kill()}
     $env:LOCALAPPDATA=$previousProfile
     $env:RUSTBAR_TRACE=$previousTrace
     if($child -and !$child.HasExited){

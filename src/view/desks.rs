@@ -45,6 +45,10 @@ impl Bar {
         }
         let current = d.list.iter().find(|item| item.current).unwrap().id;
         let pages = d.list.len().div_ceil(4);
+        let selected = self
+            .overview_indices()
+            .get(self.tools.groups.cursor)
+            .map(|&i| (self.state.tasks[i].id, self.state.tasks[i].pid));
         for (i, item) in d.list.iter().enumerate().skip(d.page * 4).take(4) {
             let id = item.id;
             let name = if item.name.is_empty() {
@@ -153,12 +157,41 @@ impl Bar {
                             .px(px(9.))
                             .pt(px(6.))
                             .gap(px(5.))
-                            .child(bold(format!("{:02}", i + 1), 12., ink))
+                            .child(
+                                row()
+                                    .rounded_full()
+                                    .px(px(7.))
+                                    .h(px(22.))
+                                    .bg(rgba(0x080a19bd))
+                                    .child(
+                                        bold(format!("{:02}", i + 1), 12., ink)
+                                            .font_family("Cascadia Mono"),
+                                    ),
+                            )
                             .when(item.current, |r| {
                                 r.child(div().rounded_full().size(px(6.)).bg(rgb(ink)))
                                     .child(bold(self.tr("Active"), 11., ink))
                             })
                             .child(div().flex_1())
+                            .when_some(selected.filter(|_| !item.current), |r, (handle, pid)| {
+                                r.child(
+                                    button(("send-preview", i))
+                                        .rounded_full()
+                                        .h(px(24.))
+                                        .px(px(8.))
+                                        .gap(px(4.))
+                                        .bg(rgba(0x080a19dd))
+                                        .child(
+                                            glyph("\u{e72a}")
+                                                .text_size(px(11.))
+                                                .text_color(rgb(ink)),
+                                        )
+                                        .child(bold(self.tr("Move"), 11., ink))
+                                        .on_click(cx.listener(move |s, _, _, cx| {
+                                            s.desktop_command(Command::Move(id, handle, pid), cx)
+                                        })),
+                                )
+                            })
                             .child(
                                 button(("desk-rename", i))
                                     .size(px(24.))
@@ -193,6 +226,18 @@ impl Bar {
                             .px(px(11.))
                             .justify_start()
                             .child(bold(name, 15., TEXT).truncate())
+                            .when(item.current, |r| {
+                                r.child(
+                                    div()
+                                        .absolute()
+                                        .bottom(px(3.))
+                                        .left(px(12.))
+                                        .h(px(3.))
+                                        .w(relative(0.55))
+                                        .rounded_full()
+                                        .bg(gradient(ink, a)),
+                                )
+                            })
                             .on_click(cx.listener(move |s, _, _, cx| {
                                 if id != current {
                                     s.desktop_command(Command::Switch(id), cx)

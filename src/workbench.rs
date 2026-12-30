@@ -25,7 +25,9 @@ pub struct Tools {
     pub agents: Vec<crate::console::Agent>,
 
     pub lens: crate::dynamics::Lens,
+    pub overview_pid: Option<u32>,
     pub motion_pending: bool,
+    pub last_draw: Option<std::time::Instant>,
     pub motion_priority: bool,
     pub island: crate::dynamics::Island,
     pub tucked: bool,

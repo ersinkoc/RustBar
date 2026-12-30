@@ -16,6 +16,7 @@ pub struct Manager {
     pub list: Vec<Desk>,
     pub busy: bool,
     pub pinned: bool,
+    shell_visible: bool,
     pub art: Vec<std::sync::Arc<gpui::RenderImage>>,
     loading_art: bool,
     pub next: Option<Instant>,
@@ -33,6 +34,38 @@ pub enum Command {
     Rename(GUID, String),
     Remove(GUID, GUID),
     Move(GUID, isize, u32),
+}
+// GPUI popups are tool windows and have no virtual desktop application view.
+// Let the shell register our own window while pinned, then restore its normal role.
+fn shell_role(id: isize, app: bool) -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::*;
+    unsafe {
+        let hwnd = id as *mut std::ffi::c_void;
+        let mut pid = 0;
+        GetWindowThreadProcessId(hwnd, &mut pid);
+        if pid != std::process::id() {
+            return false;
+        }
+        let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        let role = if app {
+            WS_EX_APPWINDOW
+        } else {
+            WS_EX_TOOLWINDOW
+        };
+        let new = (style & !((WS_EX_APPWINDOW | WS_EX_TOOLWINDOW) as isize)) | role as isize;
+        if new == style {
+            return true;
+        }
+        let visible = IsWindowVisible(hwnd) != 0;
+        if visible {
+            ShowWindow(hwnd, SW_HIDE);
+        }
+        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, new);
+        if visible {
+            ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+        }
+        GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & role as isize != 0
+    }
 }
 fn snapshot() -> Result<Vec<Desk>> {
     let current = winvd::get_current_desktop()
@@ -178,6 +211,16 @@ impl Bar {
             state.next = Some(Instant::now() + Duration::from_secs(60));
             return;
         }
+        let registering =
+            matches!(command,Command::PinBar(id,true) if id==own) && !state.shell_visible;
+        if registering {
+            if !shell_role(own, true) {
+                state.error = Some(FAILED);
+                cx.notify();
+                return;
+            }
+            state.shell_visible = true;
+        }
         let read = matches!(command, Command::Read);
         state.busy = true;
         if !read {
@@ -190,18 +233,33 @@ impl Bar {
             let result = cx
                 .background_executor()
                 .spawn(async move {
+                    if registering {
+                        for _ in 0..15 {
+                            if winvd::is_pinned_window(HWND(own as _)).is_ok() {
+                                break;
+                            }
+                            std::thread::sleep(Duration::from_millis(25));
+                        }
+                    }
                     let result = execute(command);
-                    (
-                        result,
-                        winvd::is_pinned_window(HWND(own as _)).unwrap_or(false),
-                    )
+                    (result, winvd::is_pinned_window(HWND(own as _)).ok())
                 })
                 .await;
             let _ = this.update(cx, |bar, cx| {
                 let s = &mut bar.tools.desks;
                 s.busy = false;
                 s.next = Some(Instant::now() + Duration::from_secs(3));
-                s.pinned = result.1;
+                if let Some(pinned) = result.1 {
+                    s.pinned = pinned;
+                }
+                if s.shell_visible
+                    && (result.1 == Some(false)
+                        || (registering && result.0.is_err() && result.1.is_none()))
+                    && shell_role(own, false)
+                {
+                    s.shell_visible = false;
+                    s.pinned = false;
+                }
                 match result.0 {
                     Ok(list) => {
                         if s.list.is_empty() {

@@ -187,6 +187,11 @@ impl Bar {
             .iter()
             .filter(|k| g.selected.as_ref().is_none_or(|v| v == *k))
             .flat_map(|k| g.members[k].iter().copied())
+            .filter(|&i| {
+                self.tools
+                    .overview_pid
+                    .is_none_or(|pid| self.state.tasks[i].pid == pid)
+            })
             .collect()
     }
     pub(super) fn focus_window(&mut self, id: isize, pid: u32, cx: &mut Context<Self>) {
@@ -238,7 +243,9 @@ impl Bar {
         let items = self.overview_indices();
         let page = g.cursor / 6;
         let pages = items.len().div_ceil(6).max(1);
-        let title = if g.selected.is_some() {
+        let title = if let Some(pid) = self.tools.overview_pid {
+            format!("{}  /  PID {pid}", self.tr("Overview"))
+        } else if g.selected.is_some() {
             items
                 .first()
                 .map(|&i| self.state.tasks[i].name.clone())
@@ -246,91 +253,101 @@ impl Bar {
         } else {
             self.tr("Overview").to_owned()
         };
-        let top = self.landscape().h(px(77.)).flex_shrink_0().child(
-            row()
-                .relative()
-                .size_full()
-                .gap(px(14.))
-                .px(px(20.))
-                .child(
-                    button("overview-back")
-                        .size(px(38.))
-                        .rounded_full()
-                        .bg(rgba(0x080c19d9))
-                        .child(glyph("\u{e72b}"))
-                        .on_click(cx.listener(|s, _, _, cx| {
-                            if s.tools.groups.selected.is_some() {
-                                s.open_group(None, cx)
-                            } else {
-                                s.navigate(0, cx)
-                            }
-                        })),
-                )
-                .child(
-                    col()
-                        .flex_1()
-                        .min_w_0()
-                        .gap(px(5.))
-                        .child(bold(title, 26., TEXT).truncate())
-                        .child(
-                            row()
-                                .gap(px(8.))
-                                .child(div().rounded_full().size(px(7.)).bg(rgb(0x7cead0)))
-                                .child(label(
-                                    format!(
-                                        "{} {}   ·   {} {}",
-                                        items.len(),
-                                        self.tr("Window count"),
-                                        g.order.len(),
-                                        self.tr("App groups")
-                                    ),
-                                    13.,
-                                    TEXT,
-                                )),
-                        ),
-                )
-                .when(!self.tools.desks.list.is_empty(), |r| {
-                    let pinned = self.tools.desks.pinned;
-                    r.child(
-                        button("pin-bar")
+        let top = self
+            .landscape()
+            .h(px(77.))
+            .flex_shrink_0()
+            .child(crate::art::contours(b, 1))
+            .child(
+                row()
+                    .relative()
+                    .size_full()
+                    .gap(px(14.))
+                    .px(px(20.))
+                    .child(
+                        button("overview-back")
+                            .size(px(38.))
                             .rounded_full()
-                            .px(px(12.))
-                            .h(px(36.))
-                            .gap(px(7.))
-                            .bg(rgba(0x080d20df))
-                            .child(
-                                glyph(if pinned { "\u{e73d}" } else { "\u{e739}" })
-                                    .text_color(rgb(if pinned { 0x82efcb } else { DIM })),
-                            )
-                            .child(bold(self.tr("RustBar on all desktops"), 12., TEXT))
-                            .on_click(cx.listener(move |s, _, _, cx| {
-                                s.desktop_command(crate::desks::Command::PinBar(s.id, !pinned), cx)
+                            .bg(rgba(0x080c19d9))
+                            .child(glyph("\u{e72b}"))
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                if s.tools.groups.selected.is_some() {
+                                    s.open_group(None, cx)
+                                } else {
+                                    s.navigate(0, cx)
+                                }
                             })),
                     )
-                })
-                .child(
-                    row()
-                        .rounded_full()
-                        .bg(rgba(0x080d20df))
-                        .p(px(6.))
-                        .gap(px(9.))
-                        .child(
-                            button("overview-prev")
-                                .size(px(32.))
-                                .child(glyph("\u{e76b}"))
-                                .on_click(cx.listener(|s, _, _, cx| s.overview_key("pageup", cx))),
+                    .child(
+                        col()
+                            .flex_1()
+                            .min_w_0()
+                            .gap(px(5.))
+                            .child(bold(title, 26., TEXT).truncate())
+                            .child(
+                                row()
+                                    .gap(px(8.))
+                                    .child(div().rounded_full().size(px(7.)).bg(rgb(0x7cead0)))
+                                    .child(label(
+                                        format!(
+                                            "{} {}   ·   {} {}",
+                                            items.len(),
+                                            self.tr("Window count"),
+                                            g.order.len(),
+                                            self.tr("App groups")
+                                        ),
+                                        13.,
+                                        TEXT,
+                                    )),
+                            ),
+                    )
+                    .when(!self.tools.desks.list.is_empty(), |r| {
+                        let pinned = self.tools.desks.pinned;
+                        r.child(
+                            button("pin-bar")
+                                .rounded_full()
+                                .px(px(12.))
+                                .h(px(36.))
+                                .gap(px(7.))
+                                .bg(rgba(0x080d20df))
+                                .child(
+                                    glyph(if pinned { "\u{e73d}" } else { "\u{e739}" })
+                                        .text_color(rgb(if pinned { 0x82efcb } else { DIM })),
+                                )
+                                .child(bold(self.tr("RustBar on all desktops"), 12., TEXT))
+                                .on_click(cx.listener(move |s, _, _, cx| {
+                                    s.desktop_command(
+                                        crate::desks::Command::PinBar(s.id, !pinned),
+                                        cx,
+                                    )
+                                })),
                         )
-                        .child(bold(format!("{} / {}", page + 1, pages), 13., TEXT))
-                        .child(
-                            button("overview-next")
-                                .size(px(32.))
-                                .child(glyph("\u{e76c}"))
-                                .on_click(
-                                    cx.listener(|s, _, _, cx| s.overview_key("pagedown", cx)),
-                                ),
-                        ),
-                ),
-        );
+                    })
+                    .child(
+                        row()
+                            .rounded_full()
+                            .bg(rgba(0x080d20df))
+                            .p(px(6.))
+                            .gap(px(9.))
+                            .child(
+                                button("overview-prev")
+                                    .size(px(32.))
+                                    .child(glyph("\u{e76b}"))
+                                    .on_click(
+                                        cx.listener(|s, _, _, cx| s.overview_key("pageup", cx)),
+                                    ),
+                            )
+                            .child(bold(format!("{} / {}", page + 1, pages), 13., TEXT))
+                            .child(
+                                button("overview-next")
+                                    .size(px(32.))
+                                    .child(glyph("\u{e76c}"))
+                                    .on_click(
+                                        cx.listener(|s, _, _, cx| s.overview_key("pagedown", cx)),
+                                    ),
+                            ),
+                    ),
+            );
         let mut body = col()
             .size_full()
             .gap(px(10.))
@@ -395,14 +412,26 @@ impl Bar {
                     "Live preview"
                 };
                 let tile = col()
+                    .relative()
+                    .overflow_hidden()
                     .min_w_0()
                     .flex_1()
                     .p(px(9.))
                     .gap(px(8.))
                     .rounded(px(17.))
                     .border_1()
-                    .border_color(rgb(if current { a } else { LINE }))
+                    .border_color(rgba((indicator << 8) | if current { 245 } else { 72 }))
                     .bg(gradient(if current { tint } else { CARD }, 0x101421))
+                    .child(
+                        div()
+                            .absolute()
+                            .top_0()
+                            .left(px(22.))
+                            .w(px(if current { 72. } else { 26. }))
+                            .h(px(2.))
+                            .rounded_full()
+                            .bg(rgb(indicator)),
+                    )
                     .child(
                         row()
                             .gap(px(9.))
@@ -446,6 +475,14 @@ impl Bar {
                             .px(px(4.))
                             .child(div().size(px(6.)).rounded_full().bg(rgb(indicator)))
                             .child(label(self.tr(caption), 11., indicator))
+                            .when(current, |r| {
+                                r.child(
+                                    div()
+                                        .flex_1()
+                                        .px(px(6.))
+                                        .child(div().h(px(1.)).bg(gradient(tint, indicator))),
+                                )
+                            })
                             .child(div().flex_1())
                             .child(
                                 label(format!("{:02}", page * 6 + slot + 1), 11., DIM)
@@ -471,16 +508,19 @@ impl Bar {
                     .flex_1()
                     .truncate(),
                 )
-                .when(g.selected.is_some(), |r| {
-                    r.child(
-                        button("all-windows")
-                            .px(px(12.))
-                            .h(px(26.))
-                            .bg(rgb(tint))
-                            .child(bold(self.tr("All windows"), 12., a))
-                            .on_click(cx.listener(|s, _, _, cx| s.open_group(None, cx))),
-                    )
-                }),
+                .when(
+                    g.selected.is_some() || self.tools.overview_pid.is_some(),
+                    |r| {
+                        r.child(
+                            button("all-windows")
+                                .px(px(12.))
+                                .h(px(26.))
+                                .bg(rgb(tint))
+                                .child(bold(self.tr("All windows"), 12., a))
+                                .on_click(cx.listener(|s, _, _, cx| s.open_group(None, cx))),
+                        )
+                    },
+                ),
         )
     }
 }

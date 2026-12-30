@@ -1569,9 +1569,14 @@ impl Render for Bar {
         let light = self.tools.light.tick(now, enabled);
         let moving = self.tools.lens.tick(now, enabled) || light;
 
-        // Give the UI thread one scheduling step during continuous motion.
+        // Prioritize interactive rendering only while frames arrive in a burst.
         // Leave externally configured priorities alone and release at rest.
-        let active = enabled && (moving || (!self.expanded && self.tools.island.page.is_some()));
+        let continuous =
+            self.tools.last_draw.replace(now).is_some_and(|last| {
+                now.duration_since(last) < std::time::Duration::from_millis(32)
+            });
+        let active = enabled
+            && (moving || (continuous && !self.expanded && self.tools.island.page.is_some()));
         if active != self.tools.motion_priority {
             use windows_sys::Win32::System::Threading::*;
             unsafe {
@@ -1579,8 +1584,8 @@ impl Render for Bar {
                 let priority = GetThreadPriority(thread);
                 if active {
                     self.tools.motion_priority = priority == THREAD_PRIORITY_NORMAL
-                        && SetThreadPriority(thread, THREAD_PRIORITY_ABOVE_NORMAL) != 0;
-                } else if priority != THREAD_PRIORITY_ABOVE_NORMAL
+                        && SetThreadPriority(thread, THREAD_PRIORITY_HIGHEST) != 0;
+                } else if priority != THREAD_PRIORITY_HIGHEST
                     || SetThreadPriority(thread, THREAD_PRIORITY_NORMAL) != 0
                 {
                     self.tools.motion_priority = false;
@@ -1783,7 +1788,12 @@ impl Render for Bar {
             )
         }
         #[cfg(feature = "visual-tests")]
-        crate::perf::frame(started, self.tools.tucked);
+        {
+            if let Some(marker) = crate::perf::output_marker() {
+                root = root.relative().child(marker);
+            }
+            crate::perf::frame(started, self.tools.tucked);
+        }
         root
     }
 }

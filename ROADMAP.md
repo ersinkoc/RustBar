@@ -1,16 +1,16 @@
 # RustBar roadmap
 
-This checklist tracks the Windows 11 desktop experience in the shared working tree. The baseline is **0.3.8**. See [release automation](docs/RELEASING.md) and the [English screenshots](README.md). Publication of a catalog does not establish that the matching application build has shipped.
+This checklist tracks the Windows 11 desktop experience in the shared working tree. The baseline is **0.3.9**. See [release automation](docs/RELEASING.md) and the [English screenshots](README.md). Publication of a catalog does not establish that the matching application build has shipped.
 
 ## Progress
 
 <!-- progress:start -->
-**81 completed · 32 open · 113 tracked**
+**83 completed · 31 open · 114 tracked**
 
 | Area | Done | Next | Verify | Blocked | Later | Research | Open |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| [Dock and motion](#dock-and-motion) | 14 | 1 | 0 | 0 | 0 | 0 | 1 |
-| [Windows and virtual desktops](#windows-and-virtual-desktops) | 10 | 0 | 2 | 1 | 1 | 0 | 4 |
+| [Dock and motion](#dock-and-motion) | 15 | 1 | 0 | 0 | 0 | 0 | 1 |
+| [Windows and virtual desktops](#windows-and-virtual-desktops) | 11 | 0 | 1 | 1 | 1 | 0 | 3 |
 | [System tray](#system-tray) | 7 | 0 | 2 | 0 | 1 | 1 | 4 |
 | [Activity Island and devices](#activity-island-and-devices) | 8 | 0 | 1 | 2 | 1 | 0 | 4 |
 | [Meetings](#meetings) | 6 | 0 | 0 | 3 | 0 | 0 | 3 |
@@ -19,15 +19,15 @@ This checklist tracks the Windows 11 desktop experience in the shared working tr
 | [Extensions and themes](#extensions-and-themes) | 11 | 0 | 0 | 0 | 1 | 1 | 2 |
 | [Developer tools and agents](#developer-tools-and-agents) | 3 | 0 | 1 | 0 | 4 | 1 | 6 |
 | [Reliability and distribution](#reliability-and-distribution) | 9 | 0 | 0 | 1 | 3 | 0 | 4 |
-| **Total** | 81 | 1 | 6 | 10 | 12 | 3 | 32 |
+| **Total** | 83 | 1 | 5 | 10 | 12 | 3 | 31 |
 <!-- progress:end -->
 
 The table counts individual outcomes. A hardware check and a new installer each count once, so the totals measure scope rather than hours or release readiness. The proposed order below carries no deadline or version commitment.
 
 ## What to do next
 
-1. **Verify display delivery.** Capture per-frame presentation events on the 120 Hz output and investigate the 11 long intervals in the [0.3.8 measurement](docs/PRESENTATION.md).
-2. **Exercise virtual desktops.** Check window focus, pinning and preview movement with WIN-08 in a disposable session.
+1. **Track the six remaining long callback intervals.** Use the [output trace](docs/OUTPUT.md) to compare the dock and expansion phases. Independent optical capture is required to confirm panel emission.
+2. **Verify shell compatibility.** Repeat WIN-11 on a second Windows build and at the minimum supported version.
 3. **Verify monitor behavior.** Use WIN-09 to confirm the tested display mapping with real disconnects and changing primary displays.
 4. **Resume live notification checks.** Start NTF-07 on a profile with notifications enabled before testing private chats. Keep live calls, personal messages and physical devices out of unattended tests.
 
@@ -54,7 +54,8 @@ The table counts individual outcomes. A hardware check and a new installer each 
 - [x] **VIS-10** Reuse the native Island surface during expansion, batch decorative paths and verify the click-through area at five DPI scales. See the [before/after trace](docs/ISLAND.md) and `desktop::island_region`.
 - [x] **VIS-11** Preserve transparent gaps in Island screenshots and recordings. The [English animation](docs/screenshots/island-motion.webp) passed pixel checks on 192 frames. The native region and PNG probes cover the exterior and dock gaps.
 - [x] **VIS-12** Separate worker wake delay, foreground dispatch and draw time. Move display enumeration to the background, reuse tray counts and share Island textures. The [60 Hz control](docs/TIMING.md) completed 1,440 scheduled draws with no misses.
-- [ ] **VIS-13** @Next Verify every displayed frame at 120 Hz. The [0.3.8 diagnostic run](docs/PRESENTATION.md) measured 11 callback intervals above 12.5 ms, down from 17. The final forced workload recorded 16 late draws and no skipped slots out of 4,320, versus 25 missed deadlines in 0.3.7. Repeated DXGI counter values leave individual display events unresolved.
+- [ ] **VIS-13** @Next Verify every frame at 120 Hz. The [0.3.9 native run](docs/OUTPUT.md) recorded six intervals above 12.5 ms, down from eleven in the earlier run. The separate marked run left 27 IDs unconfirmed. Verify panel output independently before closing this item.
+- [x] **VIS-16** Bind the main GPUI window to the intended display on creation. Check individual frame IDs on the Windows output using a test-only marker with a complement check. Observed 1,403 distinct IDs across all three phases. The [report](docs/OUTPUT.md) counts missing IDs separately from callback delays.
 - [x] **VIS-15** Correlate callbacks with RustBar swap chain submissions using the performance counter. On the 4K 120 Hz secondary display, 1,436 calls succeeded and 704 distinct in-window presentation IDs were observed. One statistics sample was unavailable. The [replay](scripts/presentation-report.py) separates submission and presentation.
 - [x] **VIS-14** Remove the inactive window cap and measure dock and Island callbacks on a [4K 120 Hz secondary display](docs/NATIVE.md). The callback rate rose from 29.75 to 119.25 per second. Vertical blank waits had a median interval of 8.333 ms. The display returned to 60 Hz.
 - [x] **VIS-09** Added responsive Home controls. Verified Search, Studio and Close bounds, minimum target sizes, overlap and physical render size using GPUI scale overrides at [100%](docs/screenshots/layout-100.png), [150%](docs/screenshots/layout-150.png) and [200%](docs/screenshots/layout-200.png). The logical widths were 1040, 880 and 720 pixels. Run `./scripts/preview.ps1 -Dashboard`.
@@ -68,7 +69,7 @@ The table counts individual outcomes. A hardware check and a new installer each 
 - [x] **WIN-05** Enumerate, create, rename and remove an inactive virtual desktop. The temporary desktop test preserved the original three desktops.
 - [x] **WIN-06** Move a window by dragging its preview or using a keyboard shortcut. Pin and unpin a window across desktops. `desks::tests::move_fixture` exercised native operations on a disposable window.
 - [x] **WIN-07** Switch desktops by name or keyboard, reject stale desktop IDs and offer native Task View when enumeration fails. See [Virtual desktops](README.md#virtual-desktops).
-- [ ] **WIN-08** @Verify Exercise switching, pinning RustBar itself and moving a preview from the packaged UI. Check focus, window placement and return to the original desktop.
+- [x] **WIN-08** Verified the packaged Overview UI with `cargo run --release --locked --example desktop_check -- --switch-test` on Windows build 26300. Pinned RustBar, moved a process-filtered preview to a new fourth desktop, switched there and confirmed the selected window gained foreground focus. Returned via Overview, checked placement and the restored popup style, removed the temporary desktop and verified the original three desktop IDs in order.
 - [ ] **WIN-09** @Blocked Test a physical monitor disconnect, reconnect and primary-display change at mixed DPI. Verify that no strip is duplicated or left off-screen. Requires a supervised hardware change. See WIN-13 and WIN-14 for completed automated coverage.
 - [x] **WIN-10** Keep monitor preferences attached to the same physical display after Windows changes display indices. Preserve older settings during migration. Covered by `legacy_display_slots_survive_reordering_and_disconnect`. Uses a hashed monitor interface ID with index fallback when unavailable.
 - [ ] **WIN-11** @Verify Run the desktop lifecycle tests on the minimum supported Windows build and a second current build. Check the fallback when the shell interface is unavailable.
@@ -125,7 +126,7 @@ The table counts individual outcomes. A hardware check and a new installer each 
 - [x] **NTF-04** Verify four real local Windows alerts, refuse a stale dismissal, remove only the selected alert and confirm three remained.
 - [x] **NTF-05** Match a direct reply to a current Windows snapshot and a unique visible card. Reject replacements, duplicates and mismatched recipients in `direct_reply_rejects_replaced_or_ambiguous_alerts`.
 - [x] **NTF-06** Provide separate WhatsApp and Telegram self-chat checks with an exact marker, a timeout and a review step. Discovery never sends a message.
-- [ ] **NTF-07** @Blocked Repeat the final direct-reply flow with Windows notifications enabled. Run `packaging/test-toast.ps1` with the panel initially closed and with `-KeepCenterOpen`. Require the local callback in both cases. Earlier runs passed before the last refactor. The final run returned `DisabledForUser`. The 0.3.8 preflight still reported `ToastEnabled=0`.
+- [ ] **NTF-07** @Blocked Repeat the final direct-reply flow with Windows notifications enabled. Run `packaging/test-toast.ps1` with the panel initially closed and with `-KeepCenterOpen`. Require the local callback in both cases. Earlier runs passed before the last refactor. The final run returned `DisabledForUser`. The 0.3.9 preflight still reported `ToastEnabled=0`.
 - [ ] **NTF-08** @Blocked Verify a unique WhatsApp self-chat notification containing `RustBar test`. Confirm the recipient, send only the approved test reply and verify receipt in that chat.
 - [ ] **NTF-09** @Blocked Repeat the recipient and delivery check for Telegram Saved Messages. The last live checks for both messengers found zero matching Windows cards.
 - [x] **NTF-10** Show a distinct in-product explanation for denied listener access, disabled Windows notifications, an absent card and an unsupported reply field. Verify each failure path without changing Windows settings. `distinct_notification_diagnostics` plus four isolated GPUI previews. No account or system settings changed.
