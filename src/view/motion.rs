@@ -193,7 +193,20 @@ impl Bar {
                         cx.notify()
                     })),
             )
-            .child(bold(heading.to_uppercase(), 12., color).font_family("Cascadia Mono"))
+            .child(
+                row()
+                    .rounded_full()
+                    .px(px(13.))
+                    .h(px(28.))
+                    .gap(px(8.))
+                    .bg(rgba(0x080c1988))
+                    .child(div().rounded_full().size(px(6.)).bg(rgb(if track.playing {
+                        0x85e2ca
+                    } else {
+                        color
+                    })))
+                    .child(bold(heading.to_uppercase(), 12., color).font_family("Cascadia Mono")),
+            )
             .child(
                 button("music-close")
                     .size(px(36.))
@@ -233,8 +246,13 @@ impl Bar {
             .gap(px(4.))
             .rounded(px(11.))
             .bg(rgba(0x04071377));
-        for (i, key) in ["Vinyl", "Halo"].into_iter().enumerate() {
-            let selected = self.prefs.radial_player == (i == 1);
+        let skin = if self.prefs.horizon_player {
+            2
+        } else {
+            usize::from(self.prefs.radial_player)
+        };
+        for (i, key) in ["Vinyl", "Halo", "Horizon"].into_iter().enumerate() {
+            let selected = skin == i;
             switch = switch.child(
                 button(("music-skin", i))
                     .px(px(15.))
@@ -243,12 +261,15 @@ impl Bar {
                     .child(bold(self.tr(key), 12., if selected { BG } else { TEXT }))
                     .on_click(cx.listener(move |s, _, _, cx| {
                         s.prefs.radial_player = i == 1;
+                        s.prefs.horizon_player = i == 2;
                         s.save();
                         cx.notify()
                     })),
             );
         }
-        let stage = if self.prefs.radial_player {
+        let stage = if skin == 2 {
+            self.horizon_player(levels, color, b, progress)
+        } else if skin == 1 {
             row()
                 .relative()
                 .h(px(230.))
@@ -263,7 +284,7 @@ impl Bar {
                 .with_animation(
                     (
                         "player-stage",
-                        self.tools.track_id * 2 + usize::from(self.prefs.radial_player),
+                        self.tools.track_id.wrapping_mul(3).wrapping_add(skin),
                     ),
                     Animation::new(std::time::Duration::from_millis(440)),
                     |d, t| {
@@ -294,7 +315,15 @@ impl Bar {
                         .child(header)
                         .child(stage)
                         .child(labels)
-                        .child(div().h(px(35.)).child(spectrum(levels, color, b)))
+                        .child(
+                            div()
+                                .h(px(35.))
+                                .rounded(px(11.))
+                                .px(px(7.))
+                                .py(px(3.))
+                                .bg(rgba(0x080b16a0))
+                                .child(spectrum(levels, color, b)),
+                        )
                         .child(
                             col()
                                 .gap(px(6.))

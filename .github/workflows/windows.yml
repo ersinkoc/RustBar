@@ -34,7 +34,7 @@ jobs:
           } elseif ($env:BASE -match '^[0-9a-f]{40}$' -and $env:BASE -notmatch '^0+$') {
             $paths = git diff --name-only $env:BASE HEAD
             if ($LASTEXITCODE) {throw 'Cannot determine changed files'}
-            if ($paths -match '^(src/|assets/|client/|examples/|sdk/|locales/|packaging/|Cargo\.(toml|lock)$|scripts/|\.github/workflows/)') {
+            if ($paths -match '^(src/|vendor/|assets/|client/|examples/|sdk/|locales/|packaging/|Cargo\.(toml|lock)$|scripts/|\.github/workflows/)') {
               $old = git show "$($env:BASE):Cargo.toml" | Select-String '^version = "([0-9.]+)"' | Select-Object -First 1
               if (!$old) {throw 'Missing base version'}
               ./scripts/version.ps1 -Previous $old.Matches[0].Groups[1].Value
@@ -50,6 +50,7 @@ jobs:
       - run: ./scripts/roadmap.ps1 -Check
       # Keep ignored hardware, account and interactive desktop probes opt-in.
       - run: cargo test --locked --release
+      - run: cargo test --locked --release -p gpui_platform_windows vsync::tests --lib
       - name: Check signed widget catalog
         run: cargo test --locked --release publisher::tests::rejects_tampering_and_rollback -- --exact
       - name: Check signed themes
@@ -63,6 +64,7 @@ jobs:
       - run: python -X utf8 scripts/presentation-report.py
       - run: python -X utf8 scripts/output-report.py
       - run: python -X utf8 scripts/interval-report.py
+      - run: python -X utf8 scripts/clock-report.py
       - run: ./scripts/check-island-png.ps1
       - run: ./packaging/portable.ps1
       - name: Inspect portable archive and validate SDK starter

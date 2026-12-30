@@ -31,32 +31,39 @@ fn vinyl(accent: u32, phase: f32) -> impl IntoElement {
                 window.paint_quad(disk(r - 0.8, 0x0b0b15ff));
             }
             // Reflections stay fixed relative to the light, while the markings rotate.
-            for n in 0..4 {
-                let t = 0.11 + n as f32 / 4.;
-                for j in -12i32..12 {
-                    let u = t + j as f32 * 0.003;
+            // Group rays of equal opacity into one path per reflection band.
+            for pair in 0..2 {
+                for step in 1..=12 {
                     let mut path = PathBuilder::stroke(px(1.7));
-                    path.move_to(point_at(u, 39.));
-                    path.line_to(point_at(u, 99.));
+                    for opposite in [0., 0.5] {
+                        for sign in [-1., 1.] {
+                            if step == 12 && sign < 0. {
+                                continue;
+                            }
+                            let u = 0.11
+                                + pair as f32 * 0.25
+                                + opposite
+                                + sign * (12 - step) as f32 * 0.003;
+                            path.move_to(point_at(u, 39.));
+                            path.line_to(point_at(u, 99.));
+                        }
+                    }
                     if let Ok(p) = path.build() {
                         window.paint_path(
                             p,
-                            rgba(
-                                0xd1d4ff00
-                                    | ((12 - j.unsigned_abs()) * if n % 2 == 0 { 5 } else { 2 }),
-                            ),
+                            rgba(0xd1d4ff00 | (step * if pair == 0 { 5 } else { 2 })),
                         )
                     }
                 }
             }
+            let mut tick = PathBuilder::stroke(px(1.1));
             for i in 0..72 {
                 let t = i as f32 / 72. + phase;
-                let mut tick = PathBuilder::stroke(px(1.1));
                 tick.move_to(point_at(t, 101.));
                 tick.line_to(point_at(t, 103.));
-                if let Ok(p) = tick.build() {
-                    window.paint_path(p, rgba(0xcfd4ef67))
-                }
+            }
+            if let Ok(p) = tick.build() {
+                window.paint_path(p, rgba(0xcfd4ef67))
             }
             for (r, ink) in [
                 (37., (accent << 8) | 255),
@@ -262,5 +269,131 @@ impl Bar {
                 }
             }))
             .into_any_element()
+    }
+}
+
+// The arc tracks elapsed time. The two banks show recent output peaks,
+// mirrored around the playhead. No microphone or track audio is read here.
+fn horizon_meter(levels: Peaks, a: u32, b: u32, progress: f32) -> impl IntoElement {
+    canvas(
+        |_, _, _| (),
+        move |bounds, _, window, _| {
+            let center = bounds.center();
+            let polar =
+                |t: f32, r: f32| center + point(px((t * TAU).sin() * r), px(-(t * TAU).cos() * r));
+            for (r, ink) in [(99., 0x0809124a), (88., 0x090b1880), (80., 0x070b18d9)] {
+                window.paint_quad(
+                    fill(
+                        Bounds::new(center - point(px(r), px(r)), size(px(r * 2.), px(r * 2.))),
+                        rgba(ink),
+                    )
+                    .corner_radii(px(r)),
+                );
+            }
+            let length = (f32::from(bounds.size.width) / 2. - 102.).max(1.);
+            for side in [-1., 1.] {
+                for i in 0..24 {
+                    let u = (i as f32 + 0.5) / 24.;
+                    let strength = levels.0[47 - 2 * i].max(levels.0[46 - 2 * i]);
+                    let x = center.x + px(side * (94. + length * u));
+                    let half = px(1.2 + strength * 34. * (1. - 0.5 * u));
+                    let tint = super::motion::blend(a, b, u);
+                    for (w, alpha) in [(5., 36), (2., 218)] {
+                        window.paint_quad(
+                            fill(
+                                Bounds::new(
+                                    point(x - px(w / 2.), center.y - half),
+                                    size(px(w), half * 2.),
+                                ),
+                                rgba((tint << 8) | alpha),
+                            )
+                            .corner_radii(px(2.)),
+                        );
+                    }
+                }
+            }
+            for lit in [false, true] {
+                let mut ticks = PathBuilder::stroke(px(1.8));
+                for i in 0..96 {
+                    let t = i as f32 / 96.;
+                    if (t < progress) != lit {
+                        continue;
+                    }
+                    ticks.move_to(polar(t, 70.));
+                    ticks.line_to(polar(t, if i % 8 == 0 { 80. } else { 75. }));
+                }
+                if let Ok(p) = ticks.build() {
+                    window.paint_path(p, rgba(if lit { (a << 8) | 255 } else { 0xffffff66 }))
+                }
+            }
+            let p = polar(progress, 66.);
+            for (r, ink) in [(10., (a << 8) | 44), (5., (a << 8) | 255), (2., 0xffffffff)] {
+                window.paint_quad(
+                    fill(
+                        Bounds::new(p - point(px(r), px(r)), size(px(2. * r), px(2. * r))),
+                        rgba(ink),
+                    )
+                    .corner_radii(px(r)),
+                );
+            }
+        },
+    )
+    .absolute()
+    .inset_0()
+}
+impl Bar {
+    pub(super) fn horizon_player(&self, levels: Peaks, a: u32, b: u32, progress: f32) -> Div {
+        let cover = self.track.art.as_ref().or(self.tools.hero.as_ref());
+        let mut stage = row()
+            .relative()
+            .h(px(230.))
+            .justify_center()
+            .rounded(px(24.))
+            .overflow_hidden()
+            .bg(rgb(CARD));
+        if let Some(pic) = cover {
+            stage = stage.child(
+                img(pic.clone())
+                    .absolute()
+                    .inset_0()
+                    .size_full()
+                    .object_fit(ObjectFit::Cover)
+                    .rounded(px(24.)),
+            );
+        }
+        stage = stage.child(div().absolute().inset_0().bg(linear_gradient(
+            180.,
+            linear_color_stop(rgba(0x04081b47), 0.),
+            linear_color_stop(rgba(0x040717ce), 1.),
+        )));
+        let glow = div().absolute().inset_0();
+        if self.prefs.motion && self.track.playing {
+            stage = stage.child(glow.with_animation(
+                "horizon-waves",
+                Animation::new(std::time::Duration::from_secs(8)).repeat(),
+                move |d, t| d.child(ribbons(levels, a, t)),
+            ));
+        } else {
+            stage = stage.child(glow.child(ribbons(levels, a, 0.)));
+        }
+        let mut lens = row()
+            .size(px(120.))
+            .rounded_full()
+            .overflow_hidden()
+            .justify_center()
+            .bg(rgb(BG))
+            .border_2()
+            .border_color(rgba(0xffffff66));
+        if let Some(pic) = cover {
+            lens = lens.child(
+                img(pic.clone())
+                    .size_full()
+                    .object_fit(ObjectFit::Cover)
+                    .rounded_full(),
+            );
+        }
+        stage
+            .child(horizon_meter(levels, a, b, progress))
+            .child(lens)
     }
 }

@@ -70,6 +70,16 @@ The optional reader uses DXGI Desktop Duplication on the secondary output. Only 
 
 After packaging, `cargo run --release --locked --example desktop_check` reads desktop count and index. Add `-- --switch-test` only for an attended run with permission to switch desktops. Use 100% scaling, enough room for a 1220 × 650 panel and at most three existing desktops. The test creates a temporary desktop and window, launches the packaged executable in a fresh profile and checks the actual pin, move, switch, focus and return controls. One native click temporarily moves the pointer to the test preview, provided the target belongs to the packaged process. The test leaves a temporary desktop intact if another visible window appears there.
 
+## Paired clock comparison
+
+The Windows backend is a local Apache-2.0 copy of `gpui_platform_windows` 0.3.0. See the [patch notes](../vendor/gpui_platform_windows/RUSTBAR.md). Keep the pinned crate version and license together. When upgrading, review the platform clock and remove the patch when upstream provides equivalent behavior.
+
+Run `./scripts/preview.ps1 -Player` for the English media screenshots. The optional `--visual-reel --player-reel` flags with `--media --visual-media --visual-test --standalone --no-audio --no-downloads` write a silent 252-frame RGBA sequence to target. Run this in a fresh LOCALAPPDATA profile.
+
+For the clock check use two locked visual builds and the output reader described above. Keep the secondary output at 120 Hz during the comparison. Run `./scripts/check-refresh.ps1 -Binary <exe>` with the old and new binaries, then use `-ObserveOutput` in reverse order. Reverse the entire sequence on a second pass. Record the SHA-256 digest and machine load before and after each run. See the [paired report](CLOCK.md). Run `python scripts/clock-report.py` to validate the samples offline.
+
+`cargo test --release --locked console::live_agents::interactive_startup -- --ignored --exact --nocapture` checks the two installed terminal interfaces without sending a prompt. `cargo test --release --locked packaged::tests::installed_icons -- --ignored --exact` requires Calculator and Clock. The separate `packaged::tests::relaunch` test opens and closes real windows twice. Only run it in an attended session with those applications closed and permission to launch them.
+
 ## Publish from GitHub Actions
 
 Pull requests and pushes to main run Windows verification. Changes to implementation, SDK, examples, assets, translations, packaging or workflows require a newer version than the base revision. A manual run builds a candidate without publishing it. The Windows job keeps the verified portable ZIP and SHA-256 sidecar as one workflow artifact for 14 days.

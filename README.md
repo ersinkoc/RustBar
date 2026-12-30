@@ -15,7 +15,7 @@
 
 Home adapts to narrow displays. Use the palette to edit the dashboard and the close button to return to the dock. The illuminated 24-hour scale follows local time. The CPU graph leaves unobserved samples empty.
 
-[100% layout](docs/screenshots/layout-100.png) · [150% layout](docs/screenshots/layout-150.png) · [200% layout](docs/screenshots/layout-200.png) · [120 Hz interval audit](docs/INTERVALS.md) · [Earlier output markers](docs/OUTPUT.md) · [4K presentation trace](docs/PRESENTATION.md)
+[100% layout](docs/screenshots/layout-100.png) · [150% layout](docs/screenshots/layout-150.png) · [200% layout](docs/screenshots/layout-200.png) · [Paired 120 Hz measurements](docs/CLOCK.md) · [Earlier interval audit](docs/INTERVALS.md) · [Earlier output markers](docs/OUTPUT.md) · [4K presentation trace](docs/PRESENTATION.md)
 
 Screenshots use the English interface and sample activities. English is the default language.
 
@@ -133,7 +133,13 @@ With Island alerts enabled, a power-source or charging change and crossings of t
 
 Move the pointer over pinned shortcuts or running groups to magnify the closest icons. Neighboring icons respond with a smaller lift. Dock lighting and the Home landscape follow the pointer using a damped spring. Artwork contributes a dominant midtone to media colors. The Live playback strip uses output peaks when available. Hit targets stay fixed during motion. The renderer integrates a damped spring with elapsed time and stops requesting lens frames once it settles. **Customize → Motion → Off** disables magnification, the capsule's animated background and spring transitions.
 
-Select the music note in Glance, click the cover or launch with --media. Select **Vinyl** for a sleeve, rotating record and animated ribbons. Select **Halo** for a circular playback arc. The choice is saved locally. Click the timeline to seek when the player exposes a duration and supports positioning. The Halo ring and horizontal bars show the most recent 48 peak readings from the default multimedia output. These reflect the combined output of the device, including other applications. RustBar samples amplitude about every 40 ms while a visible player is running with motion enabled. It never opens the microphone or records audio. When a device is unavailable the trace settles to a flat line. Use the back button or Escape to return to Glance.
+| Vinyl | Halo | Horizon |
+| --- | --- | --- |
+| ![Record sleeve and reflective vinyl](docs/screenshots/media.png) | ![Halo and radial output peaks](docs/screenshots/halo.png) | ![Horizon landscape with mirrored peaks and a progress dial](docs/screenshots/horizon.png) |
+
+[Watch the three player layouts in motion](docs/screenshots/player-motion.webp). This silent preview uses simulated output levels and sample track metadata.
+
+Select the music note in Glance, click the cover or launch with --media. Select **Vinyl** for a sleeve, rotating record and animated ribbons. Select **Halo** for a circular playback arc. **Horizon** expands the artwork into a landscape with a 96-tick elapsed-time dial and mirrored output meters. The bars reflect recent device peaks and do not predict the rest of the track. The choice is saved locally. Click the timeline to seek when the player exposes a duration and supports positioning. The Halo ring and horizontal bars show the most recent 48 peak readings from the default multimedia output. These reflect the combined output of the device, including other applications. RustBar samples amplitude about every 40 ms while a visible player is running with motion enabled. It never opens the microphone or records audio. When a device is unavailable the trace settles to a flat line. Use the back button or Escape to return to Glance.
 
 New RustBar activity appears as a five-second banner while a panel is open. Click it to open Activity or use × to hide the banner. This keeps the entry in Activity. Turn off **Customize → Motion** to disable animated transitions and the live meter. Windows notifications are read on demand or during an explicitly enabled live session.
 
@@ -311,7 +317,7 @@ Use **Activity → Test chats** with an incoming notification containing the exa
 
 <img align="right" width="270" src="docs/screenshots/media.png" alt="Vinyl player with sample artwork and output visualization">
 
-Open **Glance → Media** to switch between Vinyl and Halo. Browse **Plugins → Themes** to preview a different landscape and accent palette.
+Open **Glance → Media** to choose Vinyl, Halo or Horizon. Browse **Plugins → Themes** to preview a different landscape and accent palette.
 
 Open **Customize** to choose Violet, Lagoon, Ember, Metro, Beacon or Orbit, switch between Mica, Acrylic and Solid, disable motion, change the display or edge and toggle individual widgets. Display cycles through connected monitors. One dock is active at a time. Windows from every monitor appear in the same list.
 

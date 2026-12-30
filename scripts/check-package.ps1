@@ -15,6 +15,7 @@ try {
     try {
         $required=@('rustbar.exe','README.md','ROADMAP.md','docs/PERFORMANCE.md','scripts/report.py','docs/benchmarks/motion/motion.csv','scripts/roadmap.ps1','examples/catalog.json','examples/themes.json','examples/publisher.hex','sdk/Cargo.lock','sdk/Cargo.toml','sdk/src/lib.rs','sdk/starter/src/lib.rs','sdk/starter/Cargo.toml','sdk/pulse.wasm','sdk/build.ps1')
         $catalog=(Get-Content examples/catalog.json -Raw|ConvertFrom-Json).payload|ConvertFrom-Json
+        $required += @('docs/CLOCK.md','scripts/clock-report.py','docs/screenshots/halo.png','docs/screenshots/horizon.png','docs/screenshots/player-motion.webp','docs/benchmarks/clock-0.3.11/runs.json.gz','vendor/gpui_platform_windows/RUSTBAR.md','vendor/gpui_platform_windows/LICENSE-APACHE')
         $required += @('docs/INTERVALS.md','scripts/interval-report.py','docs/screenshots/fallback.png')
         foreach($sample in 'native.csv','native.json','marked.csv','marked.json','output.csv','paint.csv'){$required += "docs/benchmarks/output-0.3.10/$sample","docs/benchmarks/output-0.3.10/standby/$sample"}
         $required += @('docs/OUTPUT.md','scripts/output-report.py','docs/screenshots/overview.png')

@@ -355,14 +355,17 @@ impl Bar {
                                 bar.note(message)
                             }
                         }
-                        // One cached icon per process, even with multiple open windows.
-                        let live: std::collections::HashSet<_> =
-                            snapshot.tasks.iter().map(|t| t.pid).collect();
+                        // Shared hosts can own different icons, and one icon can serve many windows.
+                        let live: std::collections::HashSet<_> = snapshot
+                            .tasks
+                            .iter()
+                            .filter_map(|t| t.icon.as_ref().map(Arc::as_ptr))
+                            .collect();
                         let mut discarded = std::collections::HashSet::new();
                         for task in &bar.state.tasks {
                             if let Some(icon) = &task.icon
-                                && !live.contains(&task.pid)
-                                && discarded.insert(task.pid)
+                                && !live.contains(&Arc::as_ptr(icon))
+                                && discarded.insert(Arc::as_ptr(icon))
                             {
                                 cx.drop_image(icon.clone(), None);
                             }
@@ -1034,7 +1037,8 @@ impl Bar {
                                 s.tools.demo_frame = frame;
                                 s.track.playing = true;
                                 s.track.elapsed = 102 + frame as u64 / 24;
-                                s.prefs.radial_player = (107..184).contains(&frame);
+                                s.prefs.radial_player = (84..168).contains(&frame);
+                                s.prefs.horizon_player = frame >= 168;
                             } else {
                                 if frame == 149 || frame == 220 {
                                     s.tab = if frame == 149 { 12 } else { 11 };

@@ -36,6 +36,7 @@ pub struct Snapshot {
 #[derive(Default)]
 pub struct Monitor {
     apps: HashMap<u32, AppInfo>,
+    package_icons: HashMap<String, Option<Arc<RenderImage>>>,
     times: Option<(u64, u64)>,
     last: isize,
     order: Vec<isize>,
@@ -69,9 +70,16 @@ impl Monitor {
                 t.path = crate::packaged::resolve(t.id, t.pid).unwrap_or_default();
                 if let Some(name) = crate::packaged::name(&t.path) {
                     t.name = name.to_owned();
+                    t.icon = self
+                        .package_icons
+                        .entry(t.path.clone())
+                        .or_insert_with(|| pin_icon(&t.path))
+                        .clone();
                 }
             }
         }
+        self.package_icons
+            .retain(|target, _| tasks.iter().any(|t| t.path == *target));
         tasks.sort_by_key(|t| self.order.iter().position(|id| *id == t.id));
         let now = unsafe { GetLocalTime() };
         let mut mem = MEMORYSTATUSEX {
@@ -206,6 +214,13 @@ fn app_info(pid: u32) -> AppInfo {
     let Some(path) = executable(pid) else {
         return ("App".into(), String::new(), None);
     };
+    if path.to_ascii_lowercase().contains(r"\windowsapps\")
+        && let Some(target) = crate::packaged::process_id(pid)
+    {
+        let name = crate::packaged::name(&target).unwrap_or("App").to_owned();
+        let image = pin_icon(&target);
+        return (name, target, image);
+    }
     let buf = path.encode_utf16().chain([0]).collect::<Vec<_>>();
     {
         let name = Path::new(&path)
@@ -218,6 +233,7 @@ fn app_info(pid: u32) -> AppInfo {
 }
 pub fn pin_icon(path: &str) -> Option<Arc<RenderImage>> {
     if let Some(id) = crate::packaged::id(path) {
+        let _apt = crate::integrations::Apartment::enter().ok();
         return crate::launcher::shortcut_icon(Path::new(&format!(r"shell:AppsFolder\{id}")));
     }
     let buf = path.encode_utf16().chain([0]).collect::<Vec<_>>();

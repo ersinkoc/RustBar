@@ -16,7 +16,7 @@ package, = [p for p in meta["packages"] if p["name"] == "gpui_renderer_d3d11"]
 assert package["version"] == "0.3.0"
 renderer = work / "renderer"
 shutil.copytree(Path(package["manifest_path"]).parent, renderer, dirs_exist_ok=True)
-for name in ("src", "examples", "assets", "locales", "sdk"):
+for name in ("src", "examples", "assets", "locales", "sdk", "vendor"):
     shutil.copytree(root / name, work / name, dirs_exist_ok=True, ignore=shutil.ignore_patterns("target"))
 for name in ("Cargo.toml", "Cargo.lock"):
     shutil.copyfile(root / name, work / name)
@@ -24,7 +24,7 @@ manifest = work / "Cargo.toml"
 manifest.write_text(manifest.read_text().replace("[package]", "[package]\nautobins = false", 1))
 with manifest.open("a") as out:
     out.write('\n[[bin]]\nname = "rustbar-dxgi"\npath = "src/main.rs"\n')
-    out.write('\n[patch.crates-io]\ngpui_renderer_d3d11 = { path = "renderer" }\n')
+    out.write('\n[patch.crates-io.gpui_renderer_d3d11]\npath = "renderer"\n')
 source = renderer / "src/directx_renderer.rs"
 text = source.read_text(encoding="utf8")
 anchor = 'result.ok().context("Presenting swap chain failed")'

@@ -219,13 +219,50 @@ pub fn shortcut_icon(path: &Path) -> Option<std::sync::Arc<gpui::RenderImage>> {
         .collect::<Vec<_>>();
     unsafe {
         let mut info = SHFILEINFOW::default();
+        // An AppsFolder item is a shell namespace object, not a file.
+        #[link(name = "shell32")]
+        unsafe extern "system" {
+            fn SHParseDisplayName(
+                name: *const u16,
+                context: *mut std::ffi::c_void,
+                item: *mut *mut std::ffi::c_void,
+                attributes: u32,
+                result: *mut u32,
+            ) -> i32;
+        }
+        let mut item = std::ptr::null_mut();
+        if path
+            .as_os_str()
+            .to_string_lossy()
+            .starts_with(r"shell:AppsFolder\")
+            && (SHParseDisplayName(
+                name.as_ptr(),
+                std::ptr::null_mut(),
+                &mut item,
+                0,
+                std::ptr::null_mut(),
+            ) < 0
+                || item.is_null())
+        {
+            return None;
+        }
         let code = SHGetFileInfoW(
-            name.as_ptr(),
+            if item.is_null() {
+                name.as_ptr()
+            } else {
+                item.cast()
+            },
             0,
             &mut info,
             size_of::<SHFILEINFOW>() as u32,
-            SHGFI_ICON | SHGFI_LARGEICON | SHGFI_SYSICONINDEX,
+            SHGFI_ICON
+                | SHGFI_LARGEICON
+                | SHGFI_SYSICONINDEX
+                | if item.is_null() { 0 } else { SHGFI_PIDL },
         );
+        if !item.is_null() {
+            windows::Win32::System::Com::CoTaskMemFree(Some(item));
+        }
         if info.hIcon.is_null() {
             #[cfg(test)]
             eprintln!(

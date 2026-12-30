@@ -1,5 +1,5 @@
 # Render sample data in fresh profiles. This command never requests notification access.
-param([switch]$Reuse,[switch]$Dashboard,[switch]$Overview,[switch]$Launcher)
+param([switch]$Reuse,[switch]$Dashboard,[switch]$Overview,[switch]$Launcher,[switch]$Player)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
 $previous=$env:LOCALAPPDATA
@@ -16,7 +16,7 @@ try {
     $dest=Join-Path $root 'target/previews'
     New-Item -ItemType Directory -Force $dest|Out-Null
     $checks=@{}
-    $scenes=if($Launcher){'commands','fallback'}elseif($Overview){'overview'}elseif($Dashboard){'home','layout-100','layout-150','layout-200'}else{'reentry','home','remove','denied','disabled','missing','unsupported','themes','versions','media','commands','wallpaper','strip','island'}
+    $scenes=if($Player){'media','halo','horizon'}elseif($Launcher){'commands','fallback'}elseif($Overview){'overview'}elseif($Dashboard){'home','layout-100','layout-150','layout-200'}else{'reentry','home','remove','denied','disabled','missing','unsupported','themes','versions','media','commands','wallpaper','strip','island'}
     foreach($scene in $scenes){
         $env:LOCALAPPDATA=Join-Path $env:TEMP ("RustBar-Preview-"+[guid]::NewGuid().ToString("N"))
         $plugins=Join-Path $env:LOCALAPPDATA 'RustBar/plugins'
@@ -30,6 +30,8 @@ try {
             wasm_grants=@{'plugin/wasm:headroom'=$catalog.'headroom.wasm'}
             versions=@{'headroom.wasm'=@($catalog.'load-meter.wasm',$catalog.'peak-load.wasm')}
         }
+        if($scene -eq 'horizon'){$prefs.horizon_player=$true}
+        if($scene -eq 'halo'){$prefs.radial_player=$true}
         if ($scene -eq 'versions'){
             $hashes=@($catalog.'load-meter.wasm',$catalog.'peak-load.wasm',$catalog.'rustbar-power.json',$catalog.'rustbar-cpu.json',$catalog.'rustbar-memory.json')
             $prefs.store_receipts=@{'headroom.wasm'=$catalog.'headroom.wasm'}
@@ -54,7 +56,7 @@ try {
             if($mode -eq 'remove'){$options+=@('--plugins','--remove-preview');$pic='gallery'}
             elseif($mode -eq 'versions'){$options+='--versions';$pic='gallery'}
             elseif($mode -eq 'themes'){$options+='--themes';$pic='gallery'}
-            elseif($mode -eq 'media'){$options+=@('--media','--visual-media');$pic='media'}
+            elseif($mode -in 'media','halo','horizon'){$options+=@('--media','--visual-media');$pic='media'}
             elseif($mode -eq 'commands'){$options+='--commands';$pic='commands'}
             elseif($mode -eq 'fallback'){$options+=@('--sample-windows','--desktops','--sample-shell-unavailable');$pic='windows'}
             elseif($mode -eq 'overview'){$options+=@('--sample-windows','--desktops');$pic='windows'}
@@ -89,7 +91,7 @@ try {
         }
         Write-Output "Passed $scene"
     }
-    if($Dashboard -or $Overview -or $Launcher){return}
+    if($Dashboard -or $Overview -or $Launcher -or $Player){return}
     & "$PSScriptRoot/check-island-png.ps1" -Directory $dest
 } finally {
     $env:LOCALAPPDATA=$previous
