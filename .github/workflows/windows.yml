@@ -67,6 +67,7 @@ jobs:
       - run: python -X utf8 scripts/clock-report.py
       - run: python -X utf8 scripts/pipeline-report.py
       - run: python -X utf8 scripts/delivery-report.py
+      - run: python -X utf8 scripts/dispatch-report.py
       - run: ./scripts/check-island-png.ps1
       - run: ./packaging/portable.ps1
       - name: Inspect portable archive and validate SDK starter

@@ -86,8 +86,19 @@ try {
                 try {
                     $scale=if($mode -eq 'taskbar'){$frame.Height/634}else{$frame.Height/52}
                     $middle=[int]($frame.Width/2)
-                    if($frame.GetPixel(0,0).A -ne 0){throw 'Opaque outside corner'}
-                    if($frame.GetPixel([int](45*$scale),$frame.Height-[int](26*$scale)).A -eq 0){throw 'Missing dock'}
+                    if($mode -eq 'taskbar' -and $frame.GetPixel(0,0).A -ne 0){throw 'Opaque dashboard corner'}
+                    foreach($x in 0,1,$middle,($frame.Width-1)){
+                        foreach($dy in 1,2,12){
+                            if($frame.GetPixel($x,$frame.Height-$dy).A -ne 255){throw "Taskbar bleed at $x, $dy"}
+                        }
+                    }
+                    if($mode -eq 'compact'){
+                        foreach($x in 0,1,$middle,($frame.Width-1)){
+                            foreach($y in 0,1,2){
+                                if($frame.GetPixel($x,$y).A -ne 255){throw "Top edge bleed at $x, $y"}
+                            }
+                        }
+                    }
                     if($mode -eq 'taskbar' -and $frame.Width -gt 1250*$scale){
                         $y=[int](260*$scale)
                         foreach($x in ($middle-[int](620*$scale)),($middle+[int](620*$scale))){

@@ -101,3 +101,7 @@ Only the tag signing step receives the dedicated Actions secret `RUSTBAR_UPDATE_
 For local verification use `./packaging/sign-update.ps1 -Binary target/release/rustbar.exe -Version (./scripts/version.ps1) -OutputPath target/RustBar-update.json` on the signing workstation and run `./scripts/test-update.ps1`. Never include private signing material in a checkout or build artifact.
 
 Use `./scripts/preview.ps1 -Taskbar` for English expanded and collapsed renders and `python scripts/measure-isolated.py --mode transparency` for independent native region checks on the packaged window.
+
+## Live shell coverage
+
+After packaging, close other RustBar instances. Run `./scripts/test-live-glass.ps1 -Binary target/release/rustbar.exe` on a wide primary display with a visible Windows taskbar at the bottom. The attended probe briefly displays two color swatches and an English dashboard on the input desktop. It verifies the swatches above Explorer, checks both wings with WindowFromPoint and GetPixel, changes their color and checks the strip for bleed. It samples four corners and the panel center. It does not synthesize a click or save desktop images. Use `python scripts/measure-isolated.py --mode transparency` for fallback placement without Explorer.

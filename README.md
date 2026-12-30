@@ -15,15 +15,15 @@
 
 Home adapts to narrow displays. Use the palette to edit the dashboard and the close button to return to the dock. The illuminated 24-hour scale follows local time. The CPU graph leaves unobserved samples empty.
 
-[100% layout](docs/screenshots/layout-100.png) · [150% layout](docs/screenshots/layout-150.png) · [200% layout](docs/screenshots/layout-200.png) · [120 Hz delivery and remaining stalls](docs/DELIVERY.md) · [Paired clock measurements](docs/CLOCK.md) · [Earlier interval audit](docs/INTERVALS.md) · [Earlier output markers](docs/OUTPUT.md) · [4K presentation trace](docs/PRESENTATION.md)
+[100% layout](docs/screenshots/layout-100.png) · [150% layout](docs/screenshots/layout-150.png) · [200% layout](docs/screenshots/layout-200.png) · [120 Hz delivery and remaining stalls](docs/DISPATCH.md) · [Paired clock measurements](docs/CLOCK.md) · [Earlier interval audit](docs/INTERVALS.md) · [Earlier output markers](docs/OUTPUT.md) · [4K presentation trace](docs/PRESENTATION.md)
 
 Screenshots use the English interface and sample activities. English is the default language.
 
-## Transparent taskbar
+## Taskbar coverage and transparent panels
 
 ![The centered dashboard and full-width dock with transparent sides](docs/screenshots/taskbar.png)
 
-In taskbar mode the side areas beside the dashboard belong to the desktop. Click through them to work in other apps. RustBar clips the window to the dock, dashboard and active Island even when Windows transparency effects are disabled. The controls retain a dark surface for legibility. Explorer can still draw its own taskbar beneath RustBar.
+In taskbar mode the side areas beside the dashboard belong to the desktop. Click through them to work in other apps. RustBar clips the window to the dock, dashboard and active Island even when Windows transparency effects are disabled. Only the taskbar strip is opaque from edge to edge. Its light follows the pointer while the covered Windows icons stay out of sight. The floating dock retains its three rounded surfaces.
 
 ## Install or update
 
@@ -112,9 +112,9 @@ On displays with at least 850 logical pixels of dock space, RustBar uses three r
 
 [Watch the transparent Island animation](docs/screenshots/island-motion.webp) · [Native 120 Hz results](docs/NATIVE.md) · [Scheduling traces](docs/PACING.md) · [Earlier dock comparison](docs/DOCK.md)
 
-In floating mode, Windows clips the area outside the Island and the gaps between the three dock sections. Clicks in those gaps reach the desktop or window behind RustBar. The panel and controls keep their own colors. The English PNG previews and animated WebP preserve the transparent areas, so a viewer's background can show through.
+On displays with enough vertical space, the floating dock reserves a 424 logical pixel surface for the Island so the first expansion can reuse the same window. In floating mode, Windows clips the area outside the Island and the gaps between the three dock sections. Clicks in those gaps reach the desktop or window behind RustBar. The panel and controls keep their own colors. The English PNG previews and animated WebP preserve the transparent areas, so a viewer's background can show through.
 
-RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. The initial 0.3.7 run had 17 intervals longer than 12.5 ms in 12 seconds. See the [0.3.13 delivery measurements](docs/DELIVERY.md) for newer results. These measurements track callbacks, not GPU presentation.
+RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. The initial 0.3.7 run had 17 intervals longer than 12.5 ms in 12 seconds. See the [0.3.14 dispatch measurements](docs/DISPATCH.md) for newer results. These measurements track callbacks, not GPU presentation.
 
 The compact view and expanded deck share a window surface. Only the visible panel and dock receive clicks. Drag the grip to resize. Power and download progress use segmented meters, with an independent animation for charging. Turn off **Motion** to keep the readouts without the moving highlights. See the [0.3.4 timing comparison](docs/ISLAND.md).
 
@@ -271,7 +271,7 @@ Open **Plugins** with `--plugins` or search for `/plugins` in the launcher. Choo
 
 ## Optional taskbar mode
 
-Choose **Customize → Use as taskbar** or launch with --taskbar. Automatic mode follows a supported primary bottom taskbar when present. Without a compatible taskbar, RustBar places a strip 52 logical pixels high at the bottom of the work area. RustBar keeps the current layout mode during a shell restart. Secondary monitors keep their current bars. Use **Restore Windows taskbar**, launch with --restore from the same installation, or quit RustBar to return to floating mode. RustBar does not replace the configured Windows shell.
+Choose **Customize → Use as taskbar** or launch with --taskbar. All tray providers use the bounds of a supported primary bottom taskbar when present. Without a compatible taskbar, RustBar places a strip 52 logical pixels high at the bottom of the work area. RustBar keeps the current layout mode during a shell restart. Secondary monitors keep their current bars. Use **Restore Windows taskbar**, launch with --restore from the same installation, or quit RustBar to return to floating mode. RustBar does not replace the configured Windows shell.
 
 ## Independent notification area
 
@@ -279,7 +279,7 @@ New profiles use **Automatic**. Select **System tray → Automatic** to change a
 
 - **No existing shell tray at startup.** RustBar creates its own Windows tray host and accepts standard Shell_NotifyIcon registrations. It stores icons, tooltips, visibility, notification versions and callback identifiers in memory. It routes clicks to the owning window and retires dead clients. This mode does not need Explorer, UI Automation or DWM thumbnail crops for tray items.
 - **Explorer already running.** RustBar keeps a private RustBar_TrayHost endpoint for direct clients and mirrors accessible Explorer controls in Automatic mode. A sample is included in [examples/direct_client.rs](examples/direct_client.rs). While RustBar is running in this mode, run `cargo run --release --example direct_client` from the source checkout or launch `examples\direct_client.exe` from the portable package.
-- **Display area.** In independent mode, `--taskbar` places a full-width strip at the bottom of the primary work area. It leaves the system work area unchanged. RustBar does not stop Explorer, modify the Windows shell registry or install a system-wide hook.
+- **Display area.** In independent mode, `--taskbar` covers the primary Windows bar when present and falls back to the bottom of the primary work area. It leaves the system work area unchanged. RustBar does not stop Explorer, modify the Windows shell registry or install a system-wide hook.
 - **Compatibility.** The transport uses Windows-specific, undocumented notification packet layouts. The tested paths include add, modify, delete, hide, show, version 4, basic balloon text and callback dispatch. Full legacy shell services, appbar negotiation, every balloon event and icon rectangle queries are outside this implementation. See [TRAY.md](TRAY.md).
 
 Select **Local** or launch with --local-tray to combine direct clients with cached overflow images without polling Explorer. **Direct** skips both Explorer discovery and the icon cache. On a desktop without a shell tray the native host also listens on the private endpoint. Both endpoints share the same registration table.

@@ -62,8 +62,10 @@ public static class DisplayCheck {
                 if((index==main)!=(title=="RustBar"))throw new Exception("Wrong primary dock assignment");
                 var area=screens[index].Work;
                 var inset=top ? y-area.Top : area.Bottom-y-height;
+                var room = area.Bottom-area.Top >= Math.Ceiling(492*dpi/96.0)+20;
+                var logicalHeight = index==main ? (room ? 492 : 68) : 50;
                 if(Math.Abs(inset-(index==main?10:8))>2 || Math.Abs(x*2+w-area.Left-area.Right)>3 ||
-                   Math.Abs(height-(index==main?68:50)*dpi/96.0)>2) throw new Exception("Unexpected strip alignment or DPI");
+                   Math.Abs(height-logicalHeight*dpi/96.0)>2) throw new Exception("Unexpected strip alignment or DPI");
             }
             if(seen.Count!=screens.Count || screens.Count<2)throw new Exception("Expected a dock and one strip per secondary monitor");
             return screens.Count;

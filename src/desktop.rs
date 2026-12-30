@@ -441,7 +441,7 @@ pub fn dock_obstructs(screen: Screen, top: bool, mode: usize, hidden: bool) -> b
 
 pub const RIGHT: f32 = 298.;
 pub const GAP: f32 = 12.;
-fn shape(hwnd: HWND, w: i32, h: i32, scale: f32, expanded: bool, full: bool) {
+fn shape(hwnd: HWND, w: i32, h: i32, scale: f32, expanded: bool, full: bool, parked: Option<bool>) {
     unsafe {
         let island = ISLAND.get().filter(|_| !expanded);
         let mut origin = POINT::default();
@@ -476,7 +476,8 @@ fn shape(hwnd: HWND, w: i32, h: i32, scale: f32, expanded: bool, full: bool) {
         } else {
             0
         };
-        let reserved = if island.is_some() {
+        let surface = island.or(parked);
+        let reserved = if surface.is_some() {
             scaled(ISLAND_SURFACE)
         } else {
             0
@@ -486,7 +487,7 @@ fn shape(hwnd: HWND, w: i32, h: i32, scale: f32, expanded: bool, full: bool) {
         } else {
             y
         };
-        let y = if island == Some(false) {
+        let y = if surface == Some(false) {
             y + reserved
         } else {
             y
@@ -508,8 +509,8 @@ fn shape(hwnd: HWND, w: i32, h: i32, scale: f32, expanded: bool, full: bool) {
         let region = if full && !GLANCE.get() {
             // Exclude the dashboard wings from both composition and hit testing.
             let bar = y + if expanded { scaled(582.) } else { 0 };
-            let d = scaled(32.).min(y + h - bar);
-            let strip = CreateRoundRectRgn(x, bar, x + w + 1, y + h + 1, d, d);
+            // The underlying shell strip extends through all four corners.
+            let strip = CreateRectRgn(x, bar, x + w, y + h);
             if expanded && !strip.0.is_null() {
                 let width = scaled(1220.).min(w);
                 let left = x + (w - width) / 2;
@@ -576,7 +577,7 @@ fn shape(hwnd: HWND, w: i32, h: i32, scale: f32, expanded: bool, full: bool) {
     }
 }
 #[cfg(feature = "visual-tests")]
-pub fn check_islands(id: isize, scale: f32) {
+pub fn check_islands(id: isize, scale: f32, top: bool) {
     unsafe {
         let hwnd = HWND(id as _);
         let mut origin = POINT::default();
@@ -595,10 +596,10 @@ pub fn check_islands(id: isize, scale: f32) {
                 region,
                 origin.x - frame.left + x,
                 origin.y - frame.top
-                    + match ISLAND.get() {
-                        Some(true) => (34. * scale) as i32,
-                        Some(false) => client.bottom - (34. * scale) as i32,
-                        None => client.bottom / 2,
+                    + if top {
+                        (34. * scale) as i32
+                    } else {
+                        client.bottom - (34. * scale) as i32
                     },
             )
             .as_bool()
@@ -647,6 +648,19 @@ pub fn geometry(expanded: bool, top: bool, screen: Screen) -> (i32, i32, i32, i3
         scale,
     )
 }
+fn room_for_island(screen: Screen, scale: f32) -> bool {
+    screen.work.bottom - screen.work.top >= ((ISLAND_SURFACE + 68.) * scale).ceil() as i32 + 20
+}
+pub fn initial_geometry(expanded: bool, top: bool, screen: Screen) -> (i32, i32, i32, i32, f32) {
+    let (x, y, w, h, scale) = geometry(expanded, top, screen);
+    // GPUI caches the initial viewport before installing its resize listener.
+    if !expanded && room_for_island(screen, scale) {
+        let extra = (ISLAND_SURFACE * scale).round() as i32;
+        (x, if top { y } else { y - extra }, w, h + extra, scale)
+    } else {
+        (x, y, w, h, scale)
+    }
+}
 pub fn snap(t: &Task, screen: Screen, position: usize) -> bool {
     let h = HWND(t.id as _);
     if owner(h) != t.pid {
@@ -690,7 +704,11 @@ pub fn place(id: isize, expanded: bool, top: bool, screen: Screen) {
     } else {
         geometry(expanded, top, screen)
     };
-    let extra = if !expanded && ISLAND.get().is_some() {
+    // Keep a single backing surface across dock and Island animation. Its
+    // parked portion is completely outside the native hit and paint region.
+    let room = room_for_island(screen, scale);
+    let parked = (!expanded && !full && !TUCKED.get() && room).then_some(top);
+    let extra = if !expanded && (ISLAND.get().is_some() || parked.is_some()) {
         (ISLAND_SURFACE * scale).round() as i32
     } else {
         0
@@ -726,7 +744,7 @@ pub fn place(id: isize, expanded: bool, top: bool, screen: Screen) {
         }
         #[cfg(feature = "visual-tests")]
         crate::perf::placement(if same { "clip" } else { "resize" });
-        shape(hwnd, w, h, scale, expanded, full);
+        shape(hwnd, w, h, scale, expanded, full, parked);
     }
 }
 
@@ -1016,12 +1034,12 @@ fn auto_hide_region() {
         .unwrap();
         let region = CreateRectRgn(0, 0, 0, 0);
         TUCKED.set(true);
-        shape(h, 1080, 68, 1., false, false);
+        shape(h, 1080, 68, 1., false, false, None);
         let _ = GetWindowRgn(h, region);
         let handle = PtInRegion(region, 540, 34).as_bool();
         let outside = PtInRegion(region, 60, 34).as_bool();
         TUCKED.set(false);
-        shape(h, 1080, 68, 1., false, false);
+        shape(h, 1080, 68, 1., false, false, None);
         let _ = GetWindowRgn(h, region);
         let restored = PtInRegion(region, 60, 34).as_bool();
         let _ = DeleteObject(region.into());
@@ -1114,11 +1132,12 @@ fn taskbar_region() {
                 (true, None, 634.),
             ] {
                 ISLAND.set(island);
-                shape(hwnd, 3840, at(height), dpi, open, true);
+                shape(hwnd, 3840, at(height), dpi, open, true, None);
                 let _ = GetWindowRgn(hwnd, region);
                 let hit = |x, y| PtInRegion(region, x, at(y)).as_bool();
                 assert!(hit(30, height - 26.) && hit(3810, height - 26.));
-                assert!(!hit(0, 0.));
+                assert_eq!(hit(0, 0.), !open && island.is_none());
+                assert!(hit(0, height - 1.) && hit(3839, height - 1.));
                 if open || island.is_some() {
                     assert!(!hit(60, 300.) && !hit(3780, 300.) && hit(1920, 300.));
                 }
@@ -1154,7 +1173,7 @@ fn island_region() {
         let region = CreateRectRgn(0, 0, 0, 0);
         for (top, dock, panel) in [(true, 34, 186), (false, 458, 302)] {
             ISLAND.set(Some(top));
-            shape(h, 1080, 492, 1., false, false);
+            shape(h, 1080, 492, 1., false, false, None);
             let _ = GetWindowRgn(h, region);
             let hit = |x, y| PtInRegion(region, x, y).as_bool();
             assert!(hit(540, panel) && hit(540, dock) && hit(30, dock));
@@ -1164,7 +1183,7 @@ fn island_region() {
         WIDE.set(true);
         for top in [false, true] {
             ISLAND.set(Some(top));
-            shape(h, 1080, 492, 1., false, false);
+            shape(h, 1080, 492, 1., false, false, None);
             let _ = GetWindowRgn(h, region);
             assert!(PtInRegion(region, 160, 240).as_bool());
             assert!(!PtInRegion(region, 55, 240).as_bool());
@@ -1172,10 +1191,15 @@ fn island_region() {
         for dpi in [1., 1.25, 1.5, 1.75, 2.] {
             let at = |n: f32| (n * dpi).round() as i32;
             for top in [true, false] {
+                ISLAND.set(None);
+                shape(h, at(1080.), at(492.), dpi, false, false, Some(top));
+                let _ = GetWindowRgn(h, region);
+                assert!(PtInRegion(region, at(540.), at(if top { 34. } else { 458. })).as_bool());
+                assert!(!PtInRegion(region, at(540.), at(230.)).as_bool());
                 ISLAND.set(Some(top));
                 for wide in [false, true, false] {
                     WIDE.set(wide);
-                    shape(h, at(1080.), at(492.), dpi, false, false);
+                    shape(h, at(1080.), at(492.), dpi, false, false, None);
                     let _ = GetWindowRgn(h, region);
                     let hit = |x, y| PtInRegion(region, at(x), at(y)).as_bool();
                     assert!(hit(30., if top { 34. } else { 458. }));

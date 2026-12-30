@@ -593,15 +593,16 @@ impl Bar {
                 let _ = this
                     .apply_tick(cx, |s, cx| {
                         if !s.expanded && s.tools.island.page.is_none() {
-                            s.toggle_island();
                             if let Some(page) = initial_activity {
-                                s.select_live_activity(page);
-                                if std::env::args().any(|a| a == "--meeting") {
+                                let meeting = std::env::args().any(|a| a == "--meeting");
+                                let wide =
+                                    meeting || std::env::args().any(|a| a == "--island-wide");
+                                if meeting {
                                     s.tools.island.pane = 3;
-                                    s.size_island(true)
-                                } else if std::env::args().any(|a| a == "--island-wide") {
-                                    s.size_island(true)
                                 }
+                                s.open_activity(page, wide);
+                            } else {
+                                s.toggle_island();
                             }
                             cx.notify()
                         }
@@ -915,7 +916,7 @@ impl Bar {
                             cx.notify();
                             let mut pixels = w.render_to_image().expect("Render island");
                             if frame == 0 {
-                                desktop::check_islands(s.id, w.scale_factor());
+                                desktop::check_islands(s.id, w.scale_factor(), s.top);
                                 mask = desktop::island_mask(s.id, pixels.width(), pixels.height());
                                 std::fs::write(
                                     "target/island-size.txt",
@@ -1166,7 +1167,7 @@ impl Bar {
                                 || (matches!(s.tab, 9 | 12) && !s.auto_tray && !s.local_icons))
                     {
                         if !s.expanded && !s.tools.tucked && s.takeover.is_none() {
-                            desktop::check_islands(s.id, w.scale_factor());
+                            desktop::check_islands(s.id, w.scale_factor(), s.top);
                         }
                         let mut frame = w.render_to_image().expect("Render test image");
                         if let Some(scale) = perf::dashboard_scale() {
@@ -1183,7 +1184,19 @@ impl Bar {
                                 .height()
                                 .saturating_sub((w.scale_factor() * 68.) as u32)
                         };
-                        image::imageops::crop_imm(&frame, 0, 0, frame.width(), h)
+                        let dock_only =
+                            !s.expanded && s.takeover.is_none() && s.tools.island.page.is_none();
+                        let h = if dock_only {
+                            h.min((68. * w.scale_factor()).round() as u32)
+                        } else {
+                            h
+                        };
+                        let y = if dock_only && !s.top {
+                            frame.height() - h
+                        } else {
+                            0
+                        };
+                        image::imageops::crop_imm(&frame, 0, y, frame.width(), h)
                             .to_image()
                             .save(if s.takeover.is_some() {
                                 "target/taskbar-preview.png"
@@ -1789,10 +1802,8 @@ impl Bar {
         self.host.as_ref().is_some_and(|h| h.has_external())
     }
     fn taskbar_layout(&self) -> taskbar::Lease {
-        if self.auto_tray
-            && self.external_tray()
-            && let Some(lease) = taskbar::Lease::acquire()
-        {
+        // Screen placement is independent of the selected tray provider.
+        if let Some(lease) = taskbar::Lease::acquire() {
             return lease;
         }
         taskbar::Lease::standalone(self.screens[0])
@@ -2034,7 +2045,7 @@ fn main() {
     let screen = screens[prefs.screen];
     let top = prefs.top;
     gpui_platform::application().run(move |cx: &mut App| {
-        let (x, y, w, h, s) = desktop::geometry(expanded, top, screen);
+        let (x, y, w, h, s) = desktop::initial_geometry(expanded, top, screen);
         let unit = |v: i32| px(v as f32 / s);
         let bounds = Bounds::new(point(unit(x), unit(y)), size(unit(w), unit(h)));
 

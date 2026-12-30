@@ -17,7 +17,7 @@ public static class RegionCheck {
     [DllImport("gdi32.dll")] static extern bool PtInRegion(IntPtr region,int x,int y);
     [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr handle);
 
-    public static void Verify(IntPtr window,bool top,bool wide,bool taskbar=false,bool open=false) {
+    public static void Verify(IntPtr window,bool top,bool wide,bool taskbar=false,bool open=false,bool parked=false) {
         IntPtr old=SetThreadDpiAwarenessContext(new IntPtr(-4));
         IntPtr region=CreateRectRgn(0,0,0,0);
         try {
@@ -40,7 +40,7 @@ public static class RegionCheck {
                 if(width<=1250 || Math.Abs(client.Bottom/scale-height)>2) throw new Exception("Unexpected taskbar bounds");
                 check(24,height-26,true);
                 check(width-24,height-26,true);
-                check(0,0,false);
+                check(0,0,!open);check(0,height-1,true);check(width-1,height-1,true);
                 if(open){
                     check(width/2,240,true);
                     check(width/2-620,240,false);
@@ -51,7 +51,7 @@ public static class RegionCheck {
             if(width<850 || Math.Abs(client.Bottom/scale-492)>2)throw new Exception("Expected a split dock and open Island");
             check(50,34,true);check(width/2,34,true);check(width-50,34,true);
             check(252,34,false);check(width-304,34,false);
-            check(width/2,72,false);check(width/2,160,true);
+            check(width/2,72,false);check(width/2,160,!parked);
             check(4,160,false);check(width-4,160,false);
             check(width/2,410,wide);check(width/2+332,160,wide);
         } finally {DeleteObject(region);SetThreadDpiAwarenessContext(old);}
@@ -64,13 +64,13 @@ $exe=Join-Path $root "target/RustBar-$version-windows-x64/rustbar.exe"
 $env:LOCALAPPDATA=Join-Path $env:TEMP ("RustBar-Region-"+[guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force "$env:LOCALAPPDATA/RustBar"|Out-Null
 foreach($edge in 'bottom','top'){
-    foreach($size in 'island-live','island-wide'){
+    foreach($size in 'show-dock','island-live','island-wide'){
         $child=Start-Process $exe -ArgumentList '--standalone','--no-downloads','--no-audio','--show-dock',"--$edge","--$size" -PassThru -WindowStyle Hidden
         try{
             Start-Sleep -Seconds 3
             $child.Refresh()
             if($child.HasExited -or !$child.MainWindowHandle){throw 'Missing dock'}
-            [RegionCheck]::Verify($child.MainWindowHandle,($edge -eq 'top'),($size -eq 'island-wide'),$false,$false)
+            [RegionCheck]::Verify($child.MainWindowHandle,($edge -eq 'top'),($size -eq 'island-wide'),$false,$false,($size -eq 'show-dock'))
             "Passed native hit regions for $edge $size"
         }finally{
             if(!$child.HasExited){
@@ -89,7 +89,7 @@ foreach($open in $true,$false){
         Start-Sleep -Seconds 3
         $child.Refresh()
         if($child.HasExited -or !$child.MainWindowHandle){throw 'Missing taskbar'}
-        [RegionCheck]::Verify($child.MainWindowHandle,$true,$false,$true,$open)
+        [RegionCheck]::Verify($child.MainWindowHandle,$true,$false,$true,$open,$false)
         "Passed native taskbar hit regions with dashboard open=$open"
     } finally {
         if(!$child.HasExited){

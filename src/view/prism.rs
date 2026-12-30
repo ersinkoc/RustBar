@@ -1,6 +1,44 @@
 use super::*;
 use crate::{dynamics::Activity, groups::Key};
 
+// The rail is opaque underneath. Only the light reflected on it is translucent.
+pub(super) fn horizon(a: u32, b: u32, pointer: f32) -> impl IntoElement {
+    canvas(
+        |_, _, _| (),
+        move |bounds, _, window, _| {
+            let w = f32::from(bounds.size.width);
+            let h = f32::from(bounds.size.height);
+            let middle = (w * 0.5 + pointer).clamp(0., w);
+            for (x, color) in [(middle, a), (w * 0.87, b), (w * 0.12, b)] {
+                for i in 1..=8 {
+                    let span = (w * 0.24).min(620.) * i as f32 / 8.;
+                    let rise = h * i as f32 / 8.;
+                    window.paint_quad(
+                        fill(
+                            Bounds::new(
+                                bounds.origin + point(px(x - span / 2.), px(-rise / 2.)),
+                                size(px(span), px(rise)),
+                            ),
+                            rgba((color << 8) | 5),
+                        )
+                        .corner_radii(px(rise / 2.)),
+                    );
+                }
+            }
+            window.paint_quad(fill(
+                Bounds::new(bounds.origin, size(px(w), px(1.))),
+                linear_gradient(
+                    90.,
+                    linear_color_stop(rgba((a << 8) | 115), 0.),
+                    linear_color_stop(rgba((b << 8) | 48), 1.),
+                ),
+            ));
+        },
+    )
+    .absolute()
+    .inset_0()
+}
+
 pub(super) fn glass(a: u32, b: u32, phase: f32, x: f32) -> impl IntoElement {
     canvas(
         |_, _, _| (),

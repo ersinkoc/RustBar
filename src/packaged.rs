@@ -214,6 +214,13 @@ mod tests {
                     }
                 }
                 assert_ne!(pins[0], pins[1]);
+                let mut groups = crate::groups::Groups::default();
+                groups.refresh(&snap.tasks);
+                for (i, pin) in pins.iter().enumerate() {
+                    let members = &groups.members[&crate::groups::Key::path(pin)];
+                    assert!(members.iter().any(|&idx| snap.tasks[idx].id == opened[i].0));
+                    assert!(members.iter().all(|&idx| snap.tasks[idx].path == *pin));
+                }
                 eprintln!(
                     "Verified pass {} with {} host windows",
                     pass + 1,

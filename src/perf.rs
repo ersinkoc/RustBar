@@ -93,12 +93,10 @@ fn exercise(s: &mut Bar, phase: usize, slot: usize) {
             s.tools.lens.point(pos.round() as usize, pos - pos.round());
         }
         1 => {
-            if s.tools.island.page.is_none() {
-                s.select_live_activity(Activity::Live);
-                s.place()
-            }
             let wide = slot / 60 % 2 == 0;
-            if wide != s.tools.island.wide {
+            if s.tools.island.page.is_none() {
+                s.open_activity(Activity::Live, wide)
+            } else if wide != s.tools.island.wide {
                 s.size_island(wide)
             }
         }

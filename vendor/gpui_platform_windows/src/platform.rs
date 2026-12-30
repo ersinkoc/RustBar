@@ -474,6 +474,7 @@ impl WindowsPlatform {
             .name("VSyncProvider".to_owned())
             .spawn(move || {
                 let vsync_provider = VSyncProvider::new();
+                let mut last_visibility = None;
                 loop {
                     let signal_source = vsync_provider.wait_for_vsync();
                     #[cfg(feature = "test-support")]
@@ -488,8 +489,18 @@ impl WindowsPlatform {
                     let Some(all_windows) = all_windows.upgrade() else {
                         break;
                     };
+                    // A synchronous DWM cloak query can stall delivery to every
+                    // window. Bound its frequency while still checking visibility
+                    // and minimization each tick. Recheck hidden windows immediately.
+                    let now = std::time::Instant::now();
+                    let refresh = last_visibility.is_none_or(|last| now.duration_since(last) >= std::time::Duration::from_millis(32));
+                    if refresh { last_visibility = Some(now); }
                     for hwnd in all_windows.read().iter() {
-                        let presentable = is_window_presentable(hwnd.as_raw());
+                        let presentable = if refresh || !hwnd.presentable.load(Ordering::Relaxed) {
+                            is_window_presentable(hwnd.as_raw())
+                        } else {
+                            unsafe { IsWindowVisible(hwnd.as_raw()).as_bool() && !IsIconic(hwnd.as_raw()).as_bool() }
+                        };
                         if hwnd.presentable.swap(presentable, Ordering::Relaxed) != presentable {
                             unsafe {
                                 PostMessageW(
@@ -1356,7 +1367,7 @@ impl WindowsPlatformInner {
     #[inline]
     fn run_foreground_task(&self) -> Option<isize> {
         // RustBar: yield between runnable batches within a 120 Hz frame.
-        const MAIN_TASK_TIMEOUT: u128 = 2;
+        const MAIN_TASK_TIMEOUT: u128 = 1;
 
         let start = std::time::Instant::now();
         'tasks: loop {
@@ -1376,13 +1387,28 @@ impl WindowsPlatformInner {
                     let peek_msg = |msg: &mut _, msg_kind| unsafe {
                         PeekMessageW(msg, None, 0, 0, PM_REMOVE | msg_kind).as_bool()
                     };
-                    // We need to process a paint message here as otherwise we will re-enter `run_foreground_task` before painting if we have work remaining.
-                    // The reason for this is that windows prefers custom application message processing over system messages.
-                    if peek_msg(&mut msg, PM_QS_PAINT) {
-                        process_message(&msg);
-                    }
-                    while peek_msg(&mut msg, PM_QS_INPUT) {
-                        process_message(&msg);
+                    // PeekMessage may return WM_QUIT even with a message filter.
+                    // Return it to the outer GetMessage loop before dispatching.
+                    for kind in [None, Some(PM_QS_PAINT), Some(PM_QS_INPUT)] {
+                        loop {
+                            let available = match kind {
+                                Some(filter) => peek_msg(&mut msg, filter),
+                                None => unsafe {
+                                    PeekMessageW(&mut msg, None, WM_GPUI_CLOCK_TICK, WM_GPUI_CLOCK_TICK, PM_REMOVE).as_bool()
+                                },
+                            };
+                            if !available {
+                                break;
+                            }
+                            if msg.message == WM_QUIT {
+                                unsafe { PostQuitMessage(msg.wParam.0 as i32) };
+                                return Some(0);
+                            }
+                            process_message(&msg);
+                            if kind != Some(PM_QS_INPUT) {
+                                break;
+                            }
+                        }
                     }
                     // Allow the main loop to process other gpui events before going back into `run_foreground_task`
                     unsafe {

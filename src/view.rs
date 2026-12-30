@@ -634,19 +634,25 @@ impl Bar {
         }
         row()
             .h(px(if let Some(t) = &self.takeover {
-                (t.bounds.bottom - t.bounds.top) as f32 / self.screens[0].scale - 2.
+                (t.bounds.bottom - t.bounds.top) as f32 / self.screens[0].scale
             } else {
                 66.
             }))
             .flex_shrink_0()
             .px(px(12.))
             .gap(px(8.))
-            .rounded(px(16.))
-            .bg(rgba(if self.prefs.material == 2 {
-                0x101521ff
-            } else {
-                0x101521a8
-            }))
+            .relative()
+            .when(self.takeover.is_some(), |bar| {
+                bar.bg(rgb(motion::blend(0x090d17, a, 0.055)))
+                    .child(prism::horizon(a, b, self.tools.light.x()))
+            })
+            .when(self.takeover.is_none(), |dock| {
+                dock.rounded(px(16.)).bg(rgba(if self.prefs.material == 2 {
+                    0x101521ff
+                } else {
+                    0x101521bf
+                }))
+            })
             .child(
                 button("home")
                     .h(px(44.))
@@ -1702,8 +1708,10 @@ impl Render for Bar {
             .size_full()
             .font_family("Segoe UI")
             .text_color(rgb(TEXT))
-            .border_1()
-            .border_color(rgba(0));
+            .when(
+                self.takeover.is_none() || matches!(self.tab, 11 | 12) && self.expanded,
+                |d| d.border_1().border_color(rgba(0)),
+            );
         let surface = rgba(if self.prefs.material == 2 {
             0x0c0f19ff
         } else if self.prefs.orbit {
@@ -1770,7 +1778,7 @@ impl Render for Bar {
                         .flex_col()
                         .child(self.panel(width.min(1220.), cx)),
                 );
-            let line = div().h(px(1.));
+            let line = div().h(px(if self.takeover.is_some() { 0. } else { 1. }));
             root = if self.top {
                 root.child(dock).child(line).child(panel)
             } else {
@@ -1787,7 +1795,7 @@ impl Render for Bar {
                 root.child(unused).child(island).child(dock)
             };
         } else {
-            root = root.child(dock)
+            root = root.when(!self.top, |r| r.justify_end()).child(dock)
         }
         if self.expanded
             && !matches!(self.tab, 1 | 13)

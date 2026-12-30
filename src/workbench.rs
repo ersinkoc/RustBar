@@ -914,43 +914,28 @@ pub fn landscape(path: Option<&Path>, scene: usize) -> Option<Arc<RenderImage>> 
     }
 }
 
-// Windows multimedia scheduling is scoped to the UI thread's animation burst.
-// No capture device, stream or audio endpoint is opened.
-pub struct MotionPriority {
-    handle: *mut std::ffi::c_void,
-    fallback: bool,
-}
+// Keep motion in the normal process priority class. A multimedia task can
+// run out of its scheduling budget during sustained UI bursts.
+pub struct MotionPriority(bool);
 impl MotionPriority {
     pub fn acquire() -> Self {
         use windows_sys::Win32::System::Threading::*;
-        let mut guard = Self {
-            handle: std::ptr::null_mut(),
-            fallback: false,
-        };
         unsafe {
             let thread = GetCurrentThread();
-            if GetThreadPriority(thread) == THREAD_PRIORITY_NORMAL {
-                let mut index = 0;
-                guard.handle =
-                    AvSetMmThreadCharacteristicsW(windows_sys::core::w!("Playback"), &mut index);
-                if guard.handle.is_null() {
-                    guard.fallback = SetThreadPriority(thread, THREAD_PRIORITY_HIGHEST) != 0;
-                }
-            }
+            Self(
+                GetThreadPriority(thread) == THREAD_PRIORITY_NORMAL
+                    && SetThreadPriority(thread, THREAD_PRIORITY_HIGHEST) != 0,
+            )
         }
-        guard
     }
 }
 impl Drop for MotionPriority {
     fn drop(&mut self) {
         use windows_sys::Win32::System::Threading::*;
         unsafe {
-            if !self.handle.is_null() {
-                AvRevertMmThreadCharacteristics(self.handle);
-            } else if self.fallback
-                && GetThreadPriority(GetCurrentThread()) == THREAD_PRIORITY_HIGHEST
-            {
-                SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_NORMAL);
+            let thread = GetCurrentThread();
+            if self.0 && GetThreadPriority(thread) == THREAD_PRIORITY_HIGHEST {
+                SetThreadPriority(thread, THREAD_PRIORITY_NORMAL);
             }
         }
     }

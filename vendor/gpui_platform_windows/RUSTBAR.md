@@ -8,3 +8,5 @@ The Cargo patch is local to this checkout. Cargo's registry cache stays unchange
 
 RustBar 0.3.13 clears the previous Windows system backdrop when changing materials. The frame probe also exposes placement events to visual test builds.
 The compositor signal thread uses THREAD_PRIORITY_HIGHEST and waits between ticks. It does not enter the real-time priority class.
+
+In 0.3.14 the foreground queue yields after one millisecond between tasks and services one pending clock tick before paint and input. Filtered message retrieval preserves WM_QUIT for the main loop. Visible windows still check minimization and visibility every tick. A DWM cloak check is refreshed after 32 ms or on each tick while hidden.

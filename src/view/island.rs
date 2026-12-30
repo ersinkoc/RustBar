@@ -35,7 +35,22 @@ fn veil(ink: u32, light: u32, phase: f32) -> impl IntoElement {
                 if let Ok(p) = curve.build() {
                     window.paint_path(p, rgba((color << 8) | 34))
                 }
-                let head = at((phase + 0.31 + l * 0.44).fract()).0;
+                // Keep the glints on the same curves as the ribbon, including
+                // the trailing beads when the head wraps at an edge.
+                let progress = (phase + 0.31 + l * 0.44).fract();
+                for n in 1..=9 {
+                    let t = n as f32 / 10.;
+                    let pos = at((progress - t * t * 0.14).rem_euclid(1.)).0;
+                    let r = px(1.75 - t);
+                    window.paint_quad(
+                        fill(
+                            Bounds::new(pos - point(r, r), size(r * 2., r * 2.)),
+                            rgba((color << 8) | ((1. - t) * 166.) as u32),
+                        )
+                        .corner_radii(r),
+                    );
+                }
+                let head = at(progress).0;
                 for (r, alpha) in [(12., 13), (6., 48), (2., 220)] {
                     let r = px(r);
                     window.paint_quad(
@@ -149,8 +164,12 @@ impl Bar {
         } else {
             page
         };
+        self.open_activity(page, self.tools.island.wide)
+    }
+    pub(crate) fn open_activity(&mut self, page: Activity, wide: bool) {
         self.tools.tucked = false;
         self.select_live_activity(page);
+        self.tools.island.resize(wide);
         self.place()
     }
     pub(super) fn activity_island(&self, page: Activity, cx: &mut Context<Self>) -> AnyElement {
@@ -645,6 +664,17 @@ impl Bar {
             .border_1()
             .border_color(rgba((ink << 8) | 89))
             .bg(gradient(shade, 0x080a15))
+            .child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .rounded(px(27.))
+                    .bg(linear_gradient(
+                        180.,
+                        linear_color_stop(rgba((ink << 8) | 32), 0.),
+                        linear_color_stop(rgba(0x0406105a), 1.),
+                    )),
+            )
             .on_mouse_move(cx.listener(|s, _, _, _| {
                 if s.tools.island.transient.is_some() && s.tools.island.group.is_some() {
                     s.tools.island.transient =

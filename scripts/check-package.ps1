@@ -15,6 +15,7 @@ try {
     try {
         $required=@('install.ps1','rustbar.exe','README.md','ROADMAP.md','docs/PERFORMANCE.md','scripts/report.py','docs/benchmarks/motion/motion.csv','scripts/roadmap.ps1','examples/catalog.json','examples/themes.json','examples/publisher.hex','sdk/Cargo.lock','sdk/Cargo.toml','sdk/src/lib.rs','sdk/starter/src/lib.rs','sdk/starter/Cargo.toml','sdk/pulse.wasm','sdk/build.ps1')
         $catalog=(Get-Content examples/catalog.json -Raw|ConvertFrom-Json).payload|ConvertFrom-Json
+        $required += @('docs/DISPATCH.md','scripts/dispatch-report.py','scripts/test-live-glass.ps1','docs/benchmarks/dispatch-0.3.14/runs.json.gz')
         $required += @('docs/DELIVERY.md','scripts/delivery-report.py','docs/screenshots/updates.png','docs/screenshots/taskbar.png','docs/benchmarks/delivery-0.3.13/runs.json.gz','packaging/update-public.hex')
         $required += @('docs/PIPELINE.md','scripts/pipeline-report.py','docs/screenshots/island-files.png','docs/benchmarks/pipeline-0.3.12/runs.json.gz','docs/benchmarks/pipeline-0.3.12/clean.json.gz','docs/benchmarks/pipeline-0.3.12/readback.json.gz')
         $required += @('docs/CLOCK.md','scripts/clock-report.py','docs/screenshots/halo.png','docs/screenshots/horizon.png','docs/screenshots/player-motion.webp','docs/benchmarks/clock-0.3.11/runs.json.gz','vendor/gpui_platform_windows/RUSTBAR.md','vendor/gpui_platform_windows/LICENSE-APACHE')
