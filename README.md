@@ -1,10 +1,23 @@
 # RustBar
 
-RustBar is a floating Windows 11 dock and desktop dashboard built with Rust, GPUI and Win32. One executable hosts a native notification area and automatically includes icons from Explorer when available. No service or startup changes are required.
+[![Windows verification](https://github.com/ersinkoc/RustBar/actions/workflows/windows.yml/badge.svg)](https://github.com/ersinkoc/RustBar/actions/workflows/windows.yml) · [Releases](https://github.com/ersinkoc/RustBar/releases) · [Roadmap](ROADMAP.md) · [Performance](docs/PERFORMANCE.md)
 
-[Roadmap and open work](ROADMAP.md) · [Performance measurements](docs/PERFORMANCE.md) · [Tray guide](TRAY.md) · [Plugin guide](PLUGINS.md)
+**A floating dock and desktop dashboard for Windows 11.** Switch windows, track a download and start a focus timer from one Rust and GPUI application. RustBar runs from a portable folder without installing a service or changing startup settings.
+
+![RustBar Home with the Twilight landscape, system history, focus timer and tasks](docs/screenshots/home.png)
+
+| [Activity Island](#activity-island) | [Theme store](#personalization) |
+| --- | --- |
+| [![Transfer progress and device indicators above the dock](docs/screenshots/island.png)](docs/screenshots/island.png) | [![Eight themes and a preview of Tidal Glass](docs/screenshots/themes.png)](docs/screenshots/themes.png) |
+| Follow transfers, media and calls without leaving your current window. | Preview a palette, save favorites and switch scenes. |
+
+[Launcher](#home-and-launcher) · [Notifications](#notification-center-20) · [Widgets and SDK](PLUGINS.md) · [System tray](TRAY.md) · [Build from source](#build-and-test)
+
+Screenshots use the English interface and sample activities. English is the default language.
 
 ## Run
+
+For published builds, download the Windows x64 ZIP and matching `.sha256` file from [Releases](https://github.com/ersinkoc/RustBar/releases). The executable is unsigned. Compare the output of `Get-FileHash` with the checksum before extracting.
 
 Extract the portable archive and open `rustbar.exe`. Select the RustBar mark on the dock to expand the dashboard. Use **Quit** at the bottom of the navigation rail to exit. The tray icon toggles the dashboard on left-click and opens **Customize** on right-click.
 
@@ -128,6 +141,10 @@ Open **Overview** or use --overview for a six-window grid. Press the arrow keys 
 
 ## Home and launcher
 
+![Keyboard selection in the command launcher](docs/screenshots/commands.png)
+
+Type `/` to browse commands. Move with the arrow keys and press **Enter** to open the highlighted result.
+
 Home shows local time, quick actions, live CPU history, the current focus session and your checklist. Start typing on Home to search. Select Applications, Windows, Shelf, Commands or Calculator. The launcher shows eight results per page. Use the arrow keys to select a result, Page Up and Page Down to move eight places, or Home and End to jump to the ends. Enter opens the selected result. Selecting a category starts a fresh query. The detail panel describes the selected item. Application icons load on demand from local Start menu shortcuts.
 
 | Input | Effect |
@@ -147,6 +164,8 @@ Home shows local time, quick actions, live CPU history, the current focus sessio
 - **Studio** offers Twilight, Aurora, Coast, Metro, Beacon and Orbit landscapes, an accent palette, three spacing levels and a custom landscape. Drop a PNG or JPEG up to 12 MiB onto Studio. Use the six scene selectors on Home to change landscapes. New profiles start in Orbit, a mountain observatory scene with animated radio waves and star trails. Beacon features a sweeping lantern and coastal reflections. The station clock shows local time alongside the UTC offset. The marker on the line above the shortcuts moves once per second. Existing scene choices are preserved. Coast features animated water reflections. Twilight, Aurora and Metro use a moving night sky. Motion effects are controlled in **Customize**. HTTPS data sources are disabled by default. See [PLUGINS.md](PLUGINS.md).
 
 ## Notification center 2.0
+
+![Grouped sample alerts with an explanation for unavailable inline replies](docs/screenshots/unsupported.png)
 
 Open **Activity** with `--activity` and select **Read notifications**. Windows controls listener access. Type to filter by app or message, select a source to narrow the list and click a group heading to collapse it. Expand a card to read more. The arrow opens the app. **× dismisses the matching Windows notification**.
 
@@ -260,6 +279,10 @@ Use **Activity → Test chats** with an incoming notification containing the exa
 
 ## Personalization
 
+<img align="right" width="270" src="docs/screenshots/media.png" alt="Vinyl player with sample artwork and output visualization">
+
+Open **Glance → Media** to switch between Vinyl and Halo. Browse **Plugins → Themes** to preview a different landscape and accent palette.
+
 Open **Customize** to choose Violet, Lagoon, Ember, Metro, Beacon or Orbit, switch between Mica, Acrylic and Solid, disable motion, change the display or edge and toggle individual widgets. Display cycles through connected monitors. One dock is active at a time. Windows from every monitor appear in the same list.
 
 English is the default. Turkish is available in **Customize → Language**. Preferences, pins, locally hidden tray labels, board definitions, checklist text, project and wallpaper paths, shelf references and layout paths and rectangles are stored in `%LOCALAPPDATA%\RustBar\settings.json`. Activity, window titles, previews and focus sessions are not persisted by RustBar. Close the app before editing the file.
@@ -267,6 +290,8 @@ English is the default. Turkish is available in **Customize → Language**. Pref
 RustBar stores a hash of the Windows monitor interface for each display. On first launch with older settings, attach the displays in their original order so RustBar can associate the existing per-screen preferences. If an interface is missing or ambiguous, the dock falls back to the primary display and retains known assignments for reconnection. A driver or port change that supplies a new interface can require reassignment.
 
 A valid previous configuration is kept in `settings.good.json` next to the main file. A damaged main file is copied byte for byte to `settings.damaged-*` before repair. If a valid backup is unavailable, RustBar checks for a complete staged write before using defaults. Keep these copies private because they can contain the same local paths and task text as the original settings.
+
+<br clear="right">
 
 ## Build and test
 
@@ -280,7 +305,7 @@ cargo build --release --locked
 .\target\release\rustbar.exe --panel
 ```
 
-Run .\packaging\portable.ps1 to build and verify one portable ZIP. The same executable supports all tray modes.
+Run `.\packaging\portable.ps1` to build one portable ZIP and its SHA-256 file. See [Release workflow](docs/RELEASING.md) for patch versioning and tag checks. The same executable supports all tray modes.
 
 ## Windows notification access
 
@@ -391,4 +416,4 @@ cargo test --release --locked native_tray::tests::isolated_taskbar_crash -- --ig
 
 The Windows workflow runs the default suite and the SDK and package checks. Run account, hardware and desktop tests individually when their prerequisites are available.
 
-For a combined settings and widget recovery check, run `./scripts/test-recovery.ps1` in PowerShell 7 after building. It uses two starts and a new temporary profile. For sample GPUI screens in English and Turkish, run `./scripts/preview.ps1`. It checks deferred delivery during an overlapping UI callback, then saves PNGs in `target/previews`. The visual suite and idle benchmark each require their own dock instance.
+For a combined settings and widget recovery check, run `./scripts/test-recovery.ps1` in PowerShell 7 after building. It uses two starts and a new temporary profile. For English GPUI screenshots, run `./scripts/preview.ps1`. It checks deferred delivery during an overlapping UI callback, then saves PNGs in `target/previews`. The visual suite and idle benchmark each require their own dock instance.

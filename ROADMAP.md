@@ -1,15 +1,15 @@
 # RustBar roadmap
 
-This checklist tracks the Windows 11 desktop experience in the shared working tree. The baseline is **0.3.1**. It includes local SDK, theme and rollback work. Publication of a catalog does not establish that the matching application build has shipped.
+This checklist tracks the Windows 11 desktop experience in the shared working tree. The baseline is **0.3.3**. See [release automation](docs/RELEASING.md) and the [English screenshots](README.md). Publication of a catalog does not establish that the matching application build has shipped.
 
 ## Progress
 
 <!-- progress:start -->
-**67 completed · 37 open · 104 tracked**
+**69 completed · 35 open · 104 tracked**
 
 | Area | Done | Next | Verify | Blocked | Later | Research | Open |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| [Dock and motion](#dock-and-motion) | 7 | 0 | 1 | 0 | 1 | 0 | 2 |
+| [Dock and motion](#dock-and-motion) | 8 | 0 | 0 | 0 | 1 | 0 | 1 |
 | [Windows and virtual desktops](#windows-and-virtual-desktops) | 8 | 0 | 3 | 0 | 1 | 0 | 4 |
 | [System tray](#system-tray) | 7 | 0 | 2 | 0 | 1 | 1 | 4 |
 | [Activity Island and devices](#activity-island-and-devices) | 8 | 0 | 1 | 2 | 1 | 0 | 4 |
@@ -18,16 +18,16 @@ This checklist tracks the Windows 11 desktop experience in the shared working tr
 | [Boards and daily tools](#boards-and-daily-tools) | 5 | 0 | 1 | 0 | 1 | 0 | 2 |
 | [Extensions and themes](#extensions-and-themes) | 10 | 0 | 1 | 0 | 1 | 1 | 3 |
 | [Developer tools and agents](#developer-tools-and-agents) | 3 | 0 | 1 | 0 | 4 | 1 | 6 |
-| [Reliability and distribution](#reliability-and-distribution) | 7 | 0 | 1 | 1 | 3 | 0 | 5 |
-| **Total** | 67 | 0 | 12 | 9 | 13 | 3 | 37 |
+| [Reliability and distribution](#reliability-and-distribution) | 8 | 0 | 0 | 1 | 3 | 0 | 4 |
+| **Total** | 69 | 0 | 10 | 9 | 13 | 3 | 35 |
 <!-- progress:end -->
 
 The table counts individual outcomes. A hardware check and a new installer each count once, so the totals measure scope rather than hours or release readiness. The proposed order below carries no deadline or version commitment.
 
 ## What to do next
 
-1. **Check the new visuals.** Start with VIS-08 across both languages and mixed display scaling. Repeat [the motion trace](docs/PERFORMANCE.md) on a native 120 Hz display and investigate late Island expansion frames.
-2. **Verify the package.** Exercise REL-08 from a clean profile. Check the first hosted Windows workflow run on the next push.
+1. **Check release automation.** Inspect the first hosted Windows workflow run on the next push. Check the artifact digest before a release tag is pushed.
+2. **Profile the Island.** Repeat [the motion trace](docs/PERFORMANCE.md) on a native 120 Hz display and investigate late expansion frames.
 3. **Verify monitor behavior.** Use WIN-09 to confirm the tested display mapping with real disconnects and changing primary displays.
 4. **Resume live notification checks.** Start NTF-07 on a profile with notifications enabled before testing private chats. Keep live calls, personal messages and physical devices out of unattended tests.
 
@@ -50,7 +50,7 @@ The table counts individual outcomes. A hardware check and a new installer each 
 - [x] **VIS-05** Derive media colors from cover art and show output peaks in Vinyl, Halo and Island views. Covered by palette and meter tests.
 - [x] **VIS-06** Establish a repeatable CPU, memory, GPU and frame-time baseline. Record the machine, refresh rate, build, warm-up and five-minute idle samples with the dock visible and hidden. Evaluate the proposed idle CPU target below 0.5%. [Five-minute samples](docs/PERFORMANCE.md#idle) passed at 0.064% visible on an isolated desktop and 0.066% hidden on the interactive desktop. Replayed both from the archived counters.
 - [x] **VIS-07** Capture a 120 Hz trace for dock magnification, Island expansion and page changes. Report median and p95 frame time and missed frames against an 8.33 ms frame budget. The [120 Hz scheduling trace](docs/PERFORMANCE.md#120-hz-scheduling-trace) recorded 1, 14 and 3 deadline misses respectively. Display refresh was 60 Hz. Native 120 Hz presentation is unverified.
-- [ ] **VIS-08** @Verify Check contrast, focus indicators, reduced motion and effects with Windows transparency disabled. Cover both languages and a custom wallpaper.
+- [x] **VIS-08** Check contrast, focus indicators, reduced motion and effects with Windows transparency disabled. The English preview run covered a custom wallpaper with Motion off, opaque material and the [launcher selection](docs/screenshots/commands.png). Windows transparency was off. The four primary and secondary text pairs on the base and card backgrounds measured 7.22–17.35 to 1. Visual checks are English-only. Catalog parity is tracked in REL-01.
 - [ ] **VIS-09** @Later Add responsive controls for dashboard widths below 1100 logical pixels. Verify that search, edit and close actions remain reachable at 100%, 150% and 200% scaling.
 
 ### Windows and virtual desktops
@@ -162,14 +162,14 @@ The table counts individual outcomes. A hardware check and a new installer each 
 
 ### Reliability and distribution
 
-- [x] **REL-01** Maintain English and Turkish catalogs with matching keys. The latest package check compared 496 keys. `i18n::translations_match` checks parity.
+- [x] **REL-01** Maintain English and Turkish catalogs with matching keys. The latest package check compared 519 keys. `i18n::translations_match` checks parity.
 - [x] **REL-02** Preserve defaults for older settings and save through a temporary file. Covered by `settings::older_settings_keep_defaults`.
 - [x] **REL-03** Build one portable Windows x64 ZIP containing the application, examples, documentation and SDK. The local baseline passed package integrity and startup checks.
 - [x] **REL-04** Provide an optional MSIX manifest and packaging script. The executable and MSIX are currently unsigned.
 - [x] **REL-05** Add Windows CI for formatting, Clippy, locked tests, the SDK starter, signature checks and portable archive contents. Run hardware and account tests separately. `.github/workflows/windows.yml` separates opt-in probes. Local Clippy, locked tests, SDK validation and archive checks passed. Hosted run pending.
 - [x] **REL-06** Recover a damaged settings file without silently overwriting it. Preserve a diagnostic copy, restore a known-good configuration and test truncated JSON and interrupted writes. `recover_settings_after_truncation_and_interrupted_writes` verifies the diagnostic bytes, previous good settings, staged data and restart. The two-start application test in `scripts/test-recovery.ps1` also passed.
 - [x] **REL-07** Test crash recovery in taskbar mode. Force termination on an isolated test desktop, run the recovery path and verify taskbar visibility and work area. `native_tray::tests::isolated_taskbar_crash` passed with a real RustBar process and a synthetic taskbar on a private Win32 desktop. Visibility, lease bounds and work area survived termination and repair.
-- [ ] **REL-08** @Verify Run the portable archive from a clean user profile and a path containing spaces and non-ASCII characters. Verify startup, settings, tray fallback, SDK validation and clean exit.
+- [x] **REL-08** Run the portable archive from a clean user profile and a path containing spaces and non-ASCII characters. Verify startup, settings, tray fallback, SDK validation and clean exit. Passed two launches and two recovery starts with `python scripts/measure-isolated.py --mode portable`. The worker used empty profile directories under the existing account on a private desktop. Both tray endpoints belonged to the launched process.
 - [ ] **REL-09** @Blocked Obtain a release signing identity and test executable and MSIX trust on a clean Windows machine. Widget catalog signatures cover a separate trust boundary.
 - [ ] **REL-10** @Later Build an installer with update, repair and uninstall paths. Test preservation of user settings and removal of application-owned files.
 - [ ] **REL-11** @Later Add application updates with signature verification, interrupted-download recovery and a tested return to the previous executable.

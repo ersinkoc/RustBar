@@ -704,7 +704,7 @@ impl Bar {
                     s.tools.reply = Some(Reply {
                         target,
                         draft: if is_test {
-                            "RustBar yan\u{131}t testi".to_owned()
+                            "RustBar reply test".to_owned()
                         } else {
                             String::new()
                         },

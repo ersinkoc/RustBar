@@ -22,7 +22,7 @@ class Process(win.Structure):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--mode", choices=["visible", "hidden", "motion", "all"], default="all")
+    parser.add_argument("--mode", choices=["visible", "hidden", "motion", "all", "portable"], default="all")
     parser.add_argument("--reuse", action="store_true", help="Use target/rustbar-bench.exe")
     args = parser.parse_args()
     os.environ['RUSTBAR_PRIVATE_BENCH'] = '1'
@@ -44,9 +44,10 @@ def main():
         child = Process()
         reuse = " -Reuse" if args.reuse else ""
         log = f"private-{args.mode}.log"
+        task = "./scripts/test-portable.ps1" if args.mode == "portable" else f"./scripts/measure.ps1 -Mode {args.mode}{reuse}"
         command = win.create_unicode_buffer(
             f'pwsh.exe -NoProfile -NonInteractive -Command "'
-            f'./scripts/measure.ps1 -Mode {args.mode}{reuse} *> {log}"'
+            f'try {{ {task} *> {log} }} catch {{ $_ | Out-String >> {log}; exit 1 }}"'
         )
         if not kernel.CreateProcessW(pwsh, command, None, None, False, 0x08000000,
                                     None, str(root), win.byref(start), win.byref(child)):
@@ -61,7 +62,7 @@ def main():
             if not kernel.GetExitCodeProcess(process, win.byref(result)):
                 raise win.WinError()
             if result.value:
-                raise SystemExit(f"Benchmark failed. See {log}")
+                raise SystemExit(f"Private desktop check failed. See {log}")
         finally:
             kernel.CloseHandle(process)
     finally:

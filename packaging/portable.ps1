@@ -2,16 +2,22 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 Push-Location $root
 try {
+    $expectedVersion=& ./scripts/version.ps1
     cargo build --release --locked -j 1 --bin rustbar --example direct_client --example handoff
     if ($LASTEXITCODE) {throw 'Release build failed'}
     $meta = cargo metadata --format-version 1 --no-deps --locked | ConvertFrom-Json
     $version = ($meta.packages | Where-Object name -eq 'rustbar').version
+    if ($version -ne $expectedVersion){throw 'Version mismatch'}
     $dir = Join-Path $meta.target_directory "RustBar-$version-windows-x64"
     $zip = "$dir.zip"
     New-Item -ItemType Directory -Force $dir | Out-Null
     $files = @('ROADMAP.md','scripts/roadmap.ps1','rustbar.exe','README.md','PLUGINS.md','TRAY.md','client/registration.rs','examples/handoff.rs','examples/handoff.exe','examples/direct_client.rs','examples/direct_client.exe','examples/system-drive.ps1','examples/load-meter.wat','examples/catalog.json','examples/publisher.hex','examples/headroom.wat','examples/peak-load.wat','examples/services/github-status.json','examples/services/rust.json')
     $files += @('examples/themes.json','sdk/Cargo.toml','sdk/Cargo.lock','sdk/src/lib.rs','sdk/starter/Cargo.toml','sdk/starter/src/lib.rs','sdk/README.md','sdk/build.ps1','sdk/new.ps1','sdk/pulse.wasm')
     $files += @('docs/PERFORMANCE.md','scripts/report.py')
+    $files += 'docs/RELEASING.md'
+    foreach ($scene in 'home','commands','themes','island','media','remove','unsupported'){
+        $files += "docs/screenshots/$scene.png"
+    }
     foreach ($case in 'visible','hidden','motion') {
         $files += "docs/benchmarks/$case/machine.json"
         if ($case -eq 'motion') {$files += "docs/benchmarks/$case/motion.csv"}
@@ -49,5 +55,7 @@ try {
         if ($archive.Entries.Count -ne $files.Count){throw 'Incomplete archive'}
     } finally { $archive.Dispose() }
     Move-Item -LiteralPath $temp -Destination $zip -Force
-    Get-FileHash $zip | Format-List
+    $digest=Get-FileHash $zip -Algorithm SHA256
+    [IO.File]::WriteAllText("$zip.sha256", "$($digest.Hash.ToLowerInvariant())  $(Split-Path $zip -Leaf)`n", [Text.Encoding]::ASCII)
+    $digest | Format-List
 } finally { Pop-Location }

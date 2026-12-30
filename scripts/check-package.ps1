@@ -6,10 +6,21 @@ try {
     if ($LASTEXITCODE) {throw 'Cannot determine archive version'}
     $version=($meta.packages | Where-Object name -eq 'rustbar').version
     $dir=Join-Path $meta.target_directory "RustBar-$version-windows-x64"
+    $hash=(Get-FileHash "$dir.zip").Hash.ToLowerInvariant()
+    $expected="$hash  $(Split-Path $dir -Leaf).zip"
+    if((Get-Content "$dir.zip.sha256" -Raw).Trim() -cne $expected){throw 'ZIP checksum mismatch'}
+    $actual=& "$dir/rustbar.exe" --version | Out-String
+    if ($LASTEXITCODE -or $actual.Trim() -cne "RustBar $version"){throw 'Executable version mismatch'}
     $zip=[IO.Compression.ZipFile]::OpenRead("$dir.zip")
     try {
         $required=@('rustbar.exe','README.md','ROADMAP.md','docs/PERFORMANCE.md','scripts/report.py','docs/benchmarks/motion/motion.csv','scripts/roadmap.ps1','examples/catalog.json','examples/themes.json','examples/publisher.hex','sdk/Cargo.lock','sdk/Cargo.toml','sdk/src/lib.rs','sdk/starter/src/lib.rs','sdk/starter/Cargo.toml','sdk/pulse.wasm','sdk/build.ps1')
         $catalog=(Get-Content examples/catalog.json -Raw|ConvertFrom-Json).payload|ConvertFrom-Json
+        $required+='docs/RELEASING.md'
+        foreach($doc in 'README.md','PLUGINS.md'){
+            $images=[regex]::Matches((Get-Content $doc -Raw),'docs/screenshots/[a-z0-9-]+\.png')
+            if(!$images.Count){throw "Missing screenshots in $doc"}
+            $required+=$images.Value
+        }
         foreach ($name in $catalog.files.psobject.Properties.Name) {$required+="examples/plugins/$name"}
         foreach ($name in $required) {if (!$zip.GetEntry($name)){throw "Missing $name"}}
         $seen=@{}

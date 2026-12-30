@@ -17,7 +17,7 @@ try {
     Copy-Item examples/plugins/headroom.wasm "$plugins/headroom.wasm"
     @{old=$old;new=$new;rollback=$true}|ConvertTo-Json|Set-Content "$archive/pending.json" -Encoding utf8NoBOM
     $settings=Join-Path $profileDir 'settings.json'
-    @{language=1;tasks=@('Recovery fixture');store_receipts=@{'headroom.wasm'=$old};wasm_grants=@{'plugin/wasm:headroom'=$old}} |
+    @{language=0;tasks=@('Recovery fixture');store_receipts=@{'headroom.wasm'=$old};wasm_grants=@{'plugin/wasm:headroom'=$old}} |
         ConvertTo-Json -Depth 6|Set-Content "$profileDir/settings.good.json" -Encoding utf8NoBOM
     '{"tasks":["unfinished'|Set-Content $settings -Encoding utf8NoBOM
     $broken=(Get-FileHash $settings).Hash
@@ -34,7 +34,7 @@ try {
             $prefs=Get-Content $settings -Raw|ConvertFrom-Json
             $copies=@(Get-ChildItem $profileDir -Filter 'settings.damaged-*')
             if($copies.Count -ne 1 -or (Get-FileHash $copies[0].FullName).Hash -ne $broken){throw 'Diagnostic copy mismatch'}
-            if($prefs.language -ne 1 -or $prefs.tasks[0] -ne 'Recovery fixture'){throw 'Preferences lost'}
+            if($prefs.language -ne 0 -or $prefs.tasks[0] -ne 'Recovery fixture'){throw 'Preferences lost'}
             if($prefs.store_receipts.'headroom.wasm' -ne $new -or (Test-Path "$archive/pending.json")){throw 'Uncommitted receipt'}
             if($prefs.versions.'headroom.wasm'.Count -ne 1 -or $prefs.versions.'headroom.wasm'[0] -ne $old){throw 'Unexpected history'}
             if($prefs.wasm_grants.'plugin/wasm:headroom' -or 'plugin/wasm:headroom' -notin $prefs.disabled_plugins -or 'headroom.wasm' -notin $prefs.held_widgets){throw 'Invalid rollback state'}

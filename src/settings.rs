@@ -350,7 +350,8 @@ fn recover_settings_after_truncation_and_interrupted_writes() {
     let path = root.join("settings.json");
     let pending = path.with_extension("pending");
     let mut settings = Settings {
-        language: 1,
+        language: 0,
+        density: 2,
         tasks: vec!["saved".into()],
         ..Default::default()
     };
@@ -359,10 +360,11 @@ fn recover_settings_after_truncation_and_interrupted_writes() {
     settings.save_to(&path).unwrap();
     fs::write(&pending, b"{").unwrap();
     assert_eq!(Settings::load_from(&path).unwrap().tasks.len(), 2);
-    let broken = br#"{"language":1,"tasks":["cut"#;
+    let broken = br#"{"language":0,"tasks":["cut"#;
     fs::write(&path, broken).unwrap();
     let recovered = Settings::load_from(&path).unwrap();
-    assert_eq!(recovered.language, 1);
+    assert_eq!(recovered.language, 0);
+    assert_eq!(recovered.density, 2);
     assert_eq!(recovered.tasks, ["saved"]);
     assert!(recovered.recovery.is_some());
     assert!(Settings::load_from(&path).unwrap().recovery.is_none());

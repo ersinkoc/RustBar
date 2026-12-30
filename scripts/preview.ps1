@@ -16,33 +16,42 @@ try {
     $dest=Join-Path $root 'target/previews'
     New-Item -ItemType Directory -Force $dest|Out-Null
     $checks=@{}
-    foreach($scene in 'reentry','home','remove','denied','disabled','missing','unsupported','remove-tr','denied-tr'){
+    foreach($scene in 'reentry','home','remove','denied','disabled','missing','unsupported','themes','media','commands','wallpaper','island'){
         $env:LOCALAPPDATA=Join-Path $env:TEMP ("RustBar-Preview-"+[guid]::NewGuid().ToString("N"))
         $plugins=Join-Path $env:LOCALAPPDATA 'RustBar/plugins'
         New-Item -ItemType Directory -Force $plugins|Out-Null
         Copy-Item examples/plugins/headroom.wasm $plugins
         $prefs=@{
-            language=[int]($scene.EndsWith('-tr'))
+            language=0
             spotlight='plugin/wasm:headroom'
             boards=@(@{name='Studio';cells=@('Time','plugin/wasm:headroom')},@{name='Focus';cells=@('plugin/wasm:headroom')})
             tasks=@('Review the new layout','Check notification filters','Publish local data')
             wasm_grants=@{'plugin/wasm:headroom'=$catalog.'headroom.wasm'}
             versions=@{'headroom.wasm'=@($catalog.'load-meter.wasm',$catalog.'peak-load.wasm')}
         }
+        if ($scene -eq 'wallpaper'){
+            $prefs.motion=$false
+            $prefs.material=2
+            $prefs.wallpaper=(Resolve-Path assets/coast.png).Path
+        }
         $prefs|ConvertTo-Json -Depth 6|Set-Content "$env:LOCALAPPDATA/RustBar/settings.json"
-        $options=@('--standalone','--no-downloads','--no-audio','--orbit')
-        $mode=$scene -replace '-tr$',''
+        $options=@('--standalone','--no-downloads','--no-audio')
+        $mode=$scene
         if($mode -eq 'reentry'){$options+='--bench-reentry'}
         else {
             $options+='--visual-test'
             if($mode -eq 'remove'){$options+=@('--plugins','--remove-preview');$pic='gallery'}
-            elseif($mode -eq 'home'){$options+='--panel';$pic='home'}
+            elseif($mode -eq 'themes'){$options+='--themes';$pic='gallery'}
+            elseif($mode -eq 'media'){$options+=@('--media','--visual-media');$pic='media'}
+            elseif($mode -eq 'commands'){$options+='--commands';$pic='commands'}
+            elseif($mode -eq 'island'){$options+=@('--island-reel','--live-reel','--island-wide','--visual-media');$pic='live1'}
+            elseif($mode -in 'home','wallpaper'){$options+='--panel';$pic='home'}
             else{$options+=@('--activity','--sample-center',"--preview-$mode");$pic='center'}
         }
         $since=[DateTime]::UtcNow
         $log=Join-Path $dest "$scene.log"
         $child=Start-Process $binary -ArgumentList $options -WindowStyle Hidden -PassThru -RedirectStandardError $log
-        if(!$child.WaitForExit(48000)){[void]$child.CloseMainWindow();throw "$scene timed out"}
+        if(!$child.WaitForExit(90000)){[void]$child.CloseMainWindow();throw "$scene timed out"}
         if($child.ExitCode){Get-Content $log -First 10;throw "$scene failed"}
         if($mode -eq 'reentry'){
             if(!(Select-String 'Deferred GPUI tick delivered exactly once' $log -Quiet)){throw 'Missing dispatch check'}

@@ -1,5 +1,6 @@
 $ErrorActionPreference="Stop"
 $root=Split-Path $PSScriptRoot -Parent
+$version=& "$root/scripts/version.ps1"
 $stage=Join-Path $root "target\msix"
 $assets=Join-Path $stage Assets
 New-Item -ItemType Directory -Force $assets | Out-Null
@@ -25,5 +26,5 @@ foreach($item in @(@("StoreLogo",50),@("Icon",44),@("Tile",150))){
     $bitmap.Dispose()
 }
 $packer=Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\makeappx.exe"|Sort-Object FullName -Descending|Select-Object -First 1
-& $packer.FullName pack /o /d $stage /p "$root\target\RustBar-0.3.1-unsigned.msix"
+& $packer.FullName pack /o /d $stage /p "$root\target\RustBar-$version-unsigned.msix"
 if($LASTEXITCODE){throw "MSIX validation failed"}

@@ -16,7 +16,7 @@ Copy-Item "$root/examples/plugins/rustbar-agents.json" "$dir/rustbar-power.json"
 $hash=(Get-FileHash "$dir/headroom.wasm").Hash.ToLowerInvariant()
 $rh=(Get-FileHash "$dir/rustbar-cpu.json").Hash.ToLowerInvariant()
 $local=(Get-FileHash "$dir/rustbar-power.json").Hash
-@{automatic_updates=$true;language=1;store_receipts=@{'headroom.wasm'=$hash;'rustbar-cpu.json'=$rh;'rustbar-power.json'=$rh};wasm_grants=@{'plugin/wasm:headroom'=$hash}}|ConvertTo-Json|Set-Content -Encoding utf8 $settings
+@{automatic_updates=$true;language=0;store_receipts=@{'headroom.wasm'=$hash;'rustbar-cpu.json'=$rh;'rustbar-power.json'=$rh};wasm_grants=@{'plugin/wasm:headroom'=$hash}}|ConvertTo-Json|Set-Content -Encoding utf8 $settings
 $p=Start-Process "$root/rustbar.exe" -WindowStyle Hidden -ArgumentList '--standalone','--no-downloads','--no-audio','--plugins' -PassThru -RedirectStandardError signed-smoke.log
 try{
 for($i=0;$i -lt 35;$i++){Start-Sleep -Seconds 1;$new=Get-Content $settings -Raw|ConvertFrom-Json;if($new.catalog_revision -gt 0){break}}

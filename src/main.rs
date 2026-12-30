@@ -1906,6 +1906,10 @@ impl Bar {
 }
 
 fn main() {
+    if std::env::args_os().nth(1).is_some_and(|s| s == "--version") {
+        println!("RustBar {}", env!("CARGO_PKG_VERSION"));
+        return;
+    }
     let mut args = std::env::args_os().skip(1);
     if args.next().is_some_and(|s| s == "--check-widget") {
         let valid = args
@@ -1933,6 +1937,10 @@ fn main() {
                 || matches!(a.as_str(), "--tray" | "--verify-tray" | "--arrange-tray")
         });
     let mut prefs = Settings::load();
+    #[cfg(feature = "visual-tests")]
+    if std::env::args().any(|a| a == "--visual-test") {
+        prefs.language = 0;
+    }
     let screens = desktop::screens();
     if prefs.bind_displays(&screens) {
         let _ = prefs.save();

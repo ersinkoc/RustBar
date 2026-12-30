@@ -8,6 +8,8 @@ The [Rust SDK](sdk/README.md) includes a project generator, an allocation-free e
 
 ## Themes
 
+![Theme preview and verified publisher in the RustBar theme store](docs/screenshots/themes.png)
+
 Open **Plugins → Themes** or launch with `--themes`. Select a card for a preview, star favorites, then choose **Apply theme**. The theme sets the scene, three palette colors, material and density. **Undo** restores the previous appearance, including a custom wallpaper path. The current theme, favorites and one previous appearance are stored locally. The motion preference is preserved.
 
 The eight bundled presets work offline. **Refresh themes** fetches the signed official `examples/themes.json` catalog for this session and validates its publisher, type, increasing revision floor, identifiers, colors and bounds. Theme definitions reference bundled landscapes and cannot load code or arbitrary URLs. A custom widget repository does not replace the official theme source.
@@ -31,6 +33,8 @@ Choose **Plugins → Store → Auto-update** to opt in. RustBar checks the offic
 Data widgets refresh on the next scan. A changed WebAssembly file is installed with execution disabled. Choose **Installed → Enable** to review and authorize the new bytes. The local settings file contains installation digests, the highest accepted catalog revision and the update preference. A catalog older than that revision is rejected.
 
 ### Recovery and uninstall
+
+![Review of affected boards, permissions and backups before uninstalling a widget](docs/screenshots/remove.png)
 
 Before an update or rollback, RustBar saves the current bytes and a pending record under `.versions/<filename>/`. On restart RustBar compares the active file with the old and new digests. It finishes a matching replacement, revokes prior WebAssembly permission and keeps restored builds paused. A different local edit is left untouched. The record is cleared after the new receipt is saved or the original installation is confirmed.
 

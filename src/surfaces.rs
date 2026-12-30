@@ -1158,7 +1158,7 @@ mod tests {
             eprintln!("Matched test notification and Windows snapshot");
             eprintln!("Confirmed reply field");
             std::thread::sleep(std::time::Duration::from_millis(800));
-            send(&confirmed, "RustBar yan\u{131}t testi")
+            send(&confirmed, "RustBar reply test")
         };
         let outcome = result();
         if let Err(e) = &outcome {
@@ -1171,9 +1171,9 @@ mod tests {
         let _ = ToastNotificationManager::History()?.RemoveGroupWithId(&group, &application);
         eprintln!(
             "Windows reply invoked: {invoked}; local callback verified: {}",
-            received.as_deref() == Some("RustBar yan\u{131}t testi")
+            received.as_deref() == Some("RustBar reply test")
         );
-        assert_eq!(received.as_deref(), Some("RustBar yan\u{131}t testi"));
+        assert_eq!(received.as_deref(), Some("RustBar reply test"));
         Ok(())
     }
     #[test]

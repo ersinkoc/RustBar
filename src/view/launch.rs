@@ -322,6 +322,7 @@ impl Bar {
                             .flex_1()
                             .rounded(px(16.))
                             .border_1()
+                            .when(on, |d| d.border_2())
                             .border_color(rgb(if on { a } else { LINE }))
                             .bg(gradient(if on { tint } else { 0x1b1d30 }, 0x111422))
                             .gap(px(12.))
@@ -335,7 +336,22 @@ impl Bar {
                                     .child(bold(name, 14., TEXT).truncate())
                                     .child(label(kind, 12., if on { a } else { DIM }).truncate()),
                             )
-                            .when(on, |d| d.child(glyph("\u{e751}").text_color(rgb(a))))
+                            .when(on, |d| {
+                                d.child(
+                                    row()
+                                        .gap(px(5.))
+                                        .px(px(8.))
+                                        .h(px(26.))
+                                        .rounded(px(7.))
+                                        .bg(rgb(a))
+                                        .child(bold("Enter", 11., BG))
+                                        .child(
+                                            glyph("\u{e751}")
+                                                .text_size(px(11.))
+                                                .text_color(rgb(BG)),
+                                        ),
+                                )
+                            })
                             .on_click(cx.listener(move |s, _, _, cx| s.select_hit(hit, cx))),
                     );
                 }
