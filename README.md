@@ -124,7 +124,7 @@ Select Boards in the dashboard or launch with `--boards`. Studio and Monitor are
 - Layout saves one shared snapshot of visible, non-minimized desktop windows. Restore matches open windows by executable path and occurrence, then scales their rectangles to the available work areas. Multiple windows of the same app may change order. Missing apps are skipped. Restore affects real windows across displays.
 - A recent activity update takes over the status area for eight seconds. After that the dock prioritizes the focus timer, active playback, the pinned data plugin and CPU usage in that order.
 
-Open **Plugins** with `--plugins` or search for `/plugins` in the launcher. Install a local widget, add it to a board or pin it to the dock. See [the plugin guide](PLUGINS.md) for the bundled widgets and custom data sources.
+Open **Plugins** with `--plugins` or search for `/plugins` in the launcher. Choose **Store → Connect** to search the signed official catalog and review downloads. Enable **Auto-update** for six-hour checks on verified store installs. Updated WebAssembly widgets require approval before execution. Install a local widget, add it to a board or pin it to the dock. Drop `examples/plugins/load-meter.wasm` onto Plugins to try a WebAssembly widget. The permission screen shows the source, data inputs and SHA-256 digest. Disable the widget to revoke approval. See [the plugin guide](PLUGINS.md) for the bundled widgets and custom data sources.
 
 ## Optional taskbar mode
 

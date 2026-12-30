@@ -936,13 +936,52 @@ mod tests {
             } else {
                 None
             };
-            let target = replies(Some(&marker))?
-                .into_iter()
-                .find(|t| t.lines.iter().any(|line| line == &marker))
-                .ok_or_else(missing)?;
+            let candidates = replies(Some(&marker))?;
+            let mut matching = candidates
+                .iter()
+                .filter(|t| t.lines.iter().any(|line| line == &marker));
+            let Some(target) = matching.next() else {
+                // Diagnose missing shell UI without logging personal notification contents.
+                let api = automation()?;
+                let hosts = shell_windows();
+                let mut counts = [0usize; 5];
+                for h in &hosts {
+                    unsafe {
+                        let Ok(root) = api.ElementFromHandle(*h) else {
+                            continue;
+                        };
+                        let Ok(nodes) =
+                            root.FindAll(TreeScope_Descendants, &api.CreateTrueCondition()?)
+                        else {
+                            continue;
+                        };
+                        for i in 0..nodes.Length()?.min(1600) {
+                            let Ok(e) = nodes.GetElement(i) else { continue };
+                            let class = text(e.CurrentClassName());
+                            counts[0] += usize::from(class == "CalendarView");
+                            counts[1] += usize::from(class == "ListViewItem");
+                            counts[2] += usize::from(class == "ListViewItem" && visible(&e));
+                            counts[3] += usize::from(text(e.CurrentName()).contains(&marker));
+                            counts[4] += usize::from(
+                                e.CurrentControlType().ok() == Some(UIA_EditControlTypeId)
+                                    && visible(&e),
+                            );
+                        }
+                    }
+                }
+                eprintln!(
+                    "Shell hosts={}, reply cards={}, calendar/list/visible/fixture/edit counts={counts:?}",
+                    hosts.len(),
+                    candidates.len()
+                );
+                return Err(missing());
+            };
+            if matching.next().is_some() {
+                return Err(missing());
+            }
             eprintln!("Matched test notification");
             std::thread::sleep(std::time::Duration::from_millis(800));
-            let confirmed = prepare(&target)?;
+            let confirmed = prepare(target)?;
             eprintln!("Confirmed reply field");
             std::thread::sleep(std::time::Duration::from_millis(800));
             send(&confirmed, "RustBar yan\u{131}t testi")

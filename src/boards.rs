@@ -181,6 +181,8 @@ pub fn scan() -> (Catalog, usize) {
 pub struct Workspace {
     pub index: usize,
     pub undo: Option<(usize, Board)>,
+    pub store: crate::store::Store,
+    pub hashes: crate::extensions::Grants,
     pub gallery_filter: usize,
     pub gallery_status: Option<&'static str>,
     pub insert: Option<usize>,

@@ -1,11 +1,15 @@
 use super::*;
 use crate::{boards, plugins};
 impl Bar {
-    pub(super) fn gallery(&self, cx: &mut Context<Self>) -> Div {
+    pub(super) fn gallery(&self, width: f32, cx: &mut Context<Self>) -> Div {
         let (a, b, tint) = self.colors();
         let catalog = &self.workspace.catalog;
         let filter = self.workspace.gallery_filter;
-        let title = self.tr("Plugin library");
+        let title = self.tr(if filter == 3 {
+            "Widget store"
+        } else {
+            "Plugin library"
+        });
         let top = self.landscape().h(px(113.)).flex_shrink_0().child(
             row()
                 .relative()
@@ -18,7 +22,11 @@ impl Bar {
                         .gap(px(6.))
                         .child(bold(title, 26., TEXT))
                         .child(label(
-                            self.tr("Drop a JSON plugin here to install it"),
+                            self.tr(if filter == 3 {
+                                "Find new widgets for your desktop"
+                            } else {
+                                "Drop a JSON or WebAssembly widget here"
+                            }),
                             13.,
                             TEXT,
                         )),
@@ -61,9 +69,17 @@ impl Bar {
                         .on_click(cx.listener(|s, _, _, cx| s.navigate(4, cx))),
                 ),
         );
+        if let Some(r) = &self.workspace.store.review {
+            return col()
+                .size_full()
+                .gap(px(12.))
+                .child(top)
+                .child(self.permissions(r, cx));
+        }
         let mut tabs = row().h(px(36.)).gap(px(7.)).flex_shrink_0();
         for (i, key, n) in [
             (0, "Discover", plugins::PACKS.len()),
+            (3, "Store", self.workspace.store.items.len()),
             (
                 1,
                 "Installed",
@@ -126,6 +142,17 @@ impl Bar {
                     DIM
                 },
             ));
+        if filter == 3 {
+            return col()
+                .size_full()
+                .gap(px(10.))
+                .child(top)
+                .child(tabs)
+                .when_some(self.workspace.gallery_status, |r, msg| {
+                    r.child(label(self.tr(msg), 12., b))
+                })
+                .child(self.online(width, cx));
+        }
         let mut items = Vec::new();
         if filter == 0 {
             for (index, (id, data)) in plugins::PACKS.iter().enumerate() {
@@ -209,7 +236,9 @@ impl Bar {
                     .unwrap_or(i % 6);
                 let ink = [0x86e5dc, 0x88c8ff, 0xd1afff, 0x95e7a5, 0xffbd91, 0xf6a3c6][style];
                 let base = [0x10363d, 0x172f51, 0x32244d, 0x173b34, 0x402a2b, 0x3e223c][style];
-                let off = self.prefs.disabled_plugins.contains(key);
+                let wasm = self.workspace.hashes.get(key);
+                let off = self.prefs.disabled_plugins.contains(key)
+                    || wasm.is_some_and(|h| self.prefs.wasm_grants.get(key) != Some(h));
                 let spotlight = self.prefs.spotlight.as_ref() == Some(key);
                 let mut buttons = row().gap(px(6.)).h(px(30.)).flex_shrink_0();
                 if let Some(idx) = *install {
@@ -281,6 +310,33 @@ impl Bar {
                                     TEXT,
                                 ))
                                 .on_click(cx.listener(move |s, _, _, cx| {
+                                    if let Some(id) = toggle.strip_prefix("plugin/wasm:") {
+                                        if off {
+                                            if let Some(dir) = boards::folder() {
+                                                match crate::store::local(
+                                                    &dir.join(format!("{id}.wasm")),
+                                                ) {
+                                                    Ok(mut r) => {
+                                                        r.existing = true;
+                                                        let name = format!("{id}.wasm");
+                                                        if s.prefs.store_receipts.get(&name)
+                                                            == Some(&crate::extensions::digest(
+                                                                &r.data,
+                                                            ))
+                                                        {
+                                                            r.source =
+                                                                crate::publisher::OFFICIAL.into();
+                                                        }
+                                                        s.workspace.store.review = Some(r)
+                                                    }
+                                                    Err(e) => s.workspace.gallery_status = Some(e),
+                                                }
+                                            }
+                                            cx.notify();
+                                            return;
+                                        }
+                                        s.prefs.wasm_grants.remove(&toggle);
+                                    }
                                     s.prefs.disabled_plugins.retain(|k| *k != toggle);
                                     if !off {
                                         s.prefs.disabled_plugins.push(toggle.clone());
@@ -333,6 +389,8 @@ impl Bar {
                                 .child(label(
                                     if off {
                                         self.tr("Disabled").to_string()
+                                    } else if wasm.is_some() {
+                                        "WASM".into()
                                     } else {
                                         format!("v{}", p.version)
                                     },

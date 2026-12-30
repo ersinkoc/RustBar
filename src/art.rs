@@ -700,3 +700,143 @@ pub fn source_ring(counts: [usize; 3], colors: [u32; 3]) -> impl IntoElement {
     .absolute()
     .inset_0()
 }
+
+/// Each pair of radial strokes encodes one byte of the reviewed file digest.
+pub fn fingerprint(hash: &str, ink: u32, motion: bool) -> impl IntoElement {
+    let values: Vec<_> = hash.chars().filter_map(|c| c.to_digit(16)).collect();
+    let layer = move |phase: f32| {
+        let values = values.clone();
+        canvas(
+            |_, _, _| (),
+            move |bounds, _, window, _| {
+                use std::f32::consts::TAU;
+                let width = f32::from(bounds.size.width);
+                if width < 840. {
+                    return;
+                }
+                let center = bounds.center() + point(px(width * 0.302), px(-7.));
+                let polar = |t: f32, r: f32| {
+                    center + point(px((t * TAU).cos() * r), px((t * TAU).sin() * r))
+                };
+                for (i, &v) in values.iter().enumerate() {
+                    let t = i as f32 / 64. - 0.25;
+                    let pulse = ((phase - t) * TAU).cos().max(0.).powi(8);
+                    let mut path = PathBuilder::stroke(px(4.));
+                    path.move_to(polar(t, 81.));
+                    path.line_to(polar(t, 88. + v as f32 * 2.9));
+                    if let Ok(p) = path.build() {
+                        window.paint_path(p, rgba((ink << 8) | (90. + pulse * 165.) as u32))
+                    }
+                }
+                for (r, alpha) in [(56., 185), (71., 63), (141., 55), (148., 22)] {
+                    let mut line = PathBuilder::stroke(px(1.));
+                    line.move_to(polar(0., r));
+                    for i in 1..=128 {
+                        line.line_to(polar(i as f32 / 128., r))
+                    }
+                    if let Ok(p) = line.build() {
+                        window.paint_path(p, rgba((ink << 8) | alpha))
+                    }
+                }
+                for n in 0..3 {
+                    let mut segment = PathBuilder::stroke(px(2.5));
+                    let a = phase + n as f32 / 3.;
+                    segment.move_to(polar(a, 65.));
+                    for i in 1..=14 {
+                        segment.line_to(polar(a + i as f32 / 90., 65.))
+                    }
+                    if let Ok(p) = segment.build() {
+                        window.paint_path(p, rgb(0x84f6de))
+                    }
+                }
+                let mut cube = PathBuilder::stroke(px(2.));
+                cube.move_to(polar(-0.25, 34.));
+                for i in 1..=6 {
+                    cube.line_to(polar(i as f32 / 6. - 0.25, 34.))
+                }
+                for i in [1, 3, 5] {
+                    cube.move_to(center);
+                    cube.line_to(polar(i as f32 / 6. - 0.25, 34.))
+                }
+                if let Ok(p) = cube.build() {
+                    window.paint_path(p, rgb(ink))
+                }
+            },
+        )
+        .absolute()
+        .inset_0()
+    };
+    let background = div().inset_0().absolute();
+    if motion {
+        background
+            .with_animation(
+                "digest-pulse",
+                Animation::new(std::time::Duration::from_secs(8)).repeat(),
+                move |div, t| div.child(layer(t)),
+            )
+            .into_any_element()
+    } else {
+        background.child(layer(0.)).into_any_element()
+    }
+}
+
+/// Project a rotating torus, helix or twisted ring into the executable card.
+pub fn sculpture(ink: u32, kind: usize, motion: bool) -> impl IntoElement {
+    let draw = move |phase: f32| {
+        canvas(
+            |_, _, _| (),
+            move |bounds, _, window, _| {
+                use std::f32::consts::TAU;
+                let center =
+                    bounds.center() + point(px(f32::from(bounds.size.width) * 0.33), px(0.));
+                for i in 0..42 {
+                    let u = TAU * i as f32 / 42.;
+                    let angle = u + phase * TAU;
+                    let mut path = PathBuilder::stroke(px(1.05));
+                    for j in 0..=48 {
+                        let t = TAU * j as f32 / 48.;
+                        let radius = match kind % 3 {
+                            0 => 30. + 10. * t.cos(),
+                            1 => 23. + 13. * (t + 2. * u).cos(),
+                            _ => 30. + 10. * (u * 3.).sin() + 6. * t.cos(),
+                        };
+                        let z = match kind % 3 {
+                            0 => 11. * t.sin() + 7. * (3. * u).cos(),
+                            1 => 13. * t.sin() + 14. * (u * 2.).sin(),
+                            _ => 8. * t.sin() + 11. * (u * 3.).cos(),
+                        };
+                        let x = radius * angle.cos();
+                        let y = radius * angle.sin();
+                        let p = center
+                            + point(
+                                px(0.84 * x - 0.46 * y + 0.4 * z),
+                                px(0.45 * x + 0.59 * y - 0.77 * z),
+                            );
+                        if j == 0 {
+                            path.move_to(p)
+                        } else {
+                            path.line_to(p)
+                        }
+                    }
+                    if let Ok(p) = path.build() {
+                        window.paint_path(p, rgba((ink << 8) | (108. + 68. * angle.sin()) as u32))
+                    }
+                }
+            },
+        )
+        .absolute()
+        .inset_0()
+    };
+    let layer = div().absolute().inset_0();
+    if motion {
+        layer
+            .with_animation(
+                ("wasm-mesh", kind),
+                Animation::new(std::time::Duration::from_secs(8)).repeat(),
+                move |div, t| div.child(draw(t)),
+            )
+            .into_any_element()
+    } else {
+        layer.child(draw(0.)).into_any_element()
+    }
+}

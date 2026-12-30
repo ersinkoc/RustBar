@@ -204,3 +204,99 @@ pub fn activate(app: &str) -> bool {
             .is_ok()
     }
 }
+
+#[cfg(any(test, feature = "visual-tests"))]
+pub fn center_fixture() -> Result<Vec<Notice>> {
+    use windows::{
+        Data::Xml::Dom::XmlDocument,
+        UI::Notifications::{ToastNotification, ToastNotificationManager as Manager},
+    };
+    let _apt = Apartment::enter()?;
+    let id = std::env::var("RUSTBAR_TOAST_FIXTURE").expect("Use packaging/test-center.ps1");
+    assert!(
+        id.strip_prefix("RustBar.LocalTest.")
+            .is_some_and(|s| s.len() == 32 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+    );
+    let application = HSTRING::from(&id);
+    let group = HSTRING::from("rustbar-center");
+    let sender = Manager::CreateToastNotifierWithId(&application)?;
+    let history = Manager::History()?;
+    let check = || -> Result<Vec<Notice>> {
+        for (i, text) in [
+            "Notification delivery confirmed",
+            "Workspace synchronized",
+            "Plugin validation complete",
+            "Review the new board layout",
+        ]
+        .iter()
+        .enumerate()
+        {
+            let xml = XmlDocument::new()?;
+            xml.LoadXml(&HSTRING::from(format!(r#"<toast><visual><binding template="ToastGeneric"><text>RustBar</text><text>{text}</text></binding></visual><audio silent="true"/></toast>"#)))?;
+            let toast = ToastNotification::CreateToastNotification(&xml)?;
+            toast.SetSuppressPopup(true)?;
+            toast.SetGroup(&group)?;
+            toast.SetTag(&HSTRING::from(format!("test{i}")))?;
+            sender.Show(&toast)?;
+        }
+        let read = || -> Result<Vec<Notice>> {
+            Ok(notices(None)?
+                .into_iter()
+                .filter(|n| n.app_id == id)
+                .collect())
+        };
+        let mut rows = vec![];
+        for _ in 0..15 {
+            std::thread::sleep(std::time::Duration::from_millis(250));
+            rows = read()?;
+            if rows.len() == 4 {
+                break;
+            }
+        }
+        if rows.len() != 4 {
+            return Err(windows::core::Error::from(
+                windows::Win32::Foundation::E_FAIL,
+            ));
+        }
+        let key = rows[0].identity();
+        let mut stale = key.clone();
+        stale.created += 1;
+        if notices(Some(stale)).is_ok() || read()?.len() != 4 {
+            return Err(windows::core::Error::from(
+                windows::Win32::Foundation::E_FAIL,
+            ));
+        }
+        let _ = notices(Some(key.clone()))?;
+        for _ in 0..12 {
+            let rows = read()?;
+            if rows.len() == 3
+                && rows
+                    .iter()
+                    .all(|n| n.identity() != key && n.message.contains("RustBar"))
+            {
+                eprintln!(
+                    "Windows toast check passed: 4 received, stale dismissal refused, 1 dismissed, 3 retained"
+                );
+                return Ok(rows);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(150))
+        }
+        Err(windows::core::Error::from(
+            windows::Win32::Foundation::E_FAIL,
+        ))
+    };
+    let result = check();
+    history.RemoveGroupWithId(&group, &application)?;
+    result
+}
+#[test]
+#[ignore = "Uses a disposable Windows notification registration"]
+fn real_notification_center() {
+    let rows = center_fixture().unwrap();
+    let mut center = crate::center::Center::default();
+    assert!(center.accepts(&rows[0], "rustbar"));
+    center.defer(rows[0].identity(), std::time::Instant::now());
+    assert!(!center.accepts(&rows[0], ""));
+    center.later = true;
+    assert!(center.accepts(&rows[0], ""));
+}

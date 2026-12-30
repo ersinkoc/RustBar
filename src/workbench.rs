@@ -511,6 +511,17 @@ impl Bar {
     pub fn drop_paths(&mut self, paths: &ExternalPaths, cx: &mut Context<Self>) {
         if self.tab == 14 {
             if let Some(path) = paths.paths().first() {
+                if path.extension().is_some_and(|e| e == "wasm") {
+                    match crate::store::local(path) {
+                        Ok(r) => {
+                            self.workspace.store.review = Some(r);
+                            self.workspace.gallery_status = None;
+                        }
+                        Err(e) => self.workspace.gallery_status = Some(e),
+                    }
+                    cx.notify();
+                    return;
+                }
                 let result = crate::plugins::import(path);
                 self.plugin_result(result);
                 self.workspace.gallery_filter = 1;

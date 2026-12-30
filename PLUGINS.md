@@ -1,6 +1,37 @@
-# RustBar data plugins
+# RustBar plugins
 
-A plugin is a small JSON document supplied by a local producer. RustBar renders the current snapshot and can dispatch a built-in action. RustBar never starts the producer itself. A producer can be a build step, a scheduled script or an application that exports local state.
+A data plugin is a small JSON document supplied by a local producer. RustBar renders the current snapshot and can dispatch a built-in action. RustBar never starts the producer itself. A producer can be a build step, a scheduled script or an application that exports local state.
+
+## Online store
+
+Open **Plugins → Store → Connect** to list the public catalog. **Review** downloads a selected file into memory. Check the source, filename, permissions and SHA-256 digest before installing. Cancel discards the pending download. The digest identifies the reviewed bytes. The official catalog requires a valid publisher signature and a matching digest for every download. A fresh install never overwrites an existing file. Click **Installed** to manage a local copy. To remove a widget, disable it first, remove it from boards and delete its file using **Open plugins folder**.
+
+The default source is the public GitHub repository `ersinkoc/RustBar`. To use another publisher, set `RUSTBAR_STORE` to `owner/repository` before starting RustBar. Use letters, digits, hyphens and underscores in each part. Publish regular lowercase `.json` or `.wasm` files in `examples/plugins` on the main branch. Custom catalogs are marked unsigned and support manual installation only. The client lists up to 64 matching files from these catalogs via api.github.com and fetches selected files from raw.githubusercontent.com. Requests use Windows curl with a nine-second timeout, no redirects and a 128 KiB response limit including the catalog. Public GitHub rate limits apply. The store operates independently of connected services.
+
+## Signed updates
+
+Choose **Plugins → Store → Auto-update** to opt in. RustBar checks the official catalog when enabled, when you refresh, and at startup and every six hours while it has managed installations. The initial setting is off. Only files installed through the verified store receive update receipts. Bundled, manually copied and third-party files stay independent. The client skips missing files, modified copies and links. It writes each verified replacement to a temporary file in the same directory and renames it after checking the installed bytes again.
+
+Data widgets refresh on the next scan. A changed WebAssembly file is installed with execution disabled. Choose **Installed → Enable** to review and authorize the new bytes. The local settings file contains installation digests, the highest accepted catalog revision and the update preference. A catalog older than that revision is rejected.
+
+### Publisher workflow
+
+The official catalog is `examples/catalog.json`. Its envelope contains a UTF-8 payload string and a hexadecimal P1363 ECDSA P-256 signature over the exact payload bytes with SHA-256. The payload binds the repository, increasing revision and filenames to SHA-256 digests. The public key from `examples/publisher.hex` is compiled into the application. The network cannot replace this trust anchor. Verification authenticates the signing key, not the behavior of a widget.
+
+After reviewing the files, run `./packaging/sign-catalog.ps1 -Revision N` with PowerShell 7 on the signing account. Set N to a higher catalog revision. Publish the catalog and widgets together. JSON is hashed as UTF-8 with LF line endings. The application version is independent. The signing key named `RustBar.PluginPublisher.P256` stays in the current user's Windows CNG key store with export disabled. The initialization switch is for a new publisher only. Losing that key requires distributing a new trust anchor in an application build.
+
+## Executable widgets
+
+The store offers **Free memory** (available RAM percentage), **Load meter** (mean CPU and memory utilization) and **Peak load** (the larger of CPU and memory utilization). Each example ships with matching WAT source.
+
+Drop `examples/plugins/load-meter.wasm` onto **Plugins**, review the permissions and choose **Allow and run**. Select **Installed** to pin the computed CPU and memory average or add it to a board. The matching source is `examples/load-meter.wat`. The module is interpreted by wasmi. No native executable, WASI, filesystem, network or shell imports are exposed.
+
+Approval is recorded in local settings for a specific widget ID and SHA-256 digest. Changed bytes require another review. **Disable** revokes approval. Copying a new file into the plugins directory alone grants no permission. Each approved widget runs in a fresh instance on the background catalog refresh, typically every two seconds, even when the panel is closed.
+
+- Provide a binary WebAssembly module of at most 128 KiB without imports. Export linear memory as `memory` and a function `render(i64, i32, i32) -> i32`.
+- Inputs are Unix time in seconds, CPU percentage (−1 when unavailable) and memory percentage.
+- Write a UTF-8 format 1 snapshot at memory offset zero and return its byte length from 1 through 16,384. Omit actions and sources. The host checks the same field bounds as for JSON data.
+- The runtime allows 2 MiB of linear memory, one table with up to 1,024 entries and 200,000 fuel units per invocation including initialization. Traps or invalid output produce an error card.
 
 ## Browse and install
 

@@ -4,6 +4,7 @@ mod center;
 mod desktop;
 mod downloads;
 mod dynamics;
+mod extensions;
 mod groups;
 mod i18n;
 mod launcher;
@@ -12,8 +13,10 @@ mod meter;
 mod model;
 mod overflow;
 mod plugins;
+mod publisher;
 mod settings;
 mod shell;
+mod store;
 mod surfaces;
 mod taskbar;
 mod tray_catalog;
@@ -197,10 +200,20 @@ impl Bar {
             let mut refresh = true;
             let executor = cx.background_executor().clone();
             loop {
+                let Ok(grants) = this.read_with(cx, |bar, _| bar.prefs.wasm_grants.clone()) else {
+                    break;
+                };
                 let (next, snapshot, plugins) = executor
                     .spawn(async move {
                         let snapshot = monitor.read();
-                        (monitor, snapshot, refresh.then(boards::scan))
+                        let plugins = refresh.then(|| {
+                            extensions::scan(
+                                &grants,
+                                snapshot.usage.map_or(-1, i32::from),
+                                snapshot.ram as i32,
+                            )
+                        });
+                        (monitor, snapshot, plugins)
                     })
                     .await;
                 monitor = next;
@@ -219,7 +232,14 @@ impl Bar {
                             }
                             bar.read_tray(None, cx);
                         }
-                        if let Some((catalog, invalid)) = plugins {
+                        if let Some(extensions::Scan {
+                            catalog,
+                            invalid,
+                            hashes,
+                        }) = plugins
+                        {
+                            bar.workspace.hashes = hashes;
+                            bar.tick_store(cx);
                             bar.workspace.catalog = catalog;
                             bar.workspace.catalog.extend(bar.tools.feeds.clone());
                             bar.tools.launched += 1;
@@ -483,7 +503,41 @@ impl Bar {
                     }
                     cx.notify()
                 });
-                if std::env::args().any(|a| a == "--sample-center") {
+                if std::env::args().any(|a| a == "--online-preview") {
+                    let (items, index) = cx
+                        .background_executor()
+                        .spawn(async { store::list(0) })
+                        .await
+                        .expect("Public catalog");
+                    let _ = this.update_in(cx, |s, _, cx| {
+                        s.workspace.gallery_filter = 3;
+                        s.workspace.store.items = items;
+                        s.workspace.store.index = index;
+                        s.workspace.store.connected = true;
+                        cx.notify()
+                    });
+                }
+                if std::env::args().any(|a| a == "--wasm-preview") {
+                    let r = store::local(std::path::Path::new("examples/plugins/load-meter.wasm"))
+                        .unwrap();
+                    let _ = this.update_in(cx, |s, _, cx| {
+                        s.workspace.store.review = Some(r);
+                        cx.notify()
+                    });
+                }
+                if std::env::args().any(|a| a == "--native-center") {
+                    let rows = cx
+                        .background_executor()
+                        .spawn(async { integrations::center_fixture() })
+                        .await
+                        .expect("Windows notification fixture");
+                    let _ = this.update_in(cx, |s, _, cx| {
+                        s.tools.notices = rows;
+                        s.tools.status = "Windows  /  RustBar Studio".into();
+                        s.tools.center.open = Some(s.tools.notices[0].identity());
+                        cx.notify()
+                    });
+                } else if std::env::args().any(|a| a == "--sample-center") {
                     let _ = this.update_in(cx, |s, _, cx| {
                         s.tools.notices = [
                             ("Atlas", "Project exports are ready to review."),
@@ -919,7 +973,10 @@ impl Bar {
                                 || (s.tab == 3 && s.query == "/")
                                 || (s.tab == 13 && !s.tools.sample_windows.is_empty())
                                 || matches!(s.tab, 4 | 5 | 14)
-                                || (s.tab == 1 && std::env::args().any(|a| a == "--sample-center"))
+                                || (s.tab == 1
+                                    && std::env::args().any(|a| {
+                                        matches!(a.as_str(), "--sample-center" | "--native-center")
+                                    }))
                                 || (matches!(s.tab, 9 | 12) && !s.auto_tray && !s.local_icons))
                     {
                         if !s.expanded && !s.tools.tucked {
@@ -1359,6 +1416,7 @@ impl Bar {
         self.tools.clips.clear();
         self.tools.notices.clear();
         self.tools.center.leave();
+        self.workspace.store.review = None;
         self.tools.clip_epoch += 1;
         let resize = matches!(self.tab, 11 | 12) != matches!(index, 11 | 12);
         self.tab = index;
@@ -1396,6 +1454,7 @@ impl Bar {
         self.tools.clips.clear();
         self.tools.notices.clear();
         self.tools.center.leave();
+        self.workspace.store.review = None;
         self.tools.clip_epoch += 1;
         self.tools.arranging = false;
         self.tools.audit_visible = false;

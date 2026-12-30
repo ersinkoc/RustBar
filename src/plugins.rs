@@ -35,18 +35,27 @@ pub const PACKS: [(&str, &[u8]); 6] = [
     ),
 ];
 
-fn create(dir: &Path, id: &str, data: &[u8]) -> Result<(String, Plugin), &'static str> {
-    if id.is_empty()
-        || id.len() > 80
-        || !id
+pub fn valid_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 80
+        && id
             .bytes()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
-    {
+}
+fn create(dir: &Path, id: &str, data: &[u8]) -> Result<(String, Plugin), &'static str> {
+    if !valid_id(id) {
         return Err("Invalid plugin name");
     }
     let plugin = boards::parse(data).ok_or("Invalid plugin")?;
+    save_file(dir, id, "json", data)?;
+    Ok((format!("plugin/{id}"), plugin))
+}
+pub fn save_file(dir: &Path, id: &str, ext: &str, data: &[u8]) -> Result<(), &'static str> {
+    if !valid_id(id) || !matches!(ext, "json" | "wasm") {
+        return Err("Invalid plugin name");
+    }
     std::fs::create_dir_all(dir).map_err(|_| "Install failed")?;
-    let file = dir.join(format!("{id}.json"));
+    let file = dir.join(format!("{id}.{ext}"));
     let mut output = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -63,7 +72,7 @@ fn create(dir: &Path, id: &str, data: &[u8]) -> Result<(String, Plugin), &'stati
         let _ = std::fs::remove_file(file);
         return Err("Install failed");
     }
-    Ok((format!("plugin/{id}"), plugin))
+    Ok(())
 }
 
 pub fn import(path: &Path) -> Result<(String, Plugin), &'static str> {

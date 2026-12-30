@@ -111,7 +111,48 @@ impl Bar {
                         }),
                 ),
         );
-        let mut rail = col().w(px(224.)).flex_shrink_0().gap(px(6.));
+        let total = count + later;
+        let mut rail = col().w(px(224.)).flex_shrink_0().gap(px(6.)).child(
+            card()
+                .relative()
+                .overflow_hidden()
+                .h(px(83.))
+                .flex_shrink_0()
+                .justify_center()
+                .bg(gradient(0x28213d, 0x151b32))
+                .child(crate::art::contours(b, 1))
+                .child(
+                    row()
+                        .px(px(11.))
+                        .gap(px(10.))
+                        .child(
+                            row()
+                                .relative()
+                                .size(px(58.))
+                                .justify_center()
+                                .child(crate::art::source_ring(
+                                    [
+                                        self.tools.notices.len() - later,
+                                        later,
+                                        self.notifications.len(),
+                                    ],
+                                    [a, IRIS, 0x70e2cc],
+                                ))
+                                .child(bold(total.to_string(), 19., TEXT)),
+                        )
+                        .child(
+                            col()
+                                .flex_1()
+                                .gap(px(6.))
+                                .child(bold(self.tr("Alert distribution"), 12., TEXT).truncate())
+                                .child(label(
+                                    format!("{}  /  {}", sources.len(), self.tr("Sources")),
+                                    12.,
+                                    DIM,
+                                )),
+                        ),
+                ),
+        );
         for (i, key, code, number) in [
             (0, "Inbox", "\u{e715}", count),
             (1, "Later", "\u{e823}", later),
@@ -278,6 +319,18 @@ impl Bar {
                 });
                 let expanded = state.open.as_ref() == Some(&key);
                 let open = key.clone();
+                let elapsed = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_secs() as i64
+                    + 11644473600
+                    - n.created / 10_000_000;
+                let age = match elapsed {
+                    ..60 => self.tr("Just now").to_owned(),
+                    60..3600 => format!("{} {}", elapsed / 60, self.tr("min")),
+                    3600..86400 => format!("{} {}", elapsed / 3600, self.tr("hr")),
+                    _ => format!("{} {}", elapsed / 86400, self.tr("day")),
+                };
                 let mut tile = row()
                     .relative()
                     .gap(px(10.))
@@ -287,8 +340,12 @@ impl Bar {
                     .flex_shrink_0()
                     .rounded(px(14.))
                     .border_1()
-                    .border_color(rgba((ink << 8) | 46))
-                    .bg(gradient(0x20243a, 0x101421))
+                    .border_color(rgba((ink << 8) | if expanded { 140 } else { 46 }))
+                    .bg(gradient(
+                        if expanded { 0x432e40 } else { 0x20243a },
+                        0x101421,
+                    ))
+                    .when(expanded, |r| r.child(crate::art::contours(ink, i)))
                     .child(
                         row()
                             .size(px(31.))
@@ -307,13 +364,29 @@ impl Bar {
                             .text_size(px(14.))
                             .text_color(rgb(TEXT))
                             .when(!expanded, |d| d.truncate())
-                            .child(n.message.clone())
+                            .child(if expanded {
+                                let (title, detail) =
+                                    n.message.split_once("  ·  ").unwrap_or((&n.message, ""));
+                                col()
+                                    .gap(px(5.))
+                                    .py(px(8.))
+                                    .child(bold(title.to_string(), 16., ink))
+                                    .child(detail.to_string())
+                                    .into_any_element()
+                            } else {
+                                div().truncate().child(n.message.clone()).into_any_element()
+                            })
                             .on_click(cx.listener(move |s, _, _, cx| {
                                 s.tools.center.open =
                                     if expanded { None } else { Some(open.clone()) };
                                 cx.notify()
                             })),
                     )
+                    .child(label(
+                        if n.created > 0 { age } else { String::new() },
+                        11.,
+                        DIM,
+                    ))
                     .child(
                         button(("defer-notice", id))
                             .when_some(wait, |d, m| d.child(label(format!("{m}m"), 11., DIM)))

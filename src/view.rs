@@ -12,6 +12,7 @@ mod live;
 mod motion;
 mod overview;
 mod pocket;
+mod store;
 mod studio;
 mod surfaces;
 mod turntable;
@@ -1383,7 +1384,7 @@ impl Bar {
             2 => self.settings(cx),
             3 => self.launcher(cx),
             4 => self.board(width, cx),
-            14 => self.gallery(cx),
+            14 => self.gallery(width, cx),
             5 => self.home(cx),
             6 => self.shelf(cx),
             7 => self.dev(cx),
