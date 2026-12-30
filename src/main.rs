@@ -16,6 +16,7 @@ mod plugins;
 mod publisher;
 mod settings;
 mod shell;
+mod signals;
 mod store;
 mod surfaces;
 mod taskbar;
@@ -101,6 +102,7 @@ impl Bar {
             });
         })
         .detach();
+        signals::watch(cx);
         let (media, updates) = media::start();
         cx.spawn(async move |this, cx| {
             let mut animate = false;
@@ -127,6 +129,24 @@ impl Bar {
                         {
                             s.close_island();
                             cx.notify()
+                        }
+                        if let Some((key, start)) = &s.tools.hover
+                            && start.elapsed().as_millis() >= 480
+                        {
+                            let key = key.clone();
+                            s.tools.hover = None;
+                            if !s.expanded
+                                && !s.tools.tucked
+                                && s.prefs.hover_peek
+                                && (s.tools.island.page.is_none()
+                                    || s.tools.island.transient.is_some()
+                                        && s.tools.island.group.as_ref() != Some(&key))
+                                && s.tools.groups.members.contains_key(&key)
+                            {
+                                s.peek_group(key, cx);
+                                s.tools.island.transient =
+                                    Some(Instant::now() + Duration::from_secs(5))
+                            }
                         }
                         s.update_visibility(cx);
                         animate = !s.tools.tucked && s.animate_levels();
@@ -292,6 +312,19 @@ impl Bar {
                             bar.state.tasks = groups::samples();
                         }
                         bar.tools.groups.refresh(&bar.state.tasks);
+                        if let Some(order) = bar.prefs.group_orders.get(&bar.dock_screen()) {
+                            bar.tools.groups.restore(order)
+                        }
+                        if bar
+                            .tools
+                            .island
+                            .group
+                            .as_ref()
+                            .is_some_and(|k| !bar.tools.groups.members.contains_key(k))
+                        {
+                            bar.tools.island.group = None;
+                            bar.tools.island.offset = 0;
+                        }
                         bar.refresh_local_widgets();
                         if bar.tab == 1
                             && bar.expanded
@@ -437,7 +470,7 @@ impl Bar {
             "--island-downloads" => Some(dynamics::Activity::Downloads),
             "--island-agents" => Some(dynamics::Activity::Agents),
             "--island-power" => Some(dynamics::Activity::Power),
-            "--island-live" => Some(dynamics::Activity::Live),
+            "--island-wide" | "--island-live" => Some(dynamics::Activity::Live),
             _ => None,
         });
         if !expanded && (initial_activity.is_some() || std::env::args().any(|a| a == "--island")) {
@@ -449,7 +482,10 @@ impl Bar {
                     if !s.expanded && s.tools.island.page.is_none() {
                         s.toggle_island();
                         if let Some(page) = initial_activity {
-                            s.select_live_activity(page)
+                            s.select_live_activity(page);
+                            if std::env::args().any(|a| a == "--island-wide") {
+                                s.size_island(true)
+                            }
                         }
                         cx.notify()
                     }
@@ -619,6 +655,19 @@ impl Bar {
                             {
                                 return false;
                             }
+                            if s.tools.island.wide {
+                                s.tools.island.pane = [0, 1, 2, 1, 0, 2, 0, 0][frame / 48];
+                                s.tools.island.offset = usize::from((192..336).contains(&frame));
+
+                                s.tools.light.target = 300. * (frame as f32 / 40.).sin();
+                                s.tools.signals = signals::Signals {
+                                    sampled: true,
+                                    mic: Some(false),
+                                    camera: Some(false),
+                                    connected: 2,
+                                    copy: Some((frame / 5 + 12) as u32),
+                                };
+                            }
                             s.tools.demo_frame = frame;
                             s.track.elapsed = 102 + frame as u64 / 24;
                             if live {
@@ -628,9 +677,9 @@ impl Bar {
                                         Activity::Downloads,
                                         Activity::Power,
                                         Activity::Agents,
-                                        Activity::Live,
-                                        Activity::Power,
-                                        Activity::Agents,
+                                        Activity::Media,
+                                        Activity::Focus,
+                                        Activity::System,
                                         Activity::Live,
                                     ][frame / 48],
                                 );
@@ -1175,6 +1224,12 @@ impl Bar {
         if let Some(page) = self.tools.island.page {
             match key.key.as_str() {
                 "escape" => self.close_island(),
+                "up" | "down" => self.size_island((key.key == "down") == self.top),
+                "tab" => {
+                    self.tools.island.pane = (self.tools.island.pane + 1) % 3;
+                    self.size_island(true)
+                }
+                "pageup" | "pagedown" => self.page_peek(key.key == "pagedown"),
                 "left" | "right" => self.select_live_activity(page.next(key.key == "right")),
                 _ => return,
             }
@@ -1549,7 +1604,15 @@ impl Bar {
             cx.notify()
         }
     }
+    fn dock_screen(&self) -> usize {
+        if self.takeover.is_some() {
+            0
+        } else {
+            self.prefs.screen
+        }
+    }
     fn place(&self) {
+        desktop::WIDE.set(self.tools.island.wide);
         desktop::ISLAND.set(self.tools.island.page.map(|_| self.top));
         desktop::TUCKED.set(self.tools.tucked && self.takeover.is_none() && !self.expanded);
         desktop::GLANCE.set(self.expanded && matches!(self.tab, 11 | 12));
@@ -1619,6 +1682,9 @@ impl Bar {
         }
     }
     fn switch(&mut self, id: isize) {
+        if self.tools.island.group.is_some() {
+            self.close_island()
+        }
         if let Some(task) = self.state.tasks.iter().find(|t| t.id == id) {
             self.error = !desktop::select(task);
             if self.error {

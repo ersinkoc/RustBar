@@ -11,6 +11,7 @@ Extract the portable archive and open `rustbar.exe`. Select the RustBar mark on 
 .\rustbar.exe --overview
 .\rustbar.exe --island --no-audio
 .\rustbar.exe --island-live
+.\rustbar.exe --island-wide
 .\rustbar.exe --island-downloads
 .\rustbar.exe --island-power
 .\rustbar.exe --island-agents
@@ -49,7 +50,7 @@ On displays with at least 850 logical pixels of dock space, RustBar uses three r
 
 ### Activity Island
 
-Click the dock status or launch with --island. The capsule opens above a bottom dock or below a top dock. The status button toggles it. The close button and Escape dismiss it. The arrow keys cycle when RustBar has keyboard focus. The open button goes to the full view for the selected activity. Gaps around the panel pass pointer input through to the desktop.
+Click the dock status or launch with --island. The capsule opens above a bottom dock or below a top dock. The status button toggles it. The close button and Escape dismiss it. Scroll over the status or the tab row to cycle activities. Left and Right cycle when RustBar has keyboard focus. The open button goes to the full view for the selected activity. Gaps around the panel pass pointer input through to the desktop.
 
 - **Live** brings downloads, power, agent sessions, media, focus and recent activity into one view. Select any tile to inspect it. The dock count includes individual active transfers and agent sessions, playback, a running focus timer, charging or low battery, and unread activity. When several are active, opening the status area starts here. A manual selection stays in place.
 - **Downloads** shows current-user Windows BITS downloads and recent partial files in the Windows Downloads folder. Cycle through entries with the arrow. The open button opens the Downloads folder, which may differ from a BITS job's destination.
@@ -60,6 +61,18 @@ Click the dock status or launch with --island. The capsule opens above a bottom 
 - **System** compares the latest CPU and memory samples.
 - **Activity** reads RustBar's in-memory feed. Select the arrow to cycle through earlier items. This feed is separate from Windows Notification Center.
 
+#### Expanded Island
+
+Use the diagonal arrows or start with `--island-wide`. Pull the small grip away from the dock to expand, or back toward the dock to collapse. Up and Down follow the same direction. Tab opens the lower section and cycles its three views. The top section keeps the selected activity in place.
+
+- **Windows** shows three live DWM previews per page. Page Up and Page Down change pages. Select a thumbnail to focus its window. Middle-click a running dock icon to inspect its group. **All windows** clears that filter. **Task view** asks the Windows shell to open its native window switcher for desktop management. Minimized and protected windows can have limited or blank thumbnails.
+- **Live** lists individual transfers, agent sessions, media and focus. Select an entry to show its details above the list.
+- **Devices** shows microphone and camera usage indications, the classic Bluetooth connection count and progress for a visible Explorer file operation when Windows exposes a progress range. Select a device to open its Windows settings. The display shortcut opens display settings. Shortcuts for detected Teams, Zoom, Webex and Discord windows return to the respective app for call and sharing controls.
+
+Device checks run in the background about every three seconds while the Island is open or Island alerts are enabled. The indicators use current-user Windows capability timestamps. They can lag or omit some applications and are informational only. RustBar does not open a camera or microphone, change their permissions, perform Bluetooth discovery, or read copied files. The progress indicator covers only the first supported Explorer operation. It is separate from the download monitor.
+
+Enable **Customize → Hover previews** to show grouped windows after hovering over a running icon for about half a second. These temporary previews close after five seconds of inactivity. This option starts off.
+
 Enable **Customize → Island alerts** to show recent RustBar events for six seconds on the collapsed dock. Alerts are off by default. Picking a tab keeps the capsule open. An alert does not replace a manually opened capsule or wake a hidden dock.
 
 The download monitor is read-only. Run with --no-downloads to skip it for this session. It samples a visible collapsed dock at roughly six-second intervals and an open island at roughly two-second intervals. It checks up to 128 current-user BITS jobs and up to 64 recently modified .crdownload, .part and .opdownload files directly in Downloads. File names and byte counts remain in memory. Partial files disappear from the list after two minutes without a write. File growth is an estimate and can be affected by preallocation. Only a known BITS total enables percentages and completion estimates. No browser history, network traffic or file contents are read. Transfers outside these sources may not appear.
@@ -68,7 +81,7 @@ With Island alerts enabled, a power-source or charging change and crossings of t
 
 ### Media and motion
 
-Move the pointer over pinned shortcuts or running groups to magnify the closest icons. Neighboring icons respond with a smaller lift. Hit targets stay fixed during motion. The renderer integrates a damped spring with elapsed time and stops requesting lens frames once it settles. **Customize → Motion → Off** disables magnification, the capsule's animated background and spring transitions.
+Move the pointer over pinned shortcuts or running groups to magnify the closest icons. Neighboring icons respond with a smaller lift. Dock lighting and the Home landscape follow the pointer using a damped spring. Artwork contributes a dominant midtone to media colors. The Live playback strip uses output peaks when available. Hit targets stay fixed during motion. The renderer integrates a damped spring with elapsed time and stops requesting lens frames once it settles. **Customize → Motion → Off** disables magnification, the capsule's animated background and spring transitions.
 
 Select the music note in Glance, click the cover or launch with --media. Select **Vinyl** for a sleeve, rotating record and animated ribbons. Select **Halo** for a circular playback arc. The choice is saved locally. Click the timeline to seek when the player exposes a duration and supports positioning. The Halo ring and horizontal bars show the most recent 48 peak readings from the default multimedia output. These reflect the combined output of the device, including other applications. RustBar samples amplitude about every 40 ms while a visible player is running with motion enabled. It never opens the microphone or records audio. When a device is unavailable the trace settles to a flat line. Use the back button or Escape to return to Glance.
 
@@ -78,13 +91,13 @@ The position flags override the saved edge at launch. Combine one with `--panel`
 
 ## Window groups and displays
 
-The main dock groups windows by executable path, falling back to process identity if the path is unavailable. A single window keeps the usual activate or minimize behavior. Click a group with several windows or right-click a running app to open its previews. Drag a running group onto another to change its position for the session. Pinned shortcuts have their own saved order.
+The main dock groups windows by executable path, falling back to process identity if the path is unavailable. A single window keeps the usual activate or minimize behavior. Click a group with several windows or right-click a running app to open its previews. Drag a running group onto another to change its position. Groups without an executable path keep session-only positions. Pinned shortcuts have their own saved order.
 
 Open **Overview** or use --overview for a six-window grid. Press the arrow keys to select, Page Up or Page Down to change pages, and Enter to focus the selected window. Choose an application name to filter the grid. Escape returns to all groups or collapses the panel. Windows supplies DWM thumbnails. Minimized windows may show a cached image and some applications restrict previews.
 
-**Customize → Auto-hide** applies to the floating dock. **Maximized** hides it when a maximized foreground window overlaps its center. **Always** hides it after about one second away. Move the pointer to the center handle to reveal it. Use --auto-hide or --show-dock at launch. Opening a panel or enabling full taskbar mode keeps the bar visible.
+**Customize → Auto-hide** applies to the floating dock. **Maximized** hides it when a maximized foreground window overlaps its center or a borderless foreground application covers the work area. **Always** hides it after about one second away. Move the pointer to the center handle to reveal it. Use --auto-hide or --show-dock at launch. Opening a panel or enabling full taskbar mode keeps the bar visible.
 
-**Customize → Extra taskbars** or --all-displays adds a task strip on each other monitor. Each strip lists the windows assigned to that monitor, with a local clock and its own paging. Selecting an entry activates or minimizes the window. The main dock still lists all displays. The strips share one collector and tray host. They do not reserve desktop space or replace secondary Windows taskbars.
+**Customize → Extra taskbars** or --all-displays adds a task strip on each other monitor. Each strip lists the windows assigned to that monitor, with a local clock and its own paging. Its left arrow switches that strip between top and bottom. Drag running groups on the main dock to save their order by display index. Display indices may change after reconnecting monitors. Only executable paths are saved for ordering. Selecting an entry activates or minimizes the window. The main dock still lists all displays. The strips share one collector and tray host. They do not reserve desktop space or replace secondary Windows taskbars.
 
 ## Home and launcher
 
@@ -287,6 +300,8 @@ The BITS tests use disposable test jobs. The loopback check serves generated byt
 | src/dynamics.rs | Spring motion, dock lens and activity selection |
 | src/downloads.rs | Current-user BITS and partial file monitoring |
 | src/view/live.rs | Concurrent activities, transfer details, battery gauge and agent sessions |
+| src/view/prism.rs | Interactive lighting, window previews and expanded Island controls |
+| src/signals.rs | Read-only device indications and background sampling |
 | src/view/island.rs | Compact media, focus, system and activity controls |
 | src/view/turntable.rs | Vinyl rendering, reactive ribbons and interactive playback timeline |
 | src/view/glance.rs | Compact media, focus, calendar, task and audio controls |

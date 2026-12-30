@@ -5,6 +5,7 @@ use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows::Win32::{Foundation::HWND, UI::WindowsAndMessaging::*};
 
 struct Strip {
+    owner: WeakEntity<Bar>,
     screen: Screen,
     index: usize,
     tasks: Vec<Task>,
@@ -56,12 +57,14 @@ impl Bar {
             self.prefs.screen
         };
         let top = self.top;
+        let owner = cx.weak_entity();
         let mut wanted: Vec<_> = others(&self.screens, primary, enabled)
             .into_iter()
             .map(|(index, screen)| Strip {
                 screen,
                 index,
-                top,
+                owner: owner.clone(),
+                top: self.prefs.strip_edges.get(&index).copied().unwrap_or(top),
                 accent: self.colors().0,
                 page: 0,
                 unavailable: false,
@@ -79,6 +82,7 @@ impl Bar {
             let display = self.screens.get(1).copied().unwrap_or(self.screens[0]);
             wanted = vec![Strip {
                 screen: display,
+                owner: owner.clone(),
                 index: 1,
                 top: true,
                 tasks: self.state.tasks.clone(),
@@ -234,7 +238,22 @@ impl Render for Strip {
             .font_family("Segoe UI")
             .text_color(rgb(TEXT))
             .bg(gradient(0x201e37, 0x0b1021))
-            .child(glyph("\u{e7f4}").text_color(rgb(self.accent)))
+            .child(
+                button("strip-edge")
+                    .size(px(30.))
+                    .child(
+                        glyph(if self.top { "\u{e70d}" } else { "\u{e70e}" })
+                            .text_color(rgb(self.accent)),
+                    )
+                    .on_click(cx.listener(|strip, _, _, cx| {
+                        let _ = strip.owner.update(cx, |bar, cx| {
+                            bar.prefs.strip_edges.insert(strip.index, !strip.top);
+                            bar.save();
+                            bar.sync_displays(cx);
+                            cx.notify()
+                        });
+                    })),
+            )
             .child(bold((self.index + 1).to_string(), 13., self.accent));
         for task in self.tasks.iter().skip(self.page * capacity).take(capacity) {
             let t = task.clone();

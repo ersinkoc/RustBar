@@ -129,7 +129,11 @@ impl Bar {
                     .inset_0()
                     .size_full()
                     .rounded(px(20.))
-                    .object_fit(ObjectFit::Cover),
+                    .object_fit(ObjectFit::Cover)
+                    .when(self.prefs.motion && self.tab == 5, |d| {
+                        let dx = (self.tools.light.x() / 600.).clamp(-1., 1.);
+                        d.w(relative(1.05)).left(relative(-0.025 + dx * 0.02))
+                    }),
             )
         }
         if self.prefs.motion && self.prefs.wallpaper.is_none() {
@@ -145,17 +149,22 @@ impl Bar {
                 scene.child(crate::art::sky())
             }
         }
-        scene.child(
-            div()
-                .absolute()
-                .inset_0()
-                .rounded(px(20.))
-                .bg(linear_gradient(
-                    90.,
-                    linear_color_stop(rgba(0x030615bb), 0.),
-                    linear_color_stop(rgba(0x05080a05), 0.78),
-                )),
-        )
+        let (a, b, _) = self.colors();
+        scene
+            .when(self.tab == 5 && self.prefs.motion, |r| {
+                r.child(super::prism::glass(a, b, 0., self.tools.light.x()))
+            })
+            .child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .rounded(px(20.))
+                    .bg(linear_gradient(
+                        90.,
+                        linear_color_stop(rgba(0x030615bb), 0.),
+                        linear_color_stop(rgba(0x05080a05), 0.78),
+                    )),
+            )
     }
     pub(super) fn home(&self, cx: &mut Context<Self>) -> Div {
         let (a, signal, tint) = self.colors();

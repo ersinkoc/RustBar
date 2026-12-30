@@ -12,6 +12,7 @@ mod live;
 mod motion;
 mod overview;
 mod pocket;
+mod prism;
 mod store;
 mod studio;
 mod surfaces;
@@ -131,6 +132,7 @@ impl Bar {
         item: Stateful<Div>,
         slot: usize,
         picture: AnyElement,
+        key: crate::groups::Key,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let zoom = self.tools.lens.get(slot);
@@ -216,7 +218,17 @@ impl Bar {
                 }
             }))
             .on_hover(cx.listener(move |s, over: &bool, _, cx| {
+                if *over
+                    && s.prefs.hover_peek
+                    && !s.expanded
+                    && s.tools.groups.members.contains_key(&key)
+                {
+                    s.tools.hover = Some((key.clone(), Instant::now()))
+                }
                 if !*over {
+                    if s.tools.hover.as_ref().is_some_and(|(k, _)| *k == key) {
+                        s.tools.hover = None
+                    }
                     s.tools.lens.leave(slot);
                     cx.notify()
                 }
@@ -227,6 +239,13 @@ impl Bar {
     }
     fn dock(&self, width: f32, cx: &mut Context<Self>) -> Div {
         let (a, b, tint) = self.colors();
+        let a = if self.track.playing && self.prefs.accent.is_none() {
+            self.track
+                .accent
+                .map_or(a, |c| motion::blend(c, 0xffffff, 0.56))
+        } else {
+            a
+        };
         let mut logo = row().gap(px(3.)).w(px(25.)).justify_center();
         for (i, h) in [13., 24., 18., 9.].into_iter().enumerate() {
             logo = logo.child(div().rounded_full().w(px(4.)).h(px(h)).bg(rgb(if i == 3 {
@@ -259,6 +278,7 @@ impl Bar {
             let key = crate::groups::Key::path(path);
             let running = self.tools.groups.members.get(&key).map_or(0, Vec::len);
             let right = key.clone();
+            let peek = key.clone();
             let size = self.lens_size(i);
             let picture = self.icons[i]
                 .as_ref()
@@ -271,6 +291,10 @@ impl Bar {
             apps = apps.child(
                 self.lens_button(
                     button(("pinned", i))
+                        .on_mouse_down(
+                            MouseButton::Middle,
+                            cx.listener(move |s, _, _, cx| s.peek_group(peek.clone(), cx)),
+                        )
                         .on_drag(board::PinDrag(i), |d, _, _, cx| cx.new(|_| d.clone()))
                         .drag_over::<board::PinDrag>(move |s, _, _, _| {
                             s.border_1().border_color(rgb(a))
@@ -288,6 +312,7 @@ impl Bar {
                         .relative(),
                     i,
                     picture,
+                    key.clone(),
                     cx,
                 )
                 .when(running > 0, |r| {
@@ -363,16 +388,21 @@ impl Bar {
         };
 
         if islands {
+            let light = self.tools.light.x();
             let shell = || {
                 row()
                     .h(px(50.))
                     .rounded_full()
                     .border_1()
                     .border_color(rgba(0xffffff21))
+                    .relative()
+                    .overflow_hidden()
                     .bg(gradient(0x171b28, 0x080b12))
+                    .child(prism::glass(a, b, 0., light))
             };
             let (volume, muted) = self.tools.controls.audio.unwrap_or((0, false));
             let mut action = button("pulse")
+                .on_scroll(cx.listener(|s, e: &ScrollEvent, _, cx| s.dock_scroll(e, cx)))
                 .flex_1()
                 .min_w_0()
                 .h(px(40.))
@@ -604,6 +634,7 @@ impl Bar {
             )
             .child(
                 button("status")
+                    .on_scroll(cx.listener(|s, e: &ScrollEvent, _, cx| s.dock_scroll(e, cx)))
                     .h(px(40.))
                     .max_w(px(if width > 1400. { 280. } else { 157. }))
                     .px(px(11.))
@@ -1205,6 +1236,11 @@ impl Bar {
                 usize::from(self.prefs.island_popups),
                 &["Off", "On"][..],
             ),
+            (
+                "Hover previews",
+                usize::from(self.prefs.hover_peek),
+                &["Off", "On"][..],
+            ),
         ]
         .into_iter()
         .enumerate()
@@ -1241,7 +1277,8 @@ impl Bar {
                                 4 => s.prefs.motion = i == 0,
                                 5 => s.prefs.hide_mode = i,
                                 6 => s.prefs.all_displays = i == 1,
-                                _ => s.prefs.island_popups = i == 1,
+                                7 => s.prefs.island_popups = i == 1,
+                                _ => s.prefs.hover_peek = i == 1,
                             }
                             s.save();
                             cx.notify()
@@ -1471,7 +1508,8 @@ impl Render for Bar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let width = f32::from(window.viewport_size().width);
         let enabled = self.prefs.motion && !self.tools.tucked && !matches!(self.tab, 11 | 12);
-        if self.tools.lens.tick(Instant::now(), enabled) {
+        let moving = self.tools.light.tick(Instant::now(), enabled);
+        if self.tools.lens.tick(Instant::now(), enabled) || moving {
             window.request_animation_frame()
         }
 
@@ -1497,6 +1535,15 @@ impl Render for Bar {
                 .len()
                 .saturating_sub(self.tools.groups.cursor / 6 * 6)
                 .min(6)
+        } else if !self.expanded && self.tools.island.wide && self.tools.island.pane == 0 {
+            let n = self.peek_indices().len();
+            let start = self
+                .tools
+                .island
+                .offset
+                .min(n.div_ceil(3).saturating_sub(1))
+                * 3;
+            (n - start).min(3)
         } else {
             0
         };
@@ -1525,6 +1572,23 @@ impl Render for Bar {
         };
         let mut root = col()
             .id("shell-root")
+            .on_mouse_move(cx.listener(move |s, e: &MouseMoveEvent, _, cx| {
+                if s.prefs.motion && (!s.expanded || s.tab == 5) {
+                    let x = f32::from(e.position.x) - width / 2.;
+                    if (s.tools.light.target - x).abs() > 3. {
+                        s.tools.light.target = x;
+                        cx.notify()
+                    }
+                }
+            }))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|s, _, _, _| s.tools.hover = None),
+            )
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|s, _, _, _| s.tools.island.grip = None),
+            )
             .on_drop(cx.listener(|s, paths: &ExternalPaths, _, cx| s.drop_paths(paths, cx)))
             .track_focus(&self.keyboard)
             .on_key_down(cx.listener(Self::key))

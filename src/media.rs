@@ -20,6 +20,41 @@ pub struct Track {
     pub accent: Option<u32>,
 }
 
+/// Prefer coherent saturated midtones to letterboxing and bright text.
+fn palette(pixels: &image::RgbaImage) -> u32 {
+    let mut bins = [[0u64; 4]; 512];
+    for pixel in pixels.pixels() {
+        let [r, g, b, a] = pixel.0;
+        if a < 100 {
+            continue;
+        }
+        let hi = r.max(g).max(b);
+        let lo = r.min(g).min(b);
+        if hi < 30 || lo > 235 {
+            continue;
+        }
+        let score = u64::from(hi - lo) + 12;
+        let bin =
+            &mut bins[usize::from(r >> 5) * 64 + usize::from(g >> 5) * 8 + usize::from(b >> 5)];
+        for (sum, c) in bin.iter_mut().zip([r, g, b]) {
+            *sum += u64::from(c) * score
+        }
+        bin[3] += score
+    }
+    let best = bins.iter().max_by_key(|x| x[3]).unwrap();
+    if best[3] == 0 {
+        return 0x403859;
+    }
+    best[..3]
+        .iter()
+        .fold(0, |acc, c| (acc << 8) | ((c / best[3]) as u32 / 2 + 12))
+}
+#[test]
+fn album_palette_ignores_black_borders() {
+    let mut pixels = image::RgbaImage::from_pixel(100, 100, image::Rgba([0, 0, 0, 255]));
+    pixels.put_pixel(1, 1, image::Rgba([220, 40, 120, 255]));
+    assert_eq!(palette(&pixels), 0x7a2048)
+}
 fn cover(
     meta: &windows::Media::Control::GlobalSystemMediaTransportControlsSessionMediaProperties,
 ) -> Option<(std::sync::Arc<gpui::RenderImage>, u32)> {
@@ -45,17 +80,10 @@ fn cover(
     limits.max_alloc = Some(80 * 1024 * 1024);
     decoder.limits(limits);
     let mut pixels = decoder.decode().ok()?.thumbnail(240, 240).to_rgba8();
-    let mut sum = [0u64; 3];
-    let count = pixels.len() as u64 / 4;
+    let color = palette(&pixels);
     for p in pixels.pixels_mut() {
-        for i in 0..3 {
-            sum[i] += p[i] as u64
-        }
         p.0.swap(0, 2)
     }
-    let color = sum.into_iter().fold(0u32, |acc, c| {
-        (acc << 8) | ((c / count.max(1)) as u32 / 2 + 12)
-    });
     Some((
         std::sync::Arc::new(gpui::RenderImage::new([image::Frame::new(pixels)])),
         color,

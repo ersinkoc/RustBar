@@ -217,6 +217,8 @@ impl Bar {
         .into_iter()
         .filter(|a| self.activity_running(*a))
         .count()
+            + usize::from(self.tools.signals.copy.is_some())
+            + usize::from(self.tools.signals.privacy())
             + self.tools.agents.iter().filter(|a| !a.ended).count()
             + self
                 .tools
@@ -540,6 +542,10 @@ impl Bar {
                     linear_color_stop(rgba((color << 8) | 42), 0.),
                     linear_color_stop(rgba(0x0b1021d9), 1.),
                 ))
+                .hover(move |r| {
+                    r.border_color(rgb(color))
+                        .bg(gradient(super::motion::blend(BG, color, 0.28), BG))
+                })
                 .child(crate::art::contours(color, page as usize))
                 .child(
                     row()
@@ -674,7 +680,19 @@ impl Bar {
                     } else {
                         DIM
                     })))
-                    .child(label(title, 12., TEXT).truncate())
+                    .child(label(title, 12., TEXT).truncate().min_w_0())
+                    .when(
+                        p == Activity::Media && self.track.playing && self.tools.island.wide,
+                        |d| {
+                            d.child(div().flex_1()).child(
+                                div()
+                                    .w(px(144.))
+                                    .flex_shrink_0()
+                                    .h(px(23.))
+                                    .child(super::motion::spectrum(self.levels(), MINT, LILAC)),
+                            )
+                        },
+                    )
                     .on_click(cx.listener(move |s, _, _, cx| {
                         s.select_live_activity(p);
                         cx.notify()

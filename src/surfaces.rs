@@ -30,6 +30,56 @@ pub struct Item {
     pub code: &'static str,
 }
 
+/// Explorer exposes a UI Automation range for some visible file operations.
+pub fn file_progress() -> Option<u32> {
+    let _apt = Apartment::enter().ok()?;
+    let mut last = None;
+    let explorer = std::path::PathBuf::from(std::env::var_os("SystemRoot")?).join("explorer.exe");
+    unsafe {
+        for _ in 0..12 {
+            let h = FindWindowExW(None, last, w!("OperationStatusWindow"), None).ok()?;
+            last = Some(h);
+            if !IsWindowVisible(h).as_bool() {
+                continue;
+            }
+            let mut pid = 0;
+            GetWindowThreadProcessId(h, Some(&mut pid));
+            if !crate::desktop::executable(pid)
+                .is_some_and(|p| p.eq_ignore_ascii_case(&explorer.to_string_lossy()))
+            {
+                continue;
+            }
+            let api = automation().ok()?;
+            let root = api.ElementFromHandle(h).ok()?;
+            let items = root
+                .FindAll(TreeScope_Descendants, &api.CreateTrueCondition().ok()?)
+                .ok()?;
+            for i in 0..items.Length().ok()?.min(160) {
+                let Ok(el) = items.GetElement(i) else {
+                    continue;
+                };
+                if el.CurrentControlType().ok() != Some(UIA_ProgressBarControlTypeId) {
+                    continue;
+                }
+                let Ok(range) = el
+                    .GetCurrentPatternAs::<IUIAutomationRangeValuePattern>(UIA_RangeValuePatternId)
+                else {
+                    continue;
+                };
+                let (min, max, v) = (
+                    range.CurrentMinimum().ok()?,
+                    range.CurrentMaximum().ok()?,
+                    range.CurrentValue().ok()?,
+                );
+                if max > min && (min..=max).contains(&v) {
+                    return Some(((v - min) * 100. / (max - min)).round() as u32);
+                }
+            }
+        }
+    }
+    None
+}
+
 fn automation() -> Result<IUIAutomation> {
     unsafe { CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER) }
 }

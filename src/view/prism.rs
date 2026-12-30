@@ -1,0 +1,502 @@
+use super::*;
+use crate::{dynamics::Activity, groups::Key};
+
+pub(super) fn glass(a: u32, b: u32, phase: f32, x: f32) -> impl IntoElement {
+    canvas(
+        |_, _, _| (),
+        move |bounds, _, window, _| {
+            let width = f32::from(bounds.size.width);
+            let height = f32::from(bounds.size.height);
+            let time = phase * std::f32::consts::TAU;
+            let center = (width * 0.52 + x * 0.4).clamp(0., width);
+            for (u, y, ink) in [
+                (center + time.sin() * width * 0.09, 0.04, a),
+                (width * 0.19, height * 0.95, b),
+            ] {
+                for i in 1..=16 {
+                    let r = i as f32 / 16.;
+                    let w = width * r * 0.78;
+                    let h = height.min(240.) * 1.05 * r;
+                    window.paint_quad(
+                        fill(
+                            Bounds::new(
+                                bounds.origin + point(px(u - w * 0.5), px(y - h * 0.5)),
+                                size(px(w), px(h)),
+                            ),
+                            rgba((ink << 8) | 3),
+                        )
+                        .corner_radii(px(h.min(w) / 2.)),
+                    );
+                }
+            }
+            let mut rim = PathBuilder::stroke(px(1.3));
+            rim.move_to(bounds.origin + point(px(18.), px(1.)));
+            rim.line_to(bounds.origin + point(px(width - 18.), px(1.)));
+            if let Ok(p) = rim.build() {
+                window.paint_path(p, rgba((a << 8) | 72))
+            }
+        },
+    )
+    .absolute()
+    .inset_0()
+}
+impl Bar {
+    pub(super) fn start_pull(&mut self, scale: f32, cx: &mut Context<Self>) {
+        use windows::Win32::{
+            Foundation::POINT,
+            UI::{
+                Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON},
+                WindowsAndMessaging::GetCursorPos,
+            },
+        };
+        let position = move || {
+            let mut cursor = POINT::default();
+            unsafe { GetCursorPos(&mut cursor).ok()? };
+            Some(cursor.y as f32 / scale)
+        };
+        self.tools.island.grip = position();
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_millis(12))
+                    .await;
+                let active = this.update(cx, |bar, cx| {
+                    if bar.tools.island.grip.is_none() {
+                        return false;
+                    }
+                    if unsafe { GetAsyncKeyState(VK_LBUTTON.0.into()) } >= 0 {
+                        bar.tools.island.grip = None;
+                        return false;
+                    }
+                    if position().is_some_and(|y| bar.tools.island.drag(y, bar.top)) {
+                        bar.place();
+                        cx.notify();
+                        return false;
+                    }
+                    true
+                });
+                if !matches!(active, Ok(true)) {
+                    break;
+                }
+            }
+        })
+        .detach()
+    }
+    pub(crate) fn size_island(&mut self, wide: bool) {
+        if self.tools.island.page.is_none() {
+            return;
+        }
+        self.tools.island.resize(wide);
+        self.place()
+    }
+    pub(crate) fn peek_group(&mut self, key: Key, cx: &mut Context<Self>) {
+        self.tools.hover = None;
+        if !self.tools.groups.members.contains_key(&key) {
+            return;
+        }
+        if self.expanded {
+            self.open_group(Some(key), cx);
+            return;
+        }
+        if self.tools.island.wide
+            && self.tools.island.group.as_ref() == Some(&key)
+            && self.tools.island.pane == 0
+        {
+            self.close_island()
+        } else {
+            self.tools.tucked = false;
+            if self.tools.island.page.is_none() {
+                self.select_live_activity(Activity::Live)
+            }
+            self.tools.island.group = Some(key);
+            self.tools.island.offset = 0;
+            self.tools.island.pane = 0;
+            self.size_island(true)
+        }
+        cx.notify()
+    }
+    pub(super) fn peek_indices(&self) -> Vec<usize> {
+        let groups = &self.tools.groups;
+        groups
+            .order
+            .iter()
+            .filter(|k| self.tools.island.group.as_ref().is_none_or(|v| v == *k))
+            .flat_map(|k| groups.members[k].iter().copied())
+            .collect()
+    }
+    pub(crate) fn page_peek(&mut self, next: bool) {
+        if !self.tools.island.wide || self.tools.island.pane != 0 {
+            return;
+        }
+        let pages = self.peek_indices().len().div_ceil(3).max(1);
+        let index = &mut self.tools.island.offset;
+        *index = (*index + if next { 1 } else { pages - 1 }) % pages;
+    }
+    pub(super) fn dock_scroll(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) {
+        if self.expanded
+            || self
+                .tools
+                .island
+                .wheel
+                .is_some_and(|t| t.elapsed().as_millis() < 160)
+        {
+            return;
+        }
+        let dy = f32::from(event.delta.pixel_delta(px(24.)).y);
+        if dy.abs() < 1. {
+            return;
+        }
+        if let Some(page) = self.tools.island.page {
+            self.select_live_activity(page.next(dy < 0.))
+        } else {
+            self.toggle_island()
+        }
+        self.tools.island.wheel = Some(Instant::now());
+        self.tools.island.transient = None;
+        cx.notify()
+    }
+    pub(super) fn deck(&self, ink: u32, cx: &mut Context<Self>) -> Div {
+        let state = &self.tools.island;
+        let indices = self.peek_indices();
+        let pages = indices.len().div_ceil(3).max(1);
+        let page = state.offset.min(pages - 1);
+        let mut bar = row().h(px(30.)).flex_shrink_0().gap(px(7.));
+        for (i, key, code) in [
+            (0usize, "Windows", "\u{e737}"),
+            (1, "Live", "\u{e8d6}"),
+            (2, "Devices", "\u{e772}"),
+        ] {
+            let on = i == state.pane;
+            bar = bar.child(
+                button(("shelf-tab", i))
+                    .px(px(11.))
+                    .gap(px(6.))
+                    .h_full()
+                    .rounded_full()
+                    .bg(rgba(if on { (ink << 8) | 38 } else { 0xffffff0b }))
+                    .child(glyph(code).text_color(rgb(if on { ink } else { DIM })))
+                    .child(bold(self.tr(key), 12., if on { ink } else { TEXT }))
+                    .on_click(cx.listener(move |s, _, _, cx| {
+                        s.tools.island.pane = i;
+                        cx.notify()
+                    })),
+            )
+        }
+        bar = bar.child(div().flex_1());
+        if state.pane == 0 {
+            if state.group.is_some() {
+                bar = bar.child(
+                    button("peek-all")
+                        .h_full()
+                        .px(px(9.))
+                        .child(label(self.tr("All windows"), 12., ink))
+                        .on_click(cx.listener(|s, _, _, cx| {
+                            s.tools.island.group = None;
+                            s.tools.island.offset = 0;
+                            cx.notify()
+                        })),
+                );
+            }
+            if pages > 1 {
+                for next in [false, true] {
+                    if next {
+                        bar = bar.child(label(format!("{} / {}", page + 1, pages), 12., TEXT))
+                    }
+                    bar = bar.child(
+                        button(("peek-step", next as usize))
+                            .size(px(27.))
+                            .rounded_full()
+                            .bg(rgba(0xffffff12))
+                            .child(glyph(if next { "\u{e76c}" } else { "\u{e76b}" }))
+                            .on_click(cx.listener(move |s, _, _, cx| {
+                                s.page_peek(next);
+                                cx.notify()
+                            })),
+                    )
+                }
+            }
+            bar = bar.child(
+                button("task-view")
+                    .gap(px(7.))
+                    .h_full()
+                    .px(px(10.))
+                    .rounded_full()
+                    .bg(rgba(0xffffff12))
+                    .child(glyph("\u{e7c4}"))
+                    .child(label(self.tr("Task view"), 12., TEXT))
+                    .on_click(cx.listener(|s, _, _, cx| {
+                        s.close_island();
+                        if !crate::integrations::open(std::path::Path::new(
+                            "shell:::{3080F90E-D7AD-11D9-BD98-0000947B0257}",
+                        )) {
+                            s.navigate(13, cx)
+                        }
+                        cx.notify()
+                    })),
+            )
+        }
+        if state.pane == 2 {
+            for t in self
+                .state
+                .tasks
+                .iter()
+                .filter(|t| {
+                    std::path::Path::new(&t.path)
+                        .file_stem()
+                        .and_then(|n| n.to_str())
+                        .is_some_and(|name| {
+                            matches!(
+                                name.to_ascii_lowercase().as_str(),
+                                "zoom" | "teams" | "ms-teams" | "webex" | "discord"
+                            )
+                        })
+                })
+                .take(2)
+            {
+                let (id, pid) = (t.id, t.pid);
+                bar = bar.child(
+                    button(("meeting-window", id as usize))
+                        .h_full()
+                        .gap(px(6.))
+                        .px(px(10.))
+                        .rounded_full()
+                        .bg(rgba(0xffffff12))
+                        .child(glyph("\u{e716}"))
+                        .child(label(t.name.clone(), 12., TEXT).truncate().max_w(px(95.)))
+                        .on_click(cx.listener(move |s, _, _, cx| s.focus_window(id, pid, cx))),
+                );
+            }
+            bar = bar.child(
+                button("display-options")
+                    .h_full()
+                    .px(px(10.))
+                    .gap(px(6.))
+                    .rounded_full()
+                    .bg(rgba(0xffffff12))
+                    .child(glyph("\u{e7f4}"))
+                    .child(label(self.tr("Display"), 12., TEXT))
+                    .on_click(cx.listener(|_, _, _, _| {
+                        crate::integrations::open(std::path::Path::new("ms-settings:display"));
+                    })),
+            )
+        }
+        let mut tiles = row().flex_1().min_h_0().items_stretch().gap(px(10.));
+        if state.pane == 0 {
+            for (slot, &idx) in indices.iter().skip(3 * page).take(3).enumerate() {
+                let t = &self.state.tasks[idx];
+                let (id, pid, host) = (t.id, t.pid, self.id);
+                let preview = self.tools.window_tiles[slot].clone();
+                let area = canvas(
+                    |_, _, _| (),
+                    move |bounds, _, w, _| {
+                        if id != 0 {
+                            preview
+                                .borrow_mut()
+                                .draw(host, id, bounds, w.scale_factor())
+                        }
+                    },
+                )
+                .size_full()
+                .into_any_element();
+                #[cfg(feature = "visual-tests")]
+                let area = if let Some(pic) = self.tools.sample_windows.get(idx) {
+                    img(pic.clone())
+                        .size_full()
+                        .object_fit(ObjectFit::Cover)
+                        .rounded(px(9.))
+                        .into_any_element()
+                } else {
+                    area
+                };
+                tiles = tiles.child(
+                    button(("peek-window", slot))
+                        .flex_col()
+                        .items_stretch()
+                        .flex_1()
+                        .min_w_0()
+                        .gap(px(6.))
+                        .rounded(px(14.))
+                        .p(px(7.))
+                        .border_1()
+                        .border_color(rgba(if t.active {
+                            (ink << 8) | 165
+                        } else {
+                            0xffffff23
+                        }))
+                        .bg(rgba(0x080c19cd))
+                        .hover(move |d| d.border_color(rgb(ink)))
+                        .child(
+                            row()
+                                .gap(px(7.))
+                                .h(px(26.))
+                                .child(icon(t))
+                                .child(bold(t.title.clone(), 12., TEXT).flex_1().truncate())
+                                .child(div().rounded_full().size(px(6.)).bg(rgb(if t.active {
+                                    ink
+                                } else {
+                                    DIM
+                                }))),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_h_0()
+                                .overflow_hidden()
+                                .rounded(px(9.))
+                                .bg(rgb(0x0b1021))
+                                .child(area),
+                        )
+                        .on_click(cx.listener(move |s, _, _, cx| s.focus_window(id, pid, cx))),
+                );
+            }
+            if indices.is_empty() {
+                tiles = tiles
+                    .justify_center()
+                    .child(label(self.tr("No open windows"), 14., DIM))
+            }
+        } else if state.pane == 1 {
+            let mut list = col()
+                .id("live-queue")
+                .flex_1()
+                .gap(px(4.))
+                .overflow_y_scroll();
+            let mut rows = Vec::new();
+            for (i, t) in self.tools.downloads.items.iter().enumerate() {
+                rows.push((
+                    Activity::Downloads,
+                    i,
+                    t.name.clone(),
+                    t.percent()
+                        .map_or_else(|| crate::downloads::bytes(t.bytes), |p| format!("{p}%")),
+                    0x89caff,
+                ))
+            }
+            for (i, a) in self.tools.agents.iter().enumerate() {
+                rows.push((
+                    Activity::Agents,
+                    i,
+                    a.name.into(),
+                    super::live::duration(a.elapsed),
+                    0xd7b5ff,
+                ))
+            }
+            if !self.track.title.is_empty() {
+                rows.push((
+                    Activity::Media,
+                    0,
+                    self.track.title.clone(),
+                    super::live::duration(self.track.elapsed),
+                    0xffb5c8,
+                ))
+            }
+            rows.push((
+                Activity::Focus,
+                0,
+                self.tr("Focus").into(),
+                self.timer(),
+                0xffc28c,
+            ));
+            for (i, (page, n, title, value, color)) in rows.into_iter().enumerate() {
+                list = list.child(
+                    button(("live-row", i))
+                        .h(px(32.))
+                        .flex_shrink_0()
+                        .gap(px(10.))
+                        .px(px(12.))
+                        .bg(rgba(0xffffff0b))
+                        .child(div().size(px(7.)).rounded_full().bg(rgb(color)))
+                        .child(bold(title, 13., TEXT).flex_1().truncate())
+                        .child(label(value, 13., color))
+                        .child(glyph("\u{e76c}").text_size(px(11.)))
+                        .on_click(cx.listener(move |s, _, _, cx| {
+                            s.select_live_activity(page);
+                            if page == Activity::Agents {
+                                s.tools.island.agent = n
+                            }
+                            if page == Activity::Downloads {
+                                s.tools.island.transfer = n
+                            }
+                            cx.notify()
+                        })),
+                )
+            }
+            tiles = tiles.child(list)
+        } else {
+            let status = &self.tools.signals;
+            let value = |used: Option<bool>| {
+                self.tr(match used {
+                    Some(true) => "In use",
+                    Some(false) => "No activity",
+                    None => "Unavailable",
+                })
+                .to_string()
+            };
+            for (i, (title, code, data, link, color)) in [
+                (
+                    "Microphone",
+                    "\u{e720}",
+                    value(status.mic),
+                    "ms-settings:privacy-microphone",
+                    0xffcb8b,
+                ),
+                (
+                    "Camera",
+                    "\u{e722}",
+                    value(status.camera),
+                    "ms-settings:privacy-webcam",
+                    0xfaafcb,
+                ),
+                (
+                    "Bluetooth",
+                    "\u{e702}",
+                    if status.sampled {
+                        format!("{} {}", status.connected, self.tr("connected"))
+                    } else {
+                        "—".into()
+                    },
+                    "ms-settings:bluetooth",
+                    0x91caff,
+                ),
+                (
+                    "File operation",
+                    "\u{e8c8}",
+                    status.copy.map_or_else(|| "—".into(), |v| format!("{v}%")),
+                    "",
+                    0x89edcd,
+                ),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                tiles = tiles.child(
+                    button(("device", i))
+                        .relative()
+                        .overflow_hidden()
+                        .flex_col()
+                        .items_start()
+                        .justify_between()
+                        .p(px(13.))
+                        .min_w_0()
+                        .flex_1()
+                        .bg(gradient(0x273149, 0x0b1021))
+                        .child(crate::art::contours(color, i))
+                        .child(glyph(code).text_size(px(23.)).text_color(rgb(color)))
+                        .child(bold(self.tr(title), 13., TEXT).truncate())
+                        .child(label(data, 13., color).truncate())
+                        .when(link.is_empty(), |r| r.cursor_default())
+                        .when(!link.is_empty(), |r| {
+                            r.on_click(cx.listener(move |_, _, _, _| {
+                                crate::integrations::open(std::path::Path::new(link));
+                            }))
+                        }),
+                )
+            }
+        }
+        col()
+            .h(px(179.))
+            .flex_shrink_0()
+            .gap(px(8.))
+            .child(bar)
+            .child(tiles)
+    }
+}

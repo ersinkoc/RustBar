@@ -56,6 +56,7 @@ impl Bar {
             let minimized = ids.iter().all(|&i| self.state.tasks[i].minimized);
             let id = first.id;
             let (left, right, drop_key) = (key.clone(), key.clone(), key.clone());
+            let peek = key.clone();
             let size = self.lens_size(slot);
             let picture = if let Some(pic) = &first.icon {
                 img(pic.clone()).size(px(size)).into_any_element()
@@ -85,6 +86,7 @@ impl Bar {
                         .when(active, |r| r.bg(rgb(tint))),
                     slot,
                     picture,
+                    key.clone(),
                     cx,
                 )
                 .child(
@@ -103,12 +105,20 @@ impl Bar {
                         })),
                 )
                 .when(ids.len() > 1, |r| r.child(counter(ids.len(), a)))
+                .on_mouse_down(
+                    MouseButton::Middle,
+                    cx.listener(move |s, _, _, cx| s.peek_group(peek.clone(), cx)),
+                )
                 .on_drag(GroupDrag(key.clone(), first.name.clone()), |g, _, _, cx| {
                     cx.new(|_| g.clone())
                 })
                 .drag_over::<GroupDrag>(move |d, _, _, _| d.border_1().border_color(rgb(a)))
                 .on_drop(cx.listener(move |s, g: &GroupDrag, _, cx| {
                     s.tools.groups.move_to(&g.0, &drop_key);
+                    let monitor = s.dock_screen();
+                    let order = s.prefs.group_orders.entry(monitor).or_default();
+                    *order = s.tools.groups.remember(order);
+                    s.save();
                     cx.notify()
                 }))
                 .on_mouse_move(cx.listener(move |s, _: &MouseMoveEvent, _, cx| {
@@ -175,12 +185,16 @@ impl Bar {
             .flat_map(|k| g.members[k].iter().copied())
             .collect()
     }
-    fn focus_window(&mut self, id: isize, pid: u32, cx: &mut Context<Self>) {
+    pub(super) fn focus_window(&mut self, id: isize, pid: u32, cx: &mut Context<Self>) {
         if let Some(task) = self.state.tasks.iter().find(|t| t.id == id && t.pid == pid) {
             let mut selected = task.clone();
             selected.active = false;
             if crate::desktop::select(&selected) {
-                self.toggle()
+                if self.expanded {
+                    self.toggle()
+                } else {
+                    self.close_island()
+                }
             } else {
                 self.note(self.tr("Windows blocked the switch").into())
             }

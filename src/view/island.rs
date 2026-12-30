@@ -61,7 +61,7 @@ impl Bar {
         self.place()
     }
     pub(super) fn activity_island(&self, page: Activity, cx: &mut Context<Self>) -> AnyElement {
-        let (ink, shade) = match page {
+        let (mut ink, mut shade) = match page {
             Activity::Media => (0xffb5c8, 0x401e39),
             Activity::Focus => (0xffc28c, 0x412432),
             Activity::System => (0x77edca, 0x123644),
@@ -71,6 +71,13 @@ impl Bar {
             Activity::Power => (0x88f9ba, 0x103936),
             Activity::Agents => (0xd7b5ff, 0x352052),
         };
+        if page == Activity::Media
+            && let Some(color) = self.track.accent
+        {
+            ink = super::motion::blend(color, 0xffffff, 0.64);
+            shade = super::motion::blend(color, BG, 0.46)
+        }
+        let wide = self.tools.island.wide;
         let mut tabs = row().gap(px(5.)).h(px(32.)).flex_shrink_0();
         for p in Activity::ALL {
             let i = p as usize;
@@ -132,6 +139,46 @@ impl Bar {
                             .child(bold(self.live_count_island().to_string(), 12., ink)),
                     )
                 },
+            )
+            .when(
+                self.tools.signals.privacy() || self.tools.signals.copy.is_some(),
+                |r| {
+                    let signal = &self.tools.signals;
+                    r.child(
+                        button("privacy")
+                            .h(px(27.))
+                            .rounded_full()
+                            .px(px(6.))
+                            .gap(px(4.))
+                            .bg(rgba(0xffffff17))
+                            .when(signal.mic == Some(true), |d| {
+                                d.child(glyph("\u{e720}").text_color(rgb(0xffcb8b)))
+                            })
+                            .when(signal.camera == Some(true), |d| {
+                                d.child(glyph("\u{e722}").text_color(rgb(0xfaafcb)))
+                            })
+                            .when_some(signal.copy, |d, p| {
+                                d.child(glyph("\u{e8c8}").text_size(px(11.)).text_color(rgb(ink)))
+                                    .child(label(format!("{p}%"), 11., ink))
+                            })
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                s.tools.island.pane = 2;
+                                s.size_island(true);
+                                cx.notify()
+                            })),
+                    )
+                },
+            )
+            .child(
+                button("island-size")
+                    .size(px(32.))
+                    .rounded_full()
+                    .bg(rgba((ink << 8) | 30))
+                    .child(glyph(if wide { "\u{e73f}" } else { "\u{e740}" }).text_color(rgb(ink)))
+                    .on_click(cx.listener(move |s, _, _, cx| {
+                        s.size_island(!wide);
+                        cx.notify()
+                    })),
             )
             .child(
                 button("island-open")
@@ -426,12 +473,17 @@ impl Bar {
             }
         }
         let moving = self.prefs.motion;
+        let x = self.tools.light.x();
+        let light = self.colors().1;
         let art = div().absolute().inset_0();
         let art = if moving {
             art.with_animation(
                 "island-light",
                 Animation::new(std::time::Duration::from_secs(12)).repeat(),
-                move |d, t| d.child(veil(ink, t)),
+                move |d, t| {
+                    d.child(super::prism::glass(ink, light, t, x))
+                        .child(veil(ink, t))
+                },
             )
             .into_any_element()
         } else {
@@ -461,9 +513,40 @@ impl Bar {
             .border_1()
             .border_color(rgba((ink << 8) | 89))
             .bg(gradient(shade, 0x080a15))
+            .on_mouse_move(cx.listener(|s, _, _, _| {
+                if s.tools.island.transient.is_some() && s.tools.island.group.is_some() {
+                    s.tools.island.transient =
+                        Some(Instant::now() + std::time::Duration::from_secs(5))
+                }
+            }))
             .child(art)
-            .child(tabs)
+            .child(tabs.on_scroll(cx.listener(|s, e: &ScrollEvent, _, cx| s.dock_scroll(e, cx))))
             .child(div().flex_1().min_h_0().child(content))
+            .when(wide, |d| d.child(self.deck(ink, cx)))
+            .child(
+                div()
+                    .absolute()
+                    .left(relative(0.39))
+                    .w(relative(0.22))
+                    .h(px(16.))
+                    .when(top, |d| d.bottom_0())
+                    .when(!top, |d| d.top_0())
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .cursor_ns_resize()
+                    .child(
+                        div()
+                            .w(px(59.))
+                            .h(px(4.))
+                            .rounded_full()
+                            .bg(rgba((ink << 8) | 140)),
+                    )
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|s, _, w, cx| s.start_pull(w.scale_factor(), cx)),
+                    ),
+            )
             .when(self.tools.island.transient.is_some(), |d| {
                 d.child(
                     div()
@@ -488,7 +571,7 @@ impl Bar {
         let panel = if moving {
             panel
                 .with_animation(
-                    "island-rise",
+                    ("island-rise", wide as usize),
                     Animation::new(std::time::Duration::from_millis(460)),
                     move |d, t| {
                         let f = entrance(t);
@@ -503,13 +586,13 @@ impl Bar {
         row()
             .justify_center()
             .w_full()
-            .h(px(crate::desktop::ISLAND_HEIGHT))
+            .h(px(crate::desktop::island_height()))
             .flex_shrink_0()
             .when(top, |r| r.pt(px(8.)))
             .when(!top, |r| r.pb(px(8.)))
             .child(
                 div()
-                    .w(px(crate::desktop::ISLAND_WIDTH))
+                    .w(px(crate::desktop::island_width()))
                     .max_w_full()
                     .h_full()
                     .child(panel),

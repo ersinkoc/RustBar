@@ -2,7 +2,7 @@ use super::*;
 use crate::meter::{BINS, Peaks};
 use gpui::ObjectFit;
 
-fn blend(a: u32, b: u32, v: f32) -> u32 {
+pub(super) fn blend(a: u32, b: u32, v: f32) -> u32 {
     [0u32, 8, 16].into_iter().fold(0, |c, s| {
         let p = ((a >> s) & 255) as f32;
         let q = ((b >> s) & 255) as f32;

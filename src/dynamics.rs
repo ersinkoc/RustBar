@@ -27,6 +27,38 @@ pub fn entrance(t: f32) -> f32 {
     spring.value
 }
 #[derive(Default)]
+pub struct Light {
+    spring: Spring,
+    pub target: f32,
+    last: Option<Instant>,
+}
+impl Light {
+    pub fn tick(&mut self, now: Instant, enabled: bool) -> bool {
+        if !enabled {
+            *self = Self::default();
+            return false;
+        }
+        let dt = self.last.map_or(1. / 60., |p| {
+            now.saturating_duration_since(p).as_secs_f32().min(0.06)
+        });
+        self.spring.advance(self.target, dt);
+        if (self.spring.value - self.target).abs() < 0.2 && self.spring.velocity.abs() < 1. {
+            self.spring = Spring {
+                value: self.target,
+                velocity: 0.,
+            };
+            self.last = None;
+            false
+        } else {
+            self.last = Some(now);
+            true
+        }
+    }
+    pub fn x(&self) -> f32 {
+        self.spring.value
+    }
+}
+#[derive(Default)]
 pub struct Lens {
     slots: Vec<Spring>,
     target: Option<(usize, f32)>,
@@ -129,6 +161,12 @@ impl Activity {
 }
 #[derive(Default)]
 pub struct Island {
+    pub wide: bool,
+    pub grip: Option<f32>,
+    pub pane: usize,
+    pub group: Option<crate::groups::Key>,
+    pub offset: usize,
+    pub wheel: Option<Instant>,
     pub page: Option<Activity>,
     pub transient: Option<Instant>,
     pub notice: usize,
@@ -136,6 +174,20 @@ pub struct Island {
     pub agent: usize,
 }
 impl Island {
+    pub fn resize(&mut self, wide: bool) {
+        self.wide = wide;
+        self.transient = None;
+        self.grip = None;
+    }
+    pub fn drag(&mut self, y: f32, top: bool) -> bool {
+        let Some(start) = self.grip else { return false };
+        let travel = (y - start) * if top { 1. } else { -1. };
+        if (!self.wide && travel > 12.) || (self.wide && travel < -12.) {
+            self.resize(!self.wide);
+            return true;
+        }
+        false
+    }
     pub fn select(&mut self, page: Activity) {
         self.page = Some(page);
         self.transient = None;
@@ -146,6 +198,37 @@ impl Island {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn light_settles_and_reduced_motion_resets() {
+        let mut light = Light {
+            target: 380.,
+            ..Default::default()
+        };
+        let mut t = Instant::now();
+        for _ in 0..180 {
+            light.tick(t, true);
+            t += std::time::Duration::from_secs_f32(1. / 120.)
+        }
+        assert!(!light.tick(t, true));
+        assert_eq!(light.x(), 380.);
+        assert!(!light.tick(t, false));
+        assert_eq!(light.x(), 0.);
+    }
+    #[test]
+    fn pull_direction_follows_edge() {
+        for top in [true, false] {
+            let sign = if top { 1. } else { -1. };
+            let mut s = Island {
+                grip: Some(50.),
+                ..Default::default()
+            };
+            assert!(!s.drag(50. + sign * 5., top));
+            assert!(s.drag(50. + sign * 20., top) && s.wide);
+            assert!(!s.drag(50., top));
+            s.grip = Some(50.);
+            assert!(s.drag(50. - sign * 20., top) && !s.wide);
+        }
+    }
     #[test]
     fn exact_spring_is_frame_rate_independent() {
         let mut a = Spring::default();

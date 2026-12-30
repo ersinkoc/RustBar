@@ -329,6 +329,13 @@ thread_local! {pub static GLANCE:std::cell::Cell<bool>=const{std::cell::Cell::ne
 pub const LEFT: f32 = 246.;
 pub const ISLAND_HEIGHT: f32 = 236.;
 pub const ISLAND_WIDTH: f32 = 592.;
+thread_local! {pub static WIDE:std::cell::Cell<bool>=const{std::cell::Cell::new(false)};}
+pub fn island_height() -> f32 {
+    if WIDE.get() { 424. } else { ISLAND_HEIGHT }
+}
+pub fn island_width() -> f32 {
+    if WIDE.get() { 822. } else { ISLAND_WIDTH }
+}
 thread_local! {pub static ISLAND:std::cell::Cell<Option<bool>>=const{std::cell::Cell::new(None)};}
 thread_local! {pub static TUCKED:std::cell::Cell<bool>=const{std::cell::Cell::new(false)};}
 
@@ -359,8 +366,13 @@ pub fn dock_obstructs(screen: Screen, top: bool, mode: usize, hidden: bool) -> b
         let active = GetForegroundWindow();
         let mut r = RECT::default();
         owner(active) != std::process::id()
-            && IsZoomed(active).as_bool()
             && GetWindowRect(active, &mut r).is_ok()
+            && (IsZoomed(active).as_bool()
+                || (r.left <= screen.work.left
+                    && r.top <= screen.work.top
+                    && r.right >= screen.work.right
+                    && r.bottom >= screen.work.bottom
+                    && !shell_host(owner(active))))
             && (r.left..r.right).contains(&(x + w / 2))
             && (r.top..r.bottom).contains(&(y + h / 2))
     }
@@ -403,7 +415,7 @@ fn shape(hwnd: HWND, w: i32, h: i32, scale: f32, expanded: bool, full: bool) {
             return;
         }
         let panel = if island.is_some() {
-            scaled(ISLAND_HEIGHT)
+            scaled(island_height())
         } else {
             0
         };
@@ -450,7 +462,7 @@ fn shape(hwnd: HWND, w: i32, h: i32, scale: f32, expanded: bool, full: bool) {
             }
         }
         if let Some(top) = island {
-            let width = scaled(ISLAND_WIDTH).min(w - 2);
+            let width = scaled(island_width()).min(w - 2);
             let left = x + (w - width) / 2;
             let panel_y = if top { base_y + h + scaled(8.) } else { base_y };
             let part = CreateRoundRectRgn(
@@ -581,7 +593,7 @@ pub fn place(id: isize, expanded: bool, top: bool, screen: Screen) {
         geometry(expanded, top, screen)
     };
     let extra = if !expanded && ISLAND.get().is_some() {
-        (ISLAND_HEIGHT * scale).round() as i32
+        (island_height() * scale).round() as i32
     } else {
         0
     };
@@ -845,6 +857,15 @@ fn island_region() {
             assert!(hit(540, panel) && hit(540, dock) && hit(30, dock));
             assert!(!hit(30, panel) && !hit(252, dock) && !hit(1000, panel));
         }
+        WIDE.set(true);
+        for top in [false, true] {
+            ISLAND.set(Some(top));
+            shape(h, 1080, 492, 1., false, false);
+            let _ = GetWindowRgn(h, region);
+            assert!(PtInRegion(region, 160, 240).as_bool());
+            assert!(!PtInRegion(region, 55, 240).as_bool());
+        }
+        WIDE.set(false);
         ISLAND.set(None);
         let _ = DeleteObject(region.into());
         let _ = DestroyWindow(h);

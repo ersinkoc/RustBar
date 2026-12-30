@@ -14,6 +14,9 @@ use std::{
 
 #[derive(Default)]
 pub struct Tools {
+    pub light: crate::dynamics::Light,
+    pub hover: Option<(crate::groups::Key, std::time::Instant)>,
+    pub signals: crate::signals::Signals,
     pub center: crate::center::Center,
     pub downloads: crate::downloads::Inventory,
     pub agents: Vec<crate::console::Agent>,

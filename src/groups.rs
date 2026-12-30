@@ -1,4 +1,4 @@
-//! Session-local window grouping. Never persist window titles or process IDs.
+//! Per-display application ordering. Never persist window titles or process IDs.
 use crate::desktop::Task;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -55,6 +55,32 @@ impl Groups {
             self.selected = None;
             self.cursor = 0;
         }
+    }
+    pub fn restore(&mut self, paths: &[String]) {
+        self.order.sort_by_key(|k| match k {
+            Key::Path(path) => paths.iter().position(|v| v == path).unwrap_or(usize::MAX),
+            _ => usize::MAX,
+        });
+    }
+    pub fn remember(&self, previous: &[String]) -> Vec<String> {
+        let mut paths: Vec<_> = self
+            .order
+            .iter()
+            .filter_map(|k| {
+                if let Key::Path(p) = k {
+                    Some(p.clone())
+                } else {
+                    None
+                }
+            })
+            .collect();
+        for path in previous {
+            if !paths.contains(path) {
+                paths.push(path.clone())
+            }
+        }
+        paths.truncate(128);
+        paths
     }
     pub fn move_to(&mut self, source: &Key, target: &Key) {
         if let (Some(a), Some(b)) = (
@@ -141,6 +167,13 @@ mod tests {
         let before = g.order.clone();
         g.move_to(&source, &Key::of(&tasks[2]));
         assert_eq!(g.order, before);
+    }
+    #[test]
+    fn saved_order_omits_transient_handles() {
+        let mut g = Groups::default();
+        g.refresh(&[task(1, 1, "A"), task(2, 2, "B"), task(3, 3, "")]);
+        g.restore(&["b".into(), "a".into()]);
+        assert_eq!(g.remember(&["c".into()]), ["b", "a", "c"]);
     }
     #[test]
     fn cursor_wraps_after_windows_close() {

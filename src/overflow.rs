@@ -9,53 +9,8 @@ use windows_sys::{
     core::w,
 };
 
-struct Key(HKEY);
-impl Drop for Key {
-    fn drop(&mut self) {
-        unsafe {
-            RegCloseKey(self.0);
-        }
-    }
-}
+use crate::signals::Key;
 impl Key {
-    fn open(parent: HKEY, name: *const u16) -> Option<Self> {
-        let mut h = null_mut();
-        (unsafe { RegOpenKeyExW(parent, name, 0, KEY_READ, &mut h) } == 0).then(|| Self(h))
-    }
-    fn value(&self, name: *const u16, kind: u32, limit: u32) -> Option<Vec<u8>> {
-        let mut size = 0;
-        unsafe {
-            if RegGetValueW(
-                self.0,
-                null(),
-                name,
-                kind,
-                null_mut(),
-                null_mut(),
-                &mut size,
-            ) != 0
-                || size == 0
-                || size > limit
-            {
-                return None;
-            }
-            let mut buf = vec![0u8; size as usize];
-            if RegGetValueW(
-                self.0,
-                null(),
-                name,
-                kind,
-                null_mut(),
-                buf.as_mut_ptr().cast(),
-                &mut size,
-            ) != 0
-            {
-                return None;
-            }
-            buf.truncate(size as usize);
-            Some(buf)
-        }
-    }
     fn string(&self, name: *const u16) -> Option<String> {
         let buf = self.value(name, RRF_RT_REG_SZ, 65536)?;
         let words = buf
