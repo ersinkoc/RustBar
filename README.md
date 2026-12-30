@@ -69,6 +69,14 @@ On displays with at least 850 logical pixels of dock space, RustBar uses three r
 
 ### Activity Island
 
+![Focus countdown with two transfers and two sample agent sessions](docs/screenshots/island-focus.png)
+
+[Watch the transparent Island animation](docs/screenshots/island-motion.webp) · [Dock performance](docs/DOCK.md)
+
+In floating mode, Windows clips the area outside the Island and the gaps between the three dock sections. Clicks in those gaps reach the desktop or window behind RustBar. The panel and controls keep their own colors. The English PNG previews and animated WebP preserve the transparent areas, so a viewer's background can show through.
+
+The compact view and expanded deck share a window surface. Only the visible panel and dock receive clicks. Drag the grip to resize. Power and download progress use segmented meters, with an independent animation for charging. Turn off **Motion** to keep the readouts without the moving highlights. See the [0.3.4 timing comparison](docs/ISLAND.md).
+
 Click the dock status or launch with --island. The capsule opens above a bottom dock or below a top dock. The status button toggles it. The close button and Escape dismiss it. Scroll over the status or the tab row to cycle activities. Left and Right cycle when RustBar has keyboard focus. The open button goes to the full view for the selected activity. Gaps around the panel pass pointer input through to the desktop.
 
 - **Live** brings downloads, power, agent sessions, media, focus and recent activity into one view. Select any tile to inspect it. The dock count includes individual active transfers and agent sessions, playback, a running focus timer, charging or low battery, and unread activity. When several are active, opening the status area starts here. A manual selection stays in place.
@@ -123,6 +131,8 @@ The position flags override the saved edge at launch. Combine one with `--panel`
 
 ## Window groups and displays
 
+![Secondary monitor strip with the active task, page selector and clock](docs/screenshots/strip.png)
+
 The main dock groups windows by executable path, falling back to process identity if the path is unavailable. A single window keeps the usual activate or minimize behavior. Click a group with several windows or right-click a running app to open its previews. Drag a running group onto another to change its position. Groups without an executable path keep session-only positions. Pinned shortcuts have their own saved order.
 
 #### Virtual desktops
@@ -137,7 +147,7 @@ Open **Overview** or use --overview for a six-window grid. Press the arrow keys 
 
 **Customize → Auto-hide** applies to the floating dock. **Maximized** hides it when a maximized foreground window overlaps its center or a borderless foreground application covers the work area. **Always** hides it after about one second away. Move the pointer to the center handle to reveal it. Use --auto-hide or --show-dock at launch. Opening a panel or enabling full taskbar mode keeps the bar visible.
 
-**Customize → Extra taskbars** or --all-displays adds a task strip on each other monitor. Each strip lists the windows assigned to that monitor, with a local clock and its own paging. Its left arrow switches that strip between top and bottom. Drag running groups on the main dock to save their order by display index. Display indices may change after reconnecting monitors. Only executable paths are saved for ordering. Selecting an entry activates or minimizes the window. The main dock still lists all displays. The strips share one collector and tray host. They do not reserve desktop space or replace secondary Windows taskbars.
+**Customize → Extra taskbars** or --all-displays adds a task strip on each other monitor. Each strip lists the windows assigned to that monitor, with a local clock and its own paging. Select the numbered display control to move that strip between top and bottom. Drag running groups on the main dock to save their order. RustBar associates the order and strip edge with the Windows monitor interface when it is available. The visible display number can change when monitors reconnect. Only executable paths are saved for ordering. Selecting an entry activates or minimizes the window. The main dock still lists all displays. The strips share one collector and tray host. They do not reserve desktop space or replace secondary Windows taskbars.
 
 ## Home and launcher
 

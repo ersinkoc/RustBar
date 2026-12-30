@@ -1,0 +1,28 @@
+# Supply locked release builds compiled with --features visual-tests.
+param([Parameter(Mandatory)][string]$Before,[Parameter(Mandatory)][string]$After,[switch]$Pinned)
+$ErrorActionPreference='Stop'
+$bins=@{before=(Resolve-Path $Before).Path;after=(Resolve-Path $After).Path}
+$original=$env:RUSTBAR_PIN_FIXTURE
+$versions=if ($Pinned){@{before='0.3.4';after='0.3.5'}}else{@{before='0.3.3';after='0.3.4'}}
+$prefix=if($Pinned){'dock-'}else{''}
+Push-Location (Split-Path $PSScriptRoot -Parent)
+try {
+    $env:RUSTBAR_PIN_FIXTURE=if($Pinned){'1'}else{'0'}
+    foreach ($label in 'before','after') {
+        $actual=(& $bins[$label] --version | Out-String).Trim()
+        if ($actual -ne "RustBar $($versions[$label])"){throw "Unexpected version $actual"}
+    }
+    foreach ($n in 1..3) {
+        $order=if ($n -eq 2) {@('after','before')} else {@('before','after')}
+        foreach ($label in $order){
+            Copy-Item -LiteralPath $bins[$label] -Destination target/rustbar-bench.exe -Force
+            python scripts/measure-isolated.py --mode motion --reuse
+            if ($LASTEXITCODE){throw 'Motion capture failed'}
+            Copy-Item target/measure/motion/motion.csv "target/$prefix$label-$n.csv"
+            Copy-Item target/measure/motion/machine.json "target/$prefix$label-$n.json"
+            Write-Output "Captured $label $n"
+        }
+    }
+    if($Pinned){python -X utf8 scripts/island-report.py --record --dock}else{python -X utf8 scripts/island-report.py --record}
+    if ($LASTEXITCODE){throw 'Trace verification failed'}
+}finally{$env:RUSTBAR_PIN_FIXTURE=$original;Pop-Location}

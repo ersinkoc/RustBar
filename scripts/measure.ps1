@@ -20,6 +20,14 @@ try {
         $env:LOCALAPPDATA=Join-Path $env:RUSTBAR_TRACE ("profile-"+[guid]::NewGuid().ToString("N"))
         New-Item -ItemType Directory -Force "$env:LOCALAPPDATA/RustBar"|Out-Null
         $info=@{privateDesktop=($env:RUSTBAR_PRIVATE_BENCH -eq '1');cpu=(Get-CimInstance Win32_Processor|Select-Object -First 1).Name;threads=[Environment]::ProcessorCount;gpu=(Get-CimInstance Win32_VideoController|Where-Object CurrentRefreshRate|Select-Object Name,CurrentRefreshRate,CurrentHorizontalResolution,CurrentVerticalResolution);os=[Environment]::OSVersion.Version.ToString();build=(Get-FileHash $binary).Hash;time=[datetime]::UtcNow}
+        if ($case -eq 'motion' -and $env:RUSTBAR_PIN_FIXTURE -eq '1') {
+            # Populate the dock even on a desktop with no other application windows.
+            $pins=@('explorer.exe','System32/cmd.exe','System32/notepad.exe','System32/Taskmgr.exe','System32/mstsc.exe','System32/charmap.exe') | ForEach-Object {
+                (Get-Item -LiteralPath (Join-Path $env:SystemRoot $_)).FullName
+            }
+            @{language=0;motion=$true;pins=$pins}|ConvertTo-Json|Set-Content "$env:LOCALAPPDATA/RustBar/settings.json"
+            $info.pins=$pins.Count
+        }
         $info|ConvertTo-Json -Depth 4|Set-Content "$env:RUSTBAR_TRACE/machine.json"
         $options=@('--standalone','--no-downloads','--no-audio','--bottom','--orbit')
         if ($case -eq 'motion') {$options+='--bench-motion'} else {$options+='--bench-idle'}

@@ -6,6 +6,13 @@ use windows::Win32::{
 };
 
 static EVENT: AtomicU8 = AtomicU8::new(0);
+#[derive(Clone, Copy)]
+struct Placement {
+    screen: crate::desktop::Screen,
+    expanded: bool,
+    top: bool,
+}
+thread_local! {static PENDING:std::cell::Cell<Option<Placement>>=const{std::cell::Cell::new(None)};}
 const REPOSITION: u32 = WM_APP + 212;
 pub const RESTORE: u32 = WM_APP + 213;
 const MESSAGE: u32 = WM_APP + 211;
@@ -26,9 +33,9 @@ unsafe extern "system" fn callback(
         return LRESULT(0);
     }
     if m == REPOSITION {
-        let screens = crate::desktop::screens();
-        let screen = screens[w.0 % screens.len()];
-        crate::desktop::place(h.0 as isize, l.0 & 1 != 0, l.0 & 2 != 0, screen);
+        if let Some(p) = PENDING.take() {
+            crate::desktop::place(h.0 as isize, p.expanded, p.top, p.screen);
+        }
         return LRESULT(0);
     }
     if m == MESSAGE {
@@ -44,17 +51,25 @@ unsafe extern "system" fn callback(
 
 pub struct Tray(NOTIFYICONDATAW);
 impl Tray {
-    pub fn reposition(&self, screen: usize, expanded: bool, top: bool) -> bool {
-        // Avoid re-entering the GPUI renderer during a pointer callback.
-        unsafe {
-            PostMessageW(
-                Some(self.0.hWnd),
-                REPOSITION,
-                WPARAM(screen),
-                LPARAM(expanded as isize + 2 * top as isize),
-            )
-            .is_ok()
+    pub fn reposition(&self, screen: crate::desktop::Screen, expanded: bool, top: bool) -> bool {
+        // The UI thread owns both the tray subclass and the latest monitor snapshot.
+        // Consume only the last placement when multiple input events arrive together.
+        if PENDING
+            .replace(Some(Placement {
+                screen,
+                expanded,
+                top,
+            }))
+            .is_some()
+        {
+            return true;
         }
+        let sent =
+            unsafe { PostMessageW(Some(self.0.hWnd), REPOSITION, WPARAM(0), LPARAM(0)).is_ok() };
+        if !sent {
+            PENDING.set(None)
+        }
+        sent
     }
     pub fn install(id: isize, host: Option<&crate::native_tray::Host>) -> Option<Self> {
         let mut pixels = [0u32; 32 * 32];

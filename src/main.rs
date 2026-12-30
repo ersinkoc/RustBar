@@ -890,25 +890,7 @@ impl Bar {
                                 )
                                 .unwrap();
                             }
-                            if mask.len() != pixels.width() as usize * pixels.height() as usize {
-                                return false;
-                            }
-                            let width = pixels.width();
-                            let height = pixels.height();
-                            for (x, y, px) in pixels.enumerate_pixels_mut() {
-                                if !mask[(x + y * width) as usize] {
-                                    let u = x as f32 / width as f32;
-                                    let v = y as f32 / height as f32;
-                                    let glint = 0.5 + 0.5 * (u * 7. + v * 2.).sin();
-                                    let light = 1. - v * 0.48;
-                                    *px = image::Rgba([
-                                        ((34. + 28. * glint) * light) as u8,
-                                        ((43. + 10. * (1. - glint)) * light) as u8,
-                                        ((78. + 14. * glint) * light) as u8,
-                                        255,
-                                    ]);
-                                }
-                            }
+                            desktop::apply_region(&mut pixels, &mask);
                             if live && frame % 48 == 32 {
                                 pixels
                                     .save(format!("target/live{}-preview.png", frame / 48))
@@ -1151,7 +1133,11 @@ impl Bar {
                         if !s.expanded && !s.tools.tucked {
                             desktop::check_islands(s.id, w.scale_factor());
                         }
-                        let frame = w.render_to_image().expect("Render test image");
+                        let mut frame = w.render_to_image().expect("Render test image");
+                        if !s.expanded {
+                            let mask = desktop::island_mask(s.id, frame.width(), frame.height());
+                            desktop::apply_region(&mut frame, &mask);
+                        }
                         let h = if !s.expanded || matches!(s.tab, 11 | 12) {
                             frame.height()
                         } else {
@@ -1820,19 +1806,15 @@ impl Bar {
         desktop::TUCKED.set(self.tools.tucked && self.takeover.is_none() && !self.expanded);
         desktop::GLANCE.set(self.expanded && matches!(self.tab, 11 | 12));
         taskbar::AREA.set(self.takeover.as_ref().map(|t| t.bounds));
+        let screen = self.screens[self.dock_screen() % self.screens.len()];
         if self
             .tray
             .as_ref()
-            .is_some_and(|tray| tray.reposition(self.prefs.screen, self.expanded, self.top))
+            .is_some_and(|tray| tray.reposition(screen, self.expanded, self.top))
         {
             return;
         }
-        desktop::place(
-            self.id,
-            self.expanded,
-            self.top,
-            self.screens[self.prefs.screen % self.screens.len()],
-        )
+        desktop::place(self.id, self.expanded, self.top, screen)
     }
     fn save(&mut self) {
         if self.takeover.is_none() {

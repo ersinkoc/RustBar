@@ -19,6 +19,19 @@ python scripts/measure-isolated.py --mode portable
 
 The optional private desktop check uses Windows, Python and PowerShell 7. It extracts the ZIP into a new directory containing spaces and a Greek character, runs the packaged SDK starter and checks two launches without Explorer. It redirects profile folders for the child process. This does not create a Windows account.
 
+With multiple displays connected, run `python scripts/measure-isolated.py --mode displays` after packaging. This opens a disposable desktop with the current monitor geometry and exercises the packaged dock at both edges of each monitor. See the [Island and display report](ISLAND.md) for reproduction steps and scope.
+
+### Transparent captures
+
+After `./scripts/preview.ps1`, run `./scripts/check-island-png.ps1 -Directory target/previews` to check the exported alpha channel. Copy the reviewed Island PNGs into `docs/screenshots`. The renderer uses the real Win32 region, clears hidden RGB and alpha values, and preserves each visible pixel. To export the silent animated preview from the same raw frames, use FFmpeg with animated WebP support.
+
+```powershell
+$size = Get-Content target/island-size.txt
+ffmpeg -f rawvideo -pixel_format rgba -video_size $size -framerate 24 -i target/island.rgba -vf fps=12 -loop 0 -c:v libwebp_anim -quality 84 -compression_level 3 target/island-motion.webp
+```
+
+After packaging, `python scripts/measure-isolated.py --mode transparency` checks the actual window region at both edges in compact and wide layouts. This requires a display with at least 850 logical pixels of dock space.
+
 ## Publish from GitHub Actions
 
 Pull requests and pushes to main run Windows verification. Changes to implementation, SDK, examples, assets, translations, packaging or workflows require a newer version than the base revision. A manual run builds a candidate without publishing it. The Windows job keeps the verified portable ZIP and SHA-256 sidecar as one workflow artifact for 14 days.

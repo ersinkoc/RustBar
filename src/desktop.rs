@@ -357,10 +357,17 @@ pub fn screens() -> Vec<Screen> {
 thread_local! {pub static GLANCE:std::cell::Cell<bool>=const{std::cell::Cell::new(false)};}
 pub const LEFT: f32 = 246.;
 pub const ISLAND_HEIGHT: f32 = 236.;
+// Keep one swap chain size across compact and expanded Island layouts.
+// The Win32 region excludes the unused band from painting and hit testing.
+pub const ISLAND_SURFACE: f32 = 424.;
 pub const ISLAND_WIDTH: f32 = 592.;
 thread_local! {pub static WIDE:std::cell::Cell<bool>=const{std::cell::Cell::new(false)};}
 pub fn island_height() -> f32 {
-    if WIDE.get() { 424. } else { ISLAND_HEIGHT }
+    if WIDE.get() {
+        ISLAND_SURFACE
+    } else {
+        ISLAND_HEIGHT
+    }
 }
 pub fn island_width() -> f32 {
     if WIDE.get() { 822. } else { ISLAND_WIDTH }
@@ -448,9 +455,22 @@ fn shape(hwnd: HWND, w: i32, h: i32, scale: f32, expanded: bool, full: bool) {
         } else {
             0
         };
-        let base_y = y;
-        let y = if island == Some(false) { y + panel } else { y };
-        let h = h - panel;
+        let reserved = if island.is_some() {
+            scaled(ISLAND_SURFACE)
+        } else {
+            0
+        };
+        let base_y = if island == Some(false) {
+            y + reserved - panel
+        } else {
+            y
+        };
+        let y = if island == Some(false) {
+            y + reserved
+        } else {
+            y
+        };
+        let h = h - reserved;
         let split = !full && !expanded && w >= scaled(850.);
         let inset = if split { scaled(8.) } else { 0 };
         let radius = if split { h - 2 * inset } else { scaled(42.) };
@@ -610,7 +630,7 @@ pub fn place(id: isize, expanded: bool, top: bool, screen: Screen) {
     let full = crate::taskbar::AREA.get().is_some();
     let (x, y, w, h, scale) = if let Some(r) = crate::taskbar::AREA.get().filter(|_| !GLANCE.get())
     {
-        let scale = screens()[0].scale;
+        let scale = screen.scale;
         let h = r.bottom - r.top
             + if expanded {
                 (582. * scale).round() as i32
@@ -622,7 +642,7 @@ pub fn place(id: isize, expanded: bool, top: bool, screen: Screen) {
         geometry(expanded, top, screen)
     };
     let extra = if !expanded && ISLAND.get().is_some() {
-        (island_height() * scale).round() as i32
+        (ISLAND_SURFACE * scale).round() as i32
     } else {
         0
     };
@@ -642,15 +662,19 @@ pub fn place(id: isize, expanded: bool, top: bool, screen: Screen) {
             } else {
                 (0, 0)
             };
-        let _ = SetWindowPos(
-            HWND(id as _),
-            Some(HWND_TOPMOST),
-            x - dw / 2,
-            y,
-            w + dw,
-            h + dh,
-            SWP_NOACTIVATE,
-        );
+        let same =
+            outer.left == x - dw / 2 && outer.top == y && inner.right == w && inner.bottom == h;
+        if !same || full || ISLAND.get().is_none() {
+            let _ = SetWindowPos(
+                hwnd,
+                Some(HWND_TOPMOST),
+                x - dw / 2,
+                y,
+                w + dw,
+                h + dh,
+                SWP_NOACTIVATE,
+            );
+        }
         shape(hwnd, w, h, scale, expanded, full);
     }
 }
@@ -844,6 +868,33 @@ fn auto_hide_region() {
     }
 }
 
+// Render-to-image reads the entire swap chain, including pixels Windows clips.
+// Keep the original RGBA inside the native region. Clear hidden RGB too so
+// scaled previews and alpha-aware recordings do not acquire a colored fringe.
+#[cfg(any(test, feature = "visual-tests"))]
+pub fn apply_region(frame: &mut image::RgbaImage, mask: &[bool]) {
+    assert_eq!(
+        frame.as_raw().len() / 4,
+        mask.len(),
+        "Window region size changed"
+    );
+    for (pixel, &visible) in frame.pixels_mut().zip(mask) {
+        if !visible {
+            *pixel = image::Rgba([0; 4]);
+        }
+    }
+}
+#[test]
+fn preview_preserves_glass_and_clears_the_gaps() {
+    let glass = image::Rgba([14, 18, 30, 169]);
+    let mut image = image::RgbaImage::from_pixel(3, 2, glass);
+    let mask = [false, true, false, true, false, true];
+    apply_region(&mut image, &mask);
+    for (p, show) in image.pixels().zip(mask) {
+        assert_eq!(*p, if show { glass } else { image::Rgba([0; 4]) })
+    }
+}
+
 #[cfg(feature = "visual-tests")]
 pub fn island_mask(id: isize, width: u32, height: u32) -> Vec<bool> {
     unsafe {
@@ -853,7 +904,11 @@ pub fn island_mask(id: isize, width: u32, height: u32) -> Vec<bool> {
         assert!(ClientToScreen(h, &mut origin).as_bool());
         GetWindowRect(h, &mut frame).unwrap();
         let region = CreateRectRgn(0, 0, 0, 0);
-        let _ = GetWindowRgn(h, region);
+        let result = GetWindowRgn(h, region);
+        if result.0 == 0 {
+            let _ = DeleteObject(region.into());
+            panic!("Missing native region for floating capture");
+        }
         let mut mask = Vec::with_capacity(width as usize * height as usize);
         for y in 0..height as i32 {
             for x in 0..width as i32 {
@@ -880,7 +935,7 @@ fn island_region() {
             0,
             0,
             1080,
-            304,
+            492,
             None,
             None,
             None,
@@ -888,12 +943,13 @@ fn island_region() {
         )
         .unwrap();
         let region = CreateRectRgn(0, 0, 0, 0);
-        for (top, dock, panel) in [(true, 34, 186), (false, 270, 114)] {
+        for (top, dock, panel) in [(true, 34, 186), (false, 458, 302)] {
             ISLAND.set(Some(top));
-            shape(h, 1080, 304, 1., false, false);
+            shape(h, 1080, 492, 1., false, false);
             let _ = GetWindowRgn(h, region);
             let hit = |x, y| PtInRegion(region, x, y).as_bool();
             assert!(hit(540, panel) && hit(540, dock) && hit(30, dock));
+            assert!(!hit(540, if top { 410 } else { 90 }));
             assert!(!hit(30, panel) && !hit(252, dock) && !hit(1000, panel));
         }
         WIDE.set(true);
@@ -903,6 +959,22 @@ fn island_region() {
             let _ = GetWindowRgn(h, region);
             assert!(PtInRegion(region, 160, 240).as_bool());
             assert!(!PtInRegion(region, 55, 240).as_bool());
+        }
+        for dpi in [1., 1.25, 1.5, 1.75, 2.] {
+            let at = |n: f32| (n * dpi).round() as i32;
+            for top in [true, false] {
+                ISLAND.set(Some(top));
+                for wide in [false, true, false] {
+                    WIDE.set(wide);
+                    shape(h, at(1080.), at(492.), dpi, false, false);
+                    let _ = GetWindowRgn(h, region);
+                    let hit = |x, y| PtInRegion(region, at(x), at(y)).as_bool();
+                    assert!(hit(30., if top { 34. } else { 458. }));
+                    assert_eq!(hit(540., if top { 412. } else { 80. }), wide);
+                    assert_eq!(hit(172., 246.), wide);
+                    assert!(!hit(40., 246.));
+                }
+            }
         }
         WIDE.set(false);
         ISLAND.set(None);

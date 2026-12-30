@@ -13,8 +13,9 @@ pub(super) fn glass(a: u32, b: u32, phase: f32, x: f32) -> impl IntoElement {
                 (center + time.sin() * width * 0.09, 0.04, a),
                 (width * 0.19, height * 0.95, b),
             ] {
-                for i in 1..=16 {
-                    let r = i as f32 / 16.;
+                let (steps, opacity) = if height <= 68. { (8, 6) } else { (16, 3) };
+                for i in 1..=steps {
+                    let r = i as f32 / steps as f32;
                     let w = width * r * 0.78;
                     let h = height.min(240.) * 1.05 * r;
                     window.paint_quad(
@@ -23,17 +24,20 @@ pub(super) fn glass(a: u32, b: u32, phase: f32, x: f32) -> impl IntoElement {
                                 bounds.origin + point(px(u - w * 0.5), px(y - h * 0.5)),
                                 size(px(w), px(h)),
                             ),
-                            rgba((ink << 8) | 3),
+                            rgba((ink << 8) | opacity),
                         )
                         .corner_radii(px(h.min(w) / 2.)),
                     );
                 }
             }
-            let mut rim = PathBuilder::stroke(px(1.3));
-            rim.move_to(bounds.origin + point(px(18.), px(1.)));
-            rim.line_to(bounds.origin + point(px(width - 18.), px(1.)));
-            if let Ok(p) = rim.build() {
-                window.paint_path(p, rgba((a << 8) | 72))
+            if width > 36. {
+                window.paint_quad(fill(
+                    Bounds::new(
+                        bounds.origin + point(px(18.), px(0.35)),
+                        size(px(width - 36.), px(1.3)),
+                    ),
+                    rgba((a << 8) | 72),
+                ));
             }
         },
     )
@@ -160,7 +164,11 @@ impl Bar {
     }
     pub(super) fn deck(&self, ink: u32, cx: &mut Context<Self>) -> Div {
         let state = &self.tools.island;
-        let indices = self.peek_indices();
+        let indices = if state.pane == 0 {
+            self.peek_indices()
+        } else {
+            Vec::new()
+        };
         let pages = indices.len().div_ceil(3).max(1);
         let page = state.offset.min(pages - 1);
         let mut bar = row().h(px(30.)).flex_shrink_0().gap(px(7.));
@@ -468,7 +476,7 @@ impl Bar {
                         .when(!link.is_empty(), |r| {
                             r.hover(move |d| d.border_color(rgb(color)))
                         })
-                        .child(crate::art::contours(color, i))
+                        .child(super::island::skyline(color, i))
                         .child(
                             row()
                                 .w_full()

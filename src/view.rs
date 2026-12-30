@@ -149,7 +149,71 @@ impl Bar {
         let capture = center.clone();
         let area = canvas(
             move |bounds, _, _| capture.set(f32::from(bounds.center().x)),
-            |_, _, _, _| (),
+            move |bounds, _, window, _| {
+                if zoom <= 0.01 {
+                    return;
+                }
+                // Reuse the hit target's canvas. The rim and reflection stay
+                // anchored even while the icon moves independently.
+                let center = bounds.center();
+                let glow = |width: f32, height: f32, y: f32, color: u32| {
+                    let half = point(px(width * 0.5), px(height * 0.5));
+                    fill(
+                        Bounds::new(
+                            center - half + point(px(0.), px(y)),
+                            size(px(width), px(height)),
+                        ),
+                        rgba(color),
+                    )
+                    .corner_radii(px(height * 0.5))
+                };
+                for i in [0., 1., 2., 3.] {
+                    window.paint_quad(glow(
+                        (28. + i * 10.) * zoom,
+                        (12. + i * 9.) * zoom,
+                        9. * zoom,
+                        (a << 8) | (19. * zoom) as u32,
+                    ));
+                }
+                let surface = linear_gradient(
+                    145.,
+                    linear_color_stop(rgba((a << 8) | (zoom * 88.) as u32), 0.),
+                    linear_color_stop(rgba((b << 8) | (zoom * 38.) as u32), 1.),
+                );
+                window.paint_quad(quad(
+                    bounds,
+                    px(14.),
+                    surface,
+                    px(1.),
+                    rgba((a << 8) | (zoom * 136.) as u32),
+                    BorderStyle::default(),
+                ));
+                for (sign, color) in [(1., a), (-1., b)] {
+                    let mut arc = PathBuilder::stroke(px(1.3));
+                    for step in 0..=12 {
+                        let (sin, cos) = (zoom * 1.1 + step as f32 * 0.16).sin_cos();
+                        let p = center
+                            + point(
+                                px(sign * cos * (16. + 9. * zoom)),
+                                px(sign * sin * (13. + 9. * zoom)),
+                            );
+                        if step == 0 {
+                            arc.move_to(p)
+                        } else {
+                            arc.line_to(p)
+                        }
+                    }
+                    if let Ok(path) = arc.build() {
+                        window.paint_path(path, rgba((color << 8) | (zoom * 172.) as u32))
+                    }
+                }
+                window.paint_quad(glow(
+                    26. * zoom,
+                    2.,
+                    25. * zoom,
+                    (a << 8) | (234. * zoom) as u32,
+                ));
+            },
         )
         .absolute()
         .inset_0();
@@ -161,75 +225,6 @@ impl Bar {
             -6.
         };
         item.child(area)
-            .when(zoom > 0.01, |r| {
-                r.child(
-                    canvas(
-                        |_, _, _| (),
-                        move |bounds, _, window, _| {
-                            let c = bounds.center() + point(px(0.), px(10. * zoom));
-                            for i in 0..7 {
-                                let w = (26. + i as f32 * 6.) * zoom;
-                                let h = (11. + i as f32 * 5.) * zoom;
-                                window.paint_quad(
-                                    fill(
-                                        Bounds::new(
-                                            c - point(px(w / 2.), px(h / 2.)),
-                                            size(px(w), px(h)),
-                                        ),
-                                        rgba((a << 8) | ((11. * zoom) as u32)),
-                                    )
-                                    .corner_radii(px(h / 2.)),
-                                );
-                            }
-                            // Twin highlights follow the spring without an extra timer.
-                            for (offset, color) in [(0., a), (std::f32::consts::PI, b)] {
-                                let mut arc = PathBuilder::stroke(px(1.3));
-                                for step in 0..=24 {
-                                    let angle = offset + zoom * 1.1 + step as f32 * 0.08;
-                                    let p = bounds.center()
-                                        + point(
-                                            px(angle.cos() * (16. + 9. * zoom)),
-                                            px(angle.sin() * (13. + 9. * zoom)),
-                                        );
-                                    if step == 0 {
-                                        arc.move_to(p)
-                                    } else {
-                                        arc.line_to(p)
-                                    }
-                                }
-                                if let Ok(path) = arc.build() {
-                                    window
-                                        .paint_path(path, rgba((color << 8) | (zoom * 172.) as u32))
-                                }
-                            }
-                            let mut streak = PathBuilder::stroke(px(2.));
-                            let y = bounds.center().y + px(25. * zoom);
-                            streak.move_to(point(c.x - px(13. * zoom), y));
-                            streak.line_to(point(c.x + px(13. * zoom), y));
-                            if let Ok(path) = streak.build() {
-                                window.paint_path(path, rgba((a << 8) | ((234. * zoom) as u32)))
-                            }
-                        },
-                    )
-                    .absolute()
-                    .inset_0(),
-                )
-            })
-            .when(zoom > 0.01, |r| {
-                r.child(
-                    div()
-                        .absolute()
-                        .inset_0()
-                        .rounded(px(14.))
-                        .bg(linear_gradient(
-                            145.,
-                            linear_color_stop(rgba((a << 8) | ((zoom * 88.) as u32)), 0.),
-                            linear_color_stop(rgba((b << 8) | ((zoom * 38.) as u32)), 1.),
-                        ))
-                        .border_1()
-                        .border_color(rgba((a << 8) | ((zoom * 136.) as u32))),
-                )
-            })
             .child(
                 row()
                     .relative()
@@ -239,10 +234,11 @@ impl Bar {
                     .child(picture),
             )
             .on_mouse_move(cx.listener(move |s, event: &MouseMoveEvent, _, cx| {
-                if s.prefs.motion {
-                    s.tools
+                if s.prefs.motion
+                    && s.tools
                         .lens
-                        .point(slot, (f32::from(event.position.x) - center.get()) / 46.);
+                        .point(slot, (f32::from(event.position.x) - center.get()) / 46.)
+                {
                     cx.notify()
                 }
             }))
@@ -1700,10 +1696,13 @@ impl Render for Bar {
             };
         } else if let Some(page) = self.tools.island.page {
             let island = self.activity_island(page, cx);
+            let unused = div().flex_shrink_0().h(px(
+                crate::desktop::ISLAND_SURFACE - crate::desktop::island_height()
+            ));
             root = if self.top {
-                root.child(dock).child(island)
+                root.child(dock).child(island).child(unused)
             } else {
-                root.child(island).child(dock)
+                root.child(unused).child(island).child(dock)
             };
         } else {
             root = root.child(dock)

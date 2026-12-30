@@ -1,33 +1,109 @@
 use super::*;
 use crate::dynamics::{Activity, entrance};
 
-fn veil(ink: u32, phase: f32) -> impl IntoElement {
+// Two continuous ribbons and their moving highlights share the Island clock.
+fn veil(ink: u32, light: u32, phase: f32) -> impl IntoElement {
     canvas(
         |_, _, _| (),
         move |bounds, _, window, _| {
-            for k in 0..15 {
+            let tau = std::f32::consts::TAU;
+            for (layer, color) in [ink, light].into_iter().enumerate() {
+                let l = layer as f32;
+                let at = |u: f32, offset: f32| {
+                    let a = tau * (u + phase + l * 0.42);
+                    let y = 0.63
+                        + 0.12 * l
+                        + 0.135 * a.sin()
+                        + 0.065 * (a * 2. + u).cos()
+                        + offset * (0.6 + 0.4 * a.cos());
+                    bounds.origin + point(bounds.size.width * u, bounds.size.height * y)
+                };
                 let mut curve = PathBuilder::stroke(px(1.));
-                for j in 0..=72 {
-                    let u = j as f32 / 72.;
-                    let v = u * std::f32::consts::TAU + phase * std::f32::consts::TAU;
-                    let y = 0.68
-                        + 0.010 * k as f32
-                        + 0.12 * (v + 0.12 * k as f32).sin()
-                        + 0.09 * (2. * v + u).cos();
-                    let p = bounds.origin + point(bounds.size.width * u, bounds.size.height * y);
-                    if j == 0 {
-                        curve.move_to(p)
-                    } else {
-                        curve.line_to(p)
+                for k in 0..4 {
+                    let d = k as f32 * 0.018;
+                    curve.move_to(at(0., d));
+                    for j in 1..=42 {
+                        curve.line_to(at(j as f32 / 42., d));
                     }
                 }
                 if let Ok(p) = curve.build() {
-                    window.paint_path(p, rgba((ink << 8) | 23))
+                    window.paint_path(p, rgba((color << 8) | 34))
+                }
+                let head = at((phase + 0.31 + l * 0.44).fract(), 0.);
+                for (r, alpha) in [(12., 13), (6., 48), (2., 220)] {
+                    let r = px(r);
+                    window.paint_quad(
+                        fill(
+                            Bounds::new(head - point(r, r), size(r * 2., r * 2.)),
+                            rgba((color << 8) | alpha),
+                        )
+                        .corner_radii(r),
+                    );
                 }
             }
         },
     )
     .size_full()
+}
+
+/// The skyline is decorative. Progress and activity are drawn separately.
+pub(super) fn skyline(ink: u32, seed: usize) -> impl IntoElement {
+    canvas(
+        |_, _, _| (),
+        move |b, _, window, _| {
+            let at = |u: f32, v: f32| b.origin + point(b.size.width * u, b.size.height * v);
+            let sun = if matches!(seed, 2 | 3) {
+                b.origin + point(b.size.width - px(41.), px(41.))
+            } else {
+                at(0.73, 0.32)
+            };
+            for (radius, alpha) in [(29., 11), (20., 19), (12., 81)] {
+                let r = px(radius);
+                window.paint_quad(
+                    fill(
+                        Bounds::new(sun - point(r, r), size(r * 2., r * 2.)),
+                        rgba((ink << 8) | alpha),
+                    )
+                    .corner_radii(r),
+                );
+            }
+            for i in 0..13 {
+                let x = (i * 37 + seed * 11) % 101;
+                let y = (i * i * 13 + seed * 7) % 41;
+                window.paint_quad(fill(
+                    Bounds::new(at(x as f32 / 101., y as f32 / 100.), size(px(1.4), px(1.4))),
+                    rgba((ink << 8) | 104),
+                ));
+            }
+            for (k, color) in [(0, (ink << 8) | 27), (1, 0x080f22a8)] {
+                let mut ridge = PathBuilder::fill();
+                let corner = px(19.);
+                ridge.move_to(at(0., 1.) - point(px(0.), corner));
+                for i in 0..=18 {
+                    let u = i as f32 / 18.;
+                    let y = 0.63 + 0.12 * k as f32
+                        - ((i * 37 + seed * 11 + k * 5) % 13) as f32 * 0.012
+                        + 0.07 * (u * 11. + seed as f32).sin();
+                    ridge.line_to(at(u, y))
+                }
+                // Keep the fill inside the parent card's rounded corners.
+                ridge.line_to(at(1., 1.) - point(px(0.), corner));
+                for (u, sign) in [(1., -1.), (0., 1.)] {
+                    let center = at(u, 1.) + point(corner * sign, -corner);
+                    for i in 0..=6 {
+                        let angle = std::f32::consts::FRAC_PI_2 * (i as f32 / 6. + 1. - u);
+                        ridge.line_to(center + point(corner * angle.cos(), corner * angle.sin()));
+                    }
+                }
+                ridge.close();
+                if let Ok(p) = ridge.build() {
+                    window.paint_path(p, rgba(color))
+                }
+            }
+        },
+    )
+    .absolute()
+    .inset_0()
 }
 
 impl Bar {
@@ -79,6 +155,7 @@ impl Bar {
             shade = super::motion::blend(color, BG, 0.46)
         }
         let wide = self.tools.island.wide;
+        let count = self.live_count_island();
         let mut tabs = row().gap(px(5.)).h(px(32.)).flex_shrink_0();
         for p in Activity::ALL {
             let i = p as usize;
@@ -126,21 +203,18 @@ impl Bar {
         }
         let tabs = tabs
             .child(div().flex_1())
-            .when(
-                page == Activity::Live && self.live_count_island() > 0,
-                |r| {
-                    r.child(
-                        row()
-                            .gap(px(6.))
-                            .px(px(9.))
-                            .h(px(23.))
-                            .rounded_full()
-                            .bg(rgba(0x78edc621))
-                            .child(div().size(px(6.)).rounded_full().bg(rgb(ink)))
-                            .child(bold(self.live_count_island().to_string(), 12., ink)),
-                    )
-                },
-            )
+            .when(page == Activity::Live && count > 0, |r| {
+                r.child(
+                    row()
+                        .gap(px(6.))
+                        .px(px(9.))
+                        .h(px(23.))
+                        .rounded_full()
+                        .bg(rgba(0x78edc621))
+                        .child(div().size(px(6.)).rounded_full().bg(rgb(ink)))
+                        .child(bold(count.to_string(), 12., ink)),
+                )
+            })
             .when(
                 self.tools.signals.privacy() || self.tools.signals.copy.is_some(),
                 |r| {
@@ -486,12 +560,12 @@ impl Bar {
                 Animation::new(std::time::Duration::from_secs(12)).repeat(),
                 move |d, t| {
                     d.child(super::prism::glass(ink, light, t, x))
-                        .child(veil(ink, t))
+                        .child(veil(ink, light, t))
                 },
             )
             .into_any_element()
         } else {
-            art.child(veil(ink, 0.)).into_any_element()
+            art.child(veil(ink, light, 0.)).into_any_element()
         };
         let content = if moving {
             body.with_animation(
@@ -541,7 +615,7 @@ impl Bar {
                     .cursor_ns_resize()
                     .child(
                         div()
-                            .w(px(59.))
+                            .w(px(if wide { 78. } else { 48. }))
                             .h(px(4.))
                             .rounded_full()
                             .bg(rgba((ink << 8) | 140)),

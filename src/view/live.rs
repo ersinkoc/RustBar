@@ -12,6 +12,40 @@ pub(super) fn duration(sec: u64) -> String {
     }
 }
 
+fn transfer_meter(percent: u32) -> impl IntoElement {
+    canvas(
+        |_, _, _| (),
+        move |bounds, _, window, _| {
+            let step = bounds.size.width / 48.;
+            let fraction = percent.min(100) as f32 / 100.;
+            for i in 0..48 {
+                let u = i as f32 / 48.;
+                let color = super::motion::blend(0x9195ff, 0x65ffe1, u);
+                let segment = Bounds::new(
+                    bounds.origin + point(step * i as f32, px(0.)),
+                    size((step - px(2.)).max(px(1.)), bounds.size.height),
+                );
+                window.paint_quad(fill(segment, rgba(0xffffff21)).corner_radii(px(2.)));
+                let portion = ((fraction - u) * 48.).clamp(0., 1.);
+                if portion > 0. {
+                    window.paint_quad(
+                        fill(
+                            Bounds::new(
+                                segment.origin,
+                                size(segment.size.width * portion, segment.size.height),
+                            ),
+                            rgb(color),
+                        )
+                        .corner_radii(px(2.)),
+                    );
+                }
+            }
+        },
+    )
+    .w_full()
+    .h(px(8.))
+}
+
 fn gauge(value: Option<u32>, ink: u32, motion: bool, charging: bool) -> AnyElement {
     let draw = move |t: f32| {
         canvas(
@@ -37,6 +71,8 @@ fn gauge(value: Option<u32>, ink: u32, motion: bool, charging: bool) -> AnyEleme
                     window.paint_quad(dot(c, r * (0.66 + n as f32 * 0.08), (ink << 8) | 7));
                 }
                 let fraction = value.unwrap_or(0) as f32 / 100.;
+                let mut lit = PathBuilder::stroke(px(2.));
+                let mut dim = PathBuilder::stroke(px(1.4));
                 for n in 0..72 {
                     let u = n as f32 / 72.;
                     let on = u < fraction;
@@ -45,14 +81,13 @@ fn gauge(value: Option<u32>, ink: u32, motion: bool, charging: bool) -> AnyEleme
                     } else {
                         0.
                     };
-                    let mut tick = PathBuilder::stroke(px(if n % 6 == 0 { 2.6 } else { 1.7 }));
+                    let tick = if on { &mut lit } else { &mut dim };
                     tick.move_to(polar(u, if n % 6 == 0 { 0.79 } else { 0.835 }));
                     tick.line_to(polar(u, 0.93 + 0.06 * pulse));
-                    if let Ok(path) = tick.build() {
-                        window.paint_path(
-                            path,
-                            rgba((ink << 8) | if on { 215 } else { 42 + (115. * pulse) as u32 }),
-                        )
+                }
+                for (ticks, alpha) in [(lit, 225), (dim, 65)] {
+                    if let Ok(path) = ticks.build() {
+                        window.paint_path(path, rgba((ink << 8) | alpha))
                     }
                 }
                 if fraction > 0. {
@@ -107,31 +142,43 @@ fn gauge(value: Option<u32>, ink: u32, motion: bool, charging: bool) -> AnyEleme
 }
 fn battery_cells(pct: Option<u8>, charging: bool, motion: bool, color: u32) -> AnyElement {
     let draw = move |t: f32| {
-        let mut cells = row().size_full().gap(px(1.5));
-        for i in 0..24 {
-            let level = (pct.unwrap_or(0) as f32 * 0.24 - i as f32).clamp(0., 1.);
-            let wave = (1. - (t - i as f32 / 24.).rem_euclid(1.)).powi(5);
-            let alpha = if charging && motion {
-                110. + 145. * wave
-            } else {
-                213.
-            };
-            cells = cells.child(
-                div()
-                    .flex_1()
-                    .h_full()
-                    .rounded(px(3.))
-                    .bg(rgba(0xffffff15))
-                    .child(
-                        div()
-                            .h_full()
-                            .w(relative(level))
-                            .rounded(px(3.))
-                            .bg(rgba((color << 8) | alpha as u32)),
-                    ),
-            );
-        }
-        cells
+        // A single canvas avoids two layout nodes per battery segment.
+        canvas(
+            |_, _, _| (),
+            move |b, _, window, _| {
+                let pitch = b.size.width / 24.;
+                let width = (pitch - px(1.5)).max(px(1.));
+                for i in 0..24 {
+                    let u = i as f32 / 24.;
+                    let level = (pct.unwrap_or(0) as f32 * 0.24 - i as f32).clamp(0., 1.);
+                    let wave = if charging && motion {
+                        (1. - (t - u).rem_euclid(1.)).powi(5)
+                    } else {
+                        0.
+                    };
+                    let start = b.origin + point(pitch * i as f32, px(0.));
+                    let cell = |w| Bounds::new(start, size(w, b.size.height));
+                    window.paint_quad(fill(cell(width), rgba(0xffffff16)).corner_radii(px(3.)));
+                    if level > 0. {
+                        let tint = super::motion::blend(
+                            if charging { 0x4ab8d9 } else { color },
+                            color,
+                            (u * 1.6).min(1.),
+                        );
+                        let alpha = if charging && motion {
+                            155. + 100. * wave
+                        } else {
+                            213.
+                        };
+                        window.paint_quad(
+                            fill(cell(width * level), rgba((tint << 8) | alpha as u32))
+                                .corner_radii(px(3.)),
+                        );
+                    }
+                }
+            },
+        )
+        .size_full()
     };
     let layer = div().h(px(23.)).w_full();
     if charging && motion {
@@ -297,7 +344,7 @@ impl Bar {
                 .child(bold(t.name.clone(), 19., TEXT).truncate())
                 .child(label(progress, 13., TEXT).truncate());
             if let Some(v) = percent {
-                details = details.child(meter(v, SKY))
+                details = details.child(transfer_meter(v))
             }
             details = details.child(
                 row()
@@ -546,7 +593,7 @@ impl Bar {
                     r.border_color(rgb(color))
                         .bg(gradient(super::motion::blend(BG, color, 0.28), BG))
                 })
-                .child(crate::art::contours(color, page as usize))
+                .child(super::island::skyline(color, page as usize))
                 .child(
                     row()
                         .w_full()

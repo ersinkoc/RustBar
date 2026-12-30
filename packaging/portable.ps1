@@ -14,8 +14,8 @@ try {
     $files = @('ROADMAP.md','scripts/roadmap.ps1','rustbar.exe','README.md','PLUGINS.md','TRAY.md','client/registration.rs','examples/handoff.rs','examples/handoff.exe','examples/direct_client.rs','examples/direct_client.exe','examples/system-drive.ps1','examples/load-meter.wat','examples/catalog.json','examples/publisher.hex','examples/headroom.wat','examples/peak-load.wat','examples/services/github-status.json','examples/services/rust.json')
     $files += @('examples/themes.json','sdk/Cargo.toml','sdk/Cargo.lock','sdk/src/lib.rs','sdk/starter/Cargo.toml','sdk/starter/src/lib.rs','sdk/README.md','sdk/build.ps1','sdk/new.ps1','sdk/pulse.wasm')
     $files += @('docs/PERFORMANCE.md','scripts/report.py')
-    $files += 'docs/RELEASING.md'
-    foreach ($scene in 'home','commands','themes','island','media','remove','unsupported'){
+    $files += @('docs/RELEASING.md','docs/ISLAND.md','docs/DOCK.md','docs/benchmarks/dock-0.3.5/traces.json.gz','docs/screenshots/island-motion.webp','docs/benchmarks/island-0.3.4/traces.json.gz','scripts/island-report.py')
+    foreach ($scene in 'home','commands','themes','island','media','remove','unsupported','island-focus','strip'){
         $files += "docs/screenshots/$scene.png"
     }
     foreach ($case in 'visible','hidden','motion') {

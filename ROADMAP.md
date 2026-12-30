@@ -1,16 +1,16 @@
 # RustBar roadmap
 
-This checklist tracks the Windows 11 desktop experience in the shared working tree. The baseline is **0.3.3**. See [release automation](docs/RELEASING.md) and the [English screenshots](README.md). Publication of a catalog does not establish that the matching application build has shipped.
+This checklist tracks the Windows 11 desktop experience in the shared working tree. The baseline is **0.3.5**. See [release automation](docs/RELEASING.md) and the [English screenshots](README.md). Publication of a catalog does not establish that the matching application build has shipped.
 
 ## Progress
 
 <!-- progress:start -->
-**69 completed · 35 open · 104 tracked**
+**73 completed · 35 open · 108 tracked**
 
 | Area | Done | Next | Verify | Blocked | Later | Research | Open |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| [Dock and motion](#dock-and-motion) | 8 | 0 | 0 | 0 | 1 | 0 | 1 |
-| [Windows and virtual desktops](#windows-and-virtual-desktops) | 8 | 0 | 3 | 0 | 1 | 0 | 4 |
+| [Dock and motion](#dock-and-motion) | 10 | 0 | 0 | 0 | 1 | 0 | 1 |
+| [Windows and virtual desktops](#windows-and-virtual-desktops) | 10 | 0 | 2 | 1 | 1 | 0 | 4 |
 | [System tray](#system-tray) | 7 | 0 | 2 | 0 | 1 | 1 | 4 |
 | [Activity Island and devices](#activity-island-and-devices) | 8 | 0 | 1 | 2 | 1 | 0 | 4 |
 | [Meetings](#meetings) | 5 | 0 | 1 | 3 | 0 | 0 | 4 |
@@ -19,7 +19,7 @@ This checklist tracks the Windows 11 desktop experience in the shared working tr
 | [Extensions and themes](#extensions-and-themes) | 10 | 0 | 1 | 0 | 1 | 1 | 3 |
 | [Developer tools and agents](#developer-tools-and-agents) | 3 | 0 | 1 | 0 | 4 | 1 | 6 |
 | [Reliability and distribution](#reliability-and-distribution) | 8 | 0 | 0 | 1 | 3 | 0 | 4 |
-| **Total** | 69 | 0 | 10 | 9 | 13 | 3 | 35 |
+| **Total** | 73 | 0 | 9 | 10 | 13 | 3 | 35 |
 <!-- progress:end -->
 
 The table counts individual outcomes. A hardware check and a new installer each count once, so the totals measure scope rather than hours or release readiness. The proposed order below carries no deadline or version commitment.
@@ -27,7 +27,7 @@ The table counts individual outcomes. A hardware check and a new installer each 
 ## What to do next
 
 1. **Check release automation.** Inspect the first hosted Windows workflow run on the next push. Check the artifact digest before a release tag is pushed.
-2. **Profile the Island.** Repeat [the motion trace](docs/PERFORMANCE.md) on a native 120 Hz display and investigate late expansion frames.
+2. **Verify physical presentation.** Repeat the [0.3.4 Island comparison](docs/ISLAND.md) on a native 120 Hz display.
 3. **Verify monitor behavior.** Use WIN-09 to confirm the tested display mapping with real disconnects and changing primary displays.
 4. **Resume live notification checks.** Start NTF-07 on a profile with notifications enabled before testing private chats. Keep live calls, personal messages and physical devices out of unattended tests.
 
@@ -51,6 +51,8 @@ The table counts individual outcomes. A hardware check and a new installer each 
 - [x] **VIS-06** Establish a repeatable CPU, memory, GPU and frame-time baseline. Record the machine, refresh rate, build, warm-up and five-minute idle samples with the dock visible and hidden. Evaluate the proposed idle CPU target below 0.5%. [Five-minute samples](docs/PERFORMANCE.md#idle) passed at 0.064% visible on an isolated desktop and 0.066% hidden on the interactive desktop. Replayed both from the archived counters.
 - [x] **VIS-07** Capture a 120 Hz trace for dock magnification, Island expansion and page changes. Report median and p95 frame time and missed frames against an 8.33 ms frame budget. The [120 Hz scheduling trace](docs/PERFORMANCE.md#120-hz-scheduling-trace) recorded 1, 14 and 3 deadline misses respectively. Display refresh was 60 Hz. Native 120 Hz presentation is unverified.
 - [x] **VIS-08** Check contrast, focus indicators, reduced motion and effects with Windows transparency disabled. The English preview run covered a custom wallpaper with Motion off, opaque material and the [launcher selection](docs/screenshots/commands.png). Windows transparency was off. The four primary and secondary text pairs on the base and card backgrounds measured 7.22–17.35 to 1. Visual checks are English-only. Catalog parity is tracked in REL-01.
+- [x] **VIS-10** Reuse the native Island surface during expansion, batch decorative paths and verify the click-through area at five DPI scales. See the [before/after trace](docs/ISLAND.md) and `desktop::island_region`.
+- [x] **VIS-11** Preserve transparent gaps in Island screenshots and recordings. The [English animation](docs/screenshots/island-motion.webp) passed pixel checks on 192 frames. The native region and PNG probes cover the exterior and dock gaps.
 - [ ] **VIS-09** @Later Add responsive controls for dashboard widths below 1100 logical pixels. Verify that search, edit and close actions remain reachable at 100%, 150% and 200% scaling.
 
 ### Windows and virtual desktops
@@ -63,9 +65,11 @@ The table counts individual outcomes. A hardware check and a new installer each 
 - [x] **WIN-06** Move a window by dragging its preview or using a keyboard shortcut. Pin and unpin a window across desktops. `desks::tests::move_fixture` exercised native operations on a disposable window.
 - [x] **WIN-07** Switch desktops by name or keyboard, reject stale desktop IDs and offer native Task View when enumeration fails. See [Virtual desktops](README.md#virtual-desktops).
 - [ ] **WIN-08** @Verify Exercise switching, pinning RustBar itself and moving a preview from the packaged UI. Check focus, window placement and return to the original desktop.
-- [ ] **WIN-09** @Verify Test a physical monitor disconnect, reconnect and primary-display change at mixed DPI. Verify that no strip is duplicated or left off-screen.
+- [ ] **WIN-09** @Blocked Test a physical monitor disconnect, reconnect and primary-display change at mixed DPI. Verify that no strip is duplicated or left off-screen. Requires a supervised hardware change. See WIN-13 and WIN-14 for completed automated coverage.
 - [x] **WIN-10** Keep monitor preferences attached to the same physical display after Windows changes display indices. Preserve older settings during migration. Covered by `legacy_display_slots_survive_reordering_and_disconnect`. Uses a hashed monitor interface ID with index fallback when unavailable.
 - [ ] **WIN-11** @Verify Run the desktop lifecycle tests on the minimum supported Windows build and a second current build. Check the fallback when the shell interface is unavailable.
+- [x] **WIN-13** Check the packaged dock and strip on two connected 3840 × 2160 monitors at 96 DPI. Both edges and both dock assignments passed three placement checks each on a private Win32 desktop. Run `python scripts/measure-isolated.py --mode displays` after packaging.
+- [x] **WIN-14** Exercise detach, reconnect, primary reassignment, mirrored work areas and per-display preferences at 100%, 125%, 150%, 175% and 200% in `topology_changes_preserve_physical_roles_and_dpi_bounds`. These are simulated layouts.
 - [ ] **WIN-12** @Later Improve packaged-app identity and relaunch behavior. Two apps sharing a host executable should remain independently selectable.
 
 ### System tray
@@ -177,7 +181,7 @@ The table counts individual outcomes. A hardware check and a new installer each 
 
 ## Verification notes
 
-The baseline was reviewed against the local code, [README](README.md), [tray guide](TRAY.md), [plugin guide](PLUGINS.md) and available test results. The default application suite passed 75 tests with 42 ignored entries. The isolated crash test also passed separately. The SDK workspace passed two tests. Ignored entries include interactive probes, helpers and a fixture generator. Their count is independent of the open work above.
+The baseline was reviewed against the local code, [README](README.md), [tray guide](TRAY.md), [plugin guide](PLUGINS.md) and available test results. The default application suite passed 77 tests with 42 ignored entries. The isolated crash test also passed separately. The SDK workspace passed two tests. Ignored entries include interactive probes, helpers and a fixture generator. Their count is independent of the open work above.
 
 Run these from the source checkout for a routine update.
 

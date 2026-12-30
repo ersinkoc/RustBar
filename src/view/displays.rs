@@ -4,6 +4,42 @@ use crate::desktop::Screen;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows::Win32::{Foundation::HWND, UI::WindowsAndMessaging::*};
 
+// Windows can relocate an existing popup during a DPI or topology change.
+fn align_client(hwnd: HWND, initial: bool, (x, y, w, h): (i32, i32, i32, i32)) {
+    unsafe {
+        use windows::Win32::Foundation::{POINT, RECT};
+        use windows::Win32::Graphics::Gdi::ClientToScreen;
+
+        let mut outer = RECT::default();
+        let mut inner = RECT::default();
+        let mut origin = POINT::default();
+        let (dx, dy, dw, dh) = if GetWindowRect(hwnd, &mut outer).is_ok()
+            && GetClientRect(hwnd, &mut inner).is_ok()
+            && ClientToScreen(hwnd, &mut origin).as_bool()
+        {
+            (
+                origin.x - outer.left,
+                origin.y - outer.top,
+                outer.right - outer.left - inner.right,
+                outer.bottom - outer.top - inner.bottom,
+            )
+        } else {
+            (0, 0, 0, 0)
+        };
+        if !initial && origin.x == x && origin.y == y && inner.right == w && inner.bottom == h {
+            return;
+        }
+        let _ = SetWindowPos(
+            hwnd,
+            Some(HWND_TOPMOST),
+            x - dx,
+            y - dy,
+            w + dw,
+            h + dh,
+            SWP_NOACTIVATE,
+        );
+    }
+}
 struct Strip {
     owner: WeakEntity<Bar>,
     screen: Screen,
@@ -17,27 +53,40 @@ struct Strip {
 }
 fn geometry(s: Screen, top: bool) -> (i32, i32, i32, i32) {
     let area = s.work;
-    let h = (50. * s.scale).round() as i32;
+    let height = (area.bottom - area.top).max(1);
+    let margin = 8.min((height - 1) / 2);
+    let h = ((50. * s.scale).round() as i32).min(height - 2 * margin);
     let w = (area.right - area.left - 16)
         .min((1050. * s.scale).round() as i32)
         .max(1);
     (
         (area.left + area.right - w) / 2,
         if top {
-            area.top + 8
+            area.top + margin
         } else {
-            area.bottom - h - 8
+            area.bottom - h - margin
         },
         w,
         h,
     )
 }
 fn others(screens: &[Screen], primary: usize, enabled: bool) -> Vec<(usize, Screen)> {
+    let mut occupied = std::collections::HashSet::new();
+    let bounds = |s: &Screen| (s.work.left, s.work.top, s.work.right, s.work.bottom);
+    if let Some(main) = screens.get(primary) {
+        occupied.insert(bounds(main));
+    }
     screens
         .iter()
         .copied()
         .enumerate()
-        .filter(|(i, _)| enabled && *i != primary)
+        .filter(|(i, s)| {
+            enabled
+                && *i != primary
+                && s.work.right > s.work.left
+                && s.work.bottom > s.work.top
+                && occupied.insert(bounds(s))
+        })
         .collect()
 }
 impl Bar {
@@ -109,6 +158,15 @@ impl Bar {
                         .position(|v| v.screen == bar.screen && v.top == bar.top)
                     {
                         let mut next = wanted.swap_remove(i);
+                        if let Ok(raw) = HasWindowHandle::window_handle(window)
+                            && let RawWindowHandle::Win32(hnd) = raw.as_raw()
+                        {
+                            align_client(
+                                HWND(hnd.hwnd.get() as _),
+                                false,
+                                geometry(next.screen, next.top),
+                            );
+                        }
                         next.page = bar.page;
                         *bar = next;
                         cx.notify()
@@ -143,37 +201,18 @@ impl Bar {
                         if let Ok(raw) = HasWindowHandle::window_handle(window)
                             && let RawWindowHandle::Win32(hnd) = raw.as_raw()
                         {
+                            let hwnd = HWND(hnd.hwnd.get() as _);
+                            align_client(hwnd, true, (x, y, w, h));
+                            #[cfg(feature = "visual-tests")]
                             unsafe {
-                                use windows::Win32::Foundation::{POINT, RECT};
-                                use windows::Win32::Graphics::Gdi::ClientToScreen;
-                                let hwnd = HWND(hnd.hwnd.get() as _);
-                                let mut outer = RECT::default();
-                                let mut inner = RECT::default();
-                                let mut origin = POINT::default();
-                                let (dx, dy, dw, dh) = if GetWindowRect(hwnd, &mut outer).is_ok()
-                                    && GetClientRect(hwnd, &mut inner).is_ok()
-                                    && ClientToScreen(hwnd, &mut origin).as_bool()
-                                {
-                                    (
-                                        origin.x - outer.left,
-                                        origin.y - outer.top,
-                                        outer.right - outer.left - inner.right,
-                                        outer.bottom - outer.top - inner.bottom,
-                                    )
-                                } else {
-                                    (0, 0, 0, 0)
+                                #[cfg(feature = "visual-tests")]
+                                use windows::Win32::{
+                                    Foundation::{POINT, RECT},
+                                    Graphics::Gdi::ClientToScreen,
                                 };
-                                let _ = SetWindowPos(
-                                    hwnd,
-                                    Some(HWND_TOPMOST),
-                                    x - dx,
-                                    y - dy,
-                                    w + dw,
-                                    h + dh,
-                                    SWP_NOACTIVATE,
-                                );
                                 #[cfg(feature = "visual-tests")]
                                 if simulate {
+                                    let mut inner = RECT::default();
                                     let mut actual = POINT::default();
                                     assert!(ClientToScreen(hwnd, &mut actual).as_bool());
                                     GetClientRect(hwnd, &mut inner).unwrap();
@@ -242,10 +281,21 @@ impl Render for Strip {
             .px(px(10.))
             .font_family("Segoe UI")
             .text_color(rgb(TEXT))
-            .bg(gradient(0x201e37, 0x0b1021))
+            .bg(gradient(
+                super::motion::blend(0x0c1022, self.accent, 0.105),
+                0x080c19,
+            ))
+            .border_1()
+            .border_color(rgba((self.accent << 8) | 45))
             .child(
                 button("strip-edge")
-                    .size(px(30.))
+                    .h(px(32.))
+                    .gap(px(7.))
+                    .px(px(10.))
+                    .rounded_full()
+                    .bg(rgba((self.accent << 8) | 25))
+                    .child(glyph("\u{e7f4}").text_color(rgb(self.accent)))
+                    .child(bold(format!("{:02}", self.index + 1), 12., self.accent))
                     .child(
                         glyph(if self.top { "\u{e70d}" } else { "\u{e70e}" })
                             .text_color(rgb(self.accent)),
@@ -259,8 +309,7 @@ impl Render for Strip {
                             cx.notify()
                         });
                     })),
-            )
-            .child(bold((self.index + 1).to_string(), 13., self.accent));
+            );
         for task in self.tasks.iter().skip(self.page * capacity).take(capacity) {
             let t = task.clone();
             root = root.child(
@@ -271,7 +320,21 @@ impl Render for Strip {
                     .h(px(36.))
                     .gap(px(8.))
                     .px(px(9.))
-                    .bg(rgb(if task.active { ACTIVE } else { CARD }))
+                    .rounded(px(11.))
+                    .border_1()
+                    .border_color(rgba(if task.active {
+                        (self.accent << 8) | 143
+                    } else {
+                        0xffffff12
+                    }))
+                    .bg(gradient(
+                        if task.active {
+                            super::motion::blend(BG, self.accent, 0.25)
+                        } else {
+                            CARD
+                        },
+                        if task.active { ACTIVE } else { 0x111629 },
+                    ))
                     .child(icon(task))
                     .child(label(task.title.clone(), 12., TEXT).flex_1().truncate())
                     .when(task.active, |r| {
@@ -289,6 +352,8 @@ impl Render for Strip {
             .when(pages > 1, |r| {
                 r.child(
                     button("next-strip-page")
+                        .rounded_full()
+                        .bg(rgba(0xffffff11))
                         .px(px(8.))
                         .h(px(32.))
                         .gap(px(4.))
@@ -311,6 +376,72 @@ impl Render for Strip {
 mod tests {
     use super::{Screen, geometry, others};
     use windows::Win32::Foundation::RECT;
+    #[test]
+    fn topology_changes_preserve_physical_roles_and_dpi_bounds() {
+        use crate::settings::Settings;
+        let display = |n: u8, left: i32, top: i32, scale: f32| Screen {
+            identity: Some([n; 32]),
+            scale,
+            primary: left == 0 && top == 0,
+            work: RECT {
+                left,
+                top,
+                right: left + 1920,
+                bottom: top + 1040,
+            },
+        };
+        let mut prefs = Settings::default();
+        for scale in [1., 1.25, 1.5, 1.75, 2.] {
+            let a = display(1, 0, 0, 1.);
+            let b = display(2, -1920, -240, scale);
+            let c = display(3, 0, -1080, 2.);
+            prefs.bind_displays(&[a, b, c]);
+            prefs.select_display(1);
+            let slot = prefs.slot(0);
+            prefs.strip_edges.insert(slot, true);
+            for screens in [
+                vec![a, b, c],
+                vec![a, c],
+                vec![a],
+                vec![a, c, b],
+                vec![display(2, 0, 0, scale), display(1, 1920, 240, 1.), c],
+                vec![a, b, c],
+            ] {
+                prefs.bind_displays(&screens);
+                let main = screens
+                    .iter()
+                    .position(|s| s.identity == b.identity)
+                    .unwrap_or(0);
+                assert_eq!(prefs.screen, main);
+                let strips = others(&screens, prefs.screen, true);
+                assert_eq!(strips.len(), screens.len() - 1);
+                for (idx, screen) in strips {
+                    if screen.identity == a.identity {
+                        assert!(prefs.strip_edges[&prefs.slot(idx)])
+                    }
+                    for top in [true, false] {
+                        let (x, y, w, h) = geometry(screen, top);
+                        assert_eq!(h, (50. * screen.scale).round() as i32);
+                        assert!(
+                            x >= screen.work.left
+                                && x + w <= screen.work.right
+                                && y >= screen.work.top
+                                && y + h <= screen.work.bottom
+                        );
+                        assert_eq!(
+                            if top {
+                                y - screen.work.top
+                            } else {
+                                screen.work.bottom - y - h
+                            },
+                            8
+                        );
+                    }
+                }
+            }
+            assert_eq!(others(&[a, a, b, b], 0, true), vec![(2, b)]);
+        }
+    }
     #[test]
     fn independent_displays_exclude_current_and_track_work_area() {
         let left = Screen {

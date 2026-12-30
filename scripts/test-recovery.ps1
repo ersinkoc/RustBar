@@ -5,7 +5,10 @@ $root=Split-Path $PSScriptRoot -Parent
 $previous=$env:LOCALAPPDATA
 Push-Location $root
 try {
-    if (Get-Process rustbar -ErrorAction SilentlyContinue){throw 'Close the existing RustBar instance first'}
+    # The private runner already verified a separate desktop and uses a fresh profile.
+    if ($env:RUSTBAR_PRIVATE_BENCH -ne '1' -and (Get-Process rustbar -ErrorAction SilentlyContinue)){
+        throw 'Close the existing RustBar instance first or use the private desktop runner'
+    }
     $env:LOCALAPPDATA=Join-Path $env:TEMP ("RustBar-Recovery-"+[guid]::NewGuid().ToString('N'))
     $profileDir=Join-Path $env:LOCALAPPDATA 'RustBar'
     $plugins=Join-Path $profileDir 'plugins'

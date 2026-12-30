@@ -65,8 +65,13 @@ pub struct Lens {
     previous: Option<Instant>,
 }
 impl Lens {
-    pub fn point(&mut self, slot: usize, delta: f32) {
-        self.target = Some((slot, delta.clamp(-0.5, 0.5)));
+    pub fn point(&mut self, slot: usize, delta: f32) -> bool {
+        let next = Some((slot, delta.clamp(-0.5, 0.5)));
+        if next == self.target {
+            return false;
+        }
+        self.target = next;
+        true
     }
     pub fn leave(&mut self, slot: usize) {
         if self.target.is_some_and(|(active, _)| active == slot) {
@@ -250,7 +255,8 @@ mod tests {
     fn neighbors_fall_off_and_springs_sleep() {
         let mut lens = Lens::default();
         let mut now = Instant::now();
-        lens.point(4, 0.);
+        assert!(lens.point(4, 0.));
+        assert!(!lens.point(4, 0.));
         lens.leave(3);
         for _ in 0..90 {
             now += std::time::Duration::from_millis(16);

@@ -16,7 +16,7 @@ try {
     $dest=Join-Path $root 'target/previews'
     New-Item -ItemType Directory -Force $dest|Out-Null
     $checks=@{}
-    foreach($scene in 'reentry','home','remove','denied','disabled','missing','unsupported','themes','media','commands','wallpaper','island'){
+    foreach($scene in 'reentry','home','remove','denied','disabled','missing','unsupported','themes','media','commands','wallpaper','strip','island'){
         $env:LOCALAPPDATA=Join-Path $env:TEMP ("RustBar-Preview-"+[guid]::NewGuid().ToString("N"))
         $plugins=Join-Path $env:LOCALAPPDATA 'RustBar/plugins'
         New-Item -ItemType Directory -Force $plugins|Out-Null
@@ -44,6 +44,7 @@ try {
             elseif($mode -eq 'themes'){$options+='--themes';$pic='gallery'}
             elseif($mode -eq 'media'){$options+=@('--media','--visual-media');$pic='media'}
             elseif($mode -eq 'commands'){$options+='--commands';$pic='commands'}
+            elseif($mode -eq 'strip'){$options+=@('--sample-displays','--sample-windows','--desktops');$pic='strip'}
             elseif($mode -eq 'island'){$options+=@('--island-reel','--live-reel','--island-wide','--visual-media');$pic='live1'}
             elseif($mode -in 'home','wallpaper'){$options+='--panel';$pic='home'}
             else{$options+=@('--activity','--sample-center',"--preview-$mode");$pic='center'}
@@ -59,12 +60,18 @@ try {
             $source=Get-Item "target/$pic-preview.png"
             if($source.LastWriteTimeUtc -lt $since){throw "Stale image for $scene"}
             Copy-Item $source.FullName "$dest/$scene.png" -Force
+            if($mode -eq 'island'){
+                $focus=Get-Item 'target/live5-preview.png'
+                if($focus.LastWriteTimeUtc -lt $since){throw 'Stale focus preview'}
+                Copy-Item $focus.FullName "$dest/island-focus.png" -Force
+            }
             $hash=(Get-FileHash $source.FullName).Hash
             if ($checks.ContainsKey($hash)){throw "$scene repeated another frame"}
             $checks[$hash]=$scene
         }
         Write-Output "Passed $scene"
     }
+    & "$PSScriptRoot/check-island-png.ps1" -Directory $dest
 } finally {
     $env:LOCALAPPDATA=$previous
     Pop-Location
