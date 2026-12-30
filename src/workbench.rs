@@ -81,6 +81,8 @@ pub struct Tools {
     pub worktrees: Vec<Worktree>,
     pub worktree_epoch: u64,
     pub show_worktrees: bool,
+    pub show_docker: bool,
+    pub docker: crate::docker::Inventory,
     pub branch: String,
     pub commits: String,
     pub feeds: Catalog,

@@ -157,6 +157,15 @@ pub fn trace(history: [u8; 40], color: u32) -> impl IntoElement {
                 }
             }
             let end = xy(1., 0.94 - history[39] as f32 * 0.88 / 100.);
+            for (r, alpha) in [(9., 20), (5.5, 50)] {
+                window.paint_quad(
+                    fill(
+                        Bounds::new(end - point(px(r), px(r)), size(px(2. * r), px(2. * r))),
+                        rgba((color << 8) | alpha),
+                    )
+                    .corner_radii(px(r)),
+                );
+            }
             window.paint_quad(
                 fill(
                     Bounds::new(end - point(px(3.), px(3.)), size(px(6.), px(6.))),

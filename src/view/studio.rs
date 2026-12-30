@@ -780,7 +780,10 @@ impl Bar {
             );
         }
         let trees = self.tools.show_worktrees;
-        if trees {
+        let docker = self.tools.show_docker;
+        if docker {
+            panes = self.containers();
+        } else if trees {
             let mut list = col()
                 .id("trees")
                 .gap(px(8.))
@@ -853,8 +856,12 @@ impl Bar {
             panes = row().items_stretch().flex_1().min_h_0().child(list);
         }
         let mut switch = row().gap(px(6.)).p(px(4.)).rounded_full().bg(rgb(CARD));
-        for (i, name) in ["Changes", "Worktrees"].into_iter().enumerate() {
-            let on = trees == (i == 1);
+        for (i, name) in ["Changes", "Worktrees", "Docker"].into_iter().enumerate() {
+            let on = if docker {
+                i == 2
+            } else {
+                trees == (i == 1) && i != 2
+            };
             switch = switch.child(
                 button(("repo-view", i))
                     .h(px(30.))
@@ -864,6 +871,10 @@ impl Bar {
                     .child(bold(self.tr(name), 13., if on { BG } else { DIM }))
                     .on_click(cx.listener(move |s, _, _, cx| {
                         s.tools.show_worktrees = i == 1;
+                        s.tools.show_docker = i == 2;
+                        if i == 2 {
+                            s.refresh_docker(cx)
+                        }
                         cx.notify()
                     })),
             );
@@ -948,17 +959,53 @@ impl Bar {
                                             .rounded_full()
                                             .bg(rgba(0x080c19ee))
                                             .child(glyph("\u{e72c}"))
-                                            .on_click(cx.listener(|s, _, _, cx| s.inspect(cx))),
+                                            .on_click(cx.listener(|s, _, _, cx| {
+                                                s.inspect(cx);
+                                                if s.tools.show_docker {
+                                                    s.refresh_docker(cx)
+                                                }
+                                            })),
                                     ),
                             ),
                     ),
             )
             .child(commands)
-            .child(row().justify_between().child(switch).child(label(
-                format!("{}  {}", self.tools.worktrees.len(), self.tr("Worktrees")),
-                13.,
-                DIM,
-            )))
+            .child(
+                row()
+                    .justify_between()
+                    .child(switch)
+                    .when(!docker, |r| {
+                        r.child(label(
+                            format!("{}  {}", self.tools.worktrees.len(), self.tr("Worktrees")),
+                            13.,
+                            DIM,
+                        ))
+                    })
+                    .when(docker, |r| {
+                        r.child(
+                            button("docker-filter")
+                                .h(px(30.))
+                                .rounded_full()
+                                .px(px(11.))
+                                .gap(px(7.))
+                                .bg(rgb(CARD))
+                                .child(glyph("\u{e71c}").text_color(rgb(b)))
+                                .child(label(
+                                    self.tr(if self.tools.docker.running_only {
+                                        "Running only"
+                                    } else {
+                                        "All containers"
+                                    }),
+                                    12.,
+                                    TEXT,
+                                ))
+                                .on_click(cx.listener(|s, _, _, cx| {
+                                    s.tools.docker.running_only = !s.tools.docker.running_only;
+                                    cx.notify()
+                                })),
+                        )
+                    }),
+            )
             .child(panes)
     }
     pub(super) fn terminal(&self, cx: &mut Context<Self>) -> Div {

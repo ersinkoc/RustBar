@@ -574,26 +574,82 @@ impl Bar {
                     );
             }
             Activity::System => {
-                for (key, n, h, c) in [
-                    ("CPU", self.state.usage.map(u32::from), self.history, ink),
-                    ("Memory", Some(self.state.ram), self.ram_history, 0x8ac5ff),
+                for (key, n, h, c, icon) in [
+                    (
+                        "CPU",
+                        self.state.usage.map(u32::from),
+                        self.history,
+                        ink,
+                        "\u{e9d9}",
+                    ),
+                    (
+                        "Memory",
+                        Some(self.state.ram),
+                        self.ram_history,
+                        0x93bdff,
+                        "\u{e950}",
+                    ),
                 ] {
+                    let samples = &h[40 - self.sample_count.min(40)..];
+                    let summary = if samples.is_empty() {
+                        self.tr("Collecting samples").to_owned()
+                    } else {
+                        let avg = samples.iter().map(|&v| u32::from(v)).sum::<u32>() as f32
+                            / samples.len() as f32;
+                        format!(
+                            "{}  {:.0}%     {}  {}%",
+                            self.tr("Avg"),
+                            avg,
+                            self.tr("Peak"),
+                            samples.iter().max().unwrap()
+                        )
+                    };
                     body = body.child(
                         col()
+                            .relative()
                             .flex_1()
                             .min_w_0()
-                            .gap(px(6.))
+                            .h_full()
+                            .overflow_hidden()
+                            .justify_between()
+                            .rounded(px(18.))
+                            .border_1()
+                            .border_color(rgba((c << 8) | 62))
+                            .bg(gradient(super::motion::blend(0x0b1021, c, 0.13), 0x080c19))
+                            .px(px(15.))
+                            .py(px(11.))
+                            .child(
+                                row()
+                                    .gap(px(8.))
+                                    .child(
+                                        row()
+                                            .size(px(29.))
+                                            .justify_center()
+                                            .rounded(px(10.))
+                                            .bg(rgba((c << 8) | 27))
+                                            .child(glyph(icon).text_color(rgb(c))),
+                                    )
+                                    .child(bold(self.tr(key), 14., TEXT))
+                                    .child(div().flex_1())
+                                    .child(bold(
+                                        n.map(|v| format!("{v}%")).unwrap_or_else(|| "—".into()),
+                                        24.,
+                                        c,
+                                    )),
+                            )
+                            .child(crate::art::trace(h, c))
                             .child(
                                 row()
                                     .justify_between()
-                                    .child(bold(self.tr(key), 13., c))
-                                    .child(bold(
-                                        n.map(|v| format!("{v}%")).unwrap_or_else(|| "—".into()),
-                                        20.,
-                                        TEXT,
-                                    )),
-                            )
-                            .child(crate::art::trace(h, c)),
+                                    .child(
+                                        label(summary, 11., DIM)
+                                            .font_family("Cascadia Mono")
+                                            .truncate(),
+                                    )
+                                    .when(wide, |r| {
+                                        r.child(label(format!("{}/40", samples.len()), 11., c))
+                                    }),
+                            ),
                     );
                 }
             }

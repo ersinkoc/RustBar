@@ -6,16 +6,36 @@ struct Spring {
     value: f32,
     velocity: f32,
 }
-impl Spring {
-    fn advance(&mut self, goal: f32, dt: f32) {
-        // x'' + 2*d*x' + (d*d + w*w)*(x - goal) = 0.
+// The whole dock shares one elapsed interval and one transition matrix.
+struct Step {
+    xx: f32,
+    xv: f32,
+    vx: f32,
+    vv: f32,
+}
+impl Step {
+    fn new(dt: f32) -> Self {
         let (d, w) = (17., 18.);
-        let offset = self.value - goal;
-        let v = self.velocity;
         let (sin, cos) = (w * dt).sin_cos();
         let k = (-d * dt).exp();
-        self.value = goal + k * (offset * cos + (v + d * offset) / w * sin);
-        self.velocity = k * (v * cos - (d * v + (d * d + w * w) * offset) / w * sin);
+        let xv = k * sin / w;
+        Self {
+            xx: k * cos + d * xv,
+            xv,
+            vx: -(d * d + w * w) * xv,
+            vv: k * cos - d * xv,
+        }
+    }
+    fn apply(&self, s: &mut Spring, goal: f32) {
+        let offset = s.value - goal;
+        let v = s.velocity;
+        s.value = goal + self.xx * offset + self.xv * v;
+        s.velocity = self.vx * offset + self.vv * v;
+    }
+}
+impl Spring {
+    fn advance(&mut self, goal: f32, dt: f32) {
+        Step::new(dt).apply(self, goal)
     }
 }
 pub fn entrance(t: f32) -> f32 {
@@ -94,6 +114,7 @@ impl Lens {
                 .resize(self.slots.len().max(index + 4), Spring::default())
         }
         let mut moving = false;
+        let step = Step::new(dt);
         for (i, s) in self.slots.iter_mut().enumerate() {
             let goal = self.target.map_or(0., |(index, dx)| {
                 let distance = (index as f32 + dx - i as f32).abs();
@@ -103,7 +124,10 @@ impl Lens {
                     (1. - (distance / 2.6).powi(2)).powi(4)
                 }
             });
-            s.advance(goal, dt);
+            if goal == s.value && s.velocity == 0. {
+                continue;
+            }
+            step.apply(s, goal);
             if (s.value - goal).abs() < 0.001 && s.velocity.abs() < 0.02 {
                 s.value = goal;
                 s.velocity = 0.;
@@ -233,6 +257,28 @@ mod tests {
             s.grip = Some(50.);
             assert!(s.drag(50. - sign * 20., top) && !s.wide);
         }
+    }
+    #[test]
+    fn shared_step_preserves_delayed_and_stationary_motion() {
+        let mut a = Spring {
+            value: 0.3,
+            velocity: -2.,
+        };
+        let mut b = a;
+        Step::new(0.016).apply(&mut a, 0.87);
+        for dt in [0.002, 0.009, 0.005] {
+            Step::new(dt).apply(&mut b, 0.87);
+        }
+        assert!((a.value - b.value).abs() < 0.00001);
+        assert!((a.velocity - b.velocity).abs() < 0.00001);
+        let mut lens = Lens::default();
+        lens.point(2, 0.);
+        let start = Instant::now();
+        for n in 0..120 {
+            lens.tick(start + std::time::Duration::from_millis(n * 9), true);
+        }
+        assert_eq!(lens.get(2), 1.);
+        assert!(!lens.tick(start + std::time::Duration::from_secs(2), true));
     }
     #[test]
     fn exact_spring_is_frame_rate_independent() {

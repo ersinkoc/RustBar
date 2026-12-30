@@ -165,7 +165,7 @@ impl WindowsWindowInner {
                 if self.state.frame_pending.swap(false, Ordering::AcqRel) {
                     #[cfg(feature = "test-support")]
                     crate::frame_probe::record("dispatch");
-                    self.draw_window(handle, false)
+                    self.draw_window(handle, false, false)
                 } else {
                     Some(0)
                 }
@@ -323,7 +323,7 @@ impl WindowsWindowInner {
     }
 
     fn handle_paint_msg(&self, handle: HWND) -> Option<isize> {
-        self.draw_window(handle, false)
+        self.draw_window(handle, false, true)
     }
 
     fn handle_close_msg(&self) -> Option<isize> {
@@ -1298,7 +1298,7 @@ impl WindowsWindowInner {
     ) -> Option<isize> {
         self.report_visibility();
         if wparam.0 == 1 {
-            self.draw_window(handle, false);
+            self.draw_window(handle, false, false);
         }
         None
     }
@@ -1350,7 +1350,7 @@ impl WindowsWindowInner {
         }
         match message {
             WM_GPUI_CURSOR_STYLE_CHANGED => self.handle_cursor_changed(lparam),
-            WM_GPUI_FORCE_UPDATE_WINDOW => self.draw_window(handle, true),
+            WM_GPUI_FORCE_UPDATE_WINDOW => self.draw_window(handle, true, false),
             #[cfg(feature = "d3d11")]
             WM_GPUI_GPU_DEVICE_LOST => self.handle_device_lost(lparam),
             _ => unreachable!(),
@@ -1382,19 +1382,17 @@ impl WindowsWindowInner {
     }
 
     #[inline]
-    fn draw_window(&self, handle: HWND, force_render: bool) -> Option<isize> {
+    fn draw_window(&self, handle: HWND, force_render: bool, paint: bool) -> Option<isize> {
+        // A compositor tick is not a WM_PAINT. Only consume an actual paint
+        // region, including when nested drawing defers the frame.
+        if paint {
+            unsafe { ValidateRect(Some(handle), None).ok().log_err() };
+        }
         let Some(_guard) = self.state.draw_coordinator.try_begin_draw() else {
             log::debug!("deferring re-entrant draw of window {handle:?}");
             if force_render {
                 self.state.force_render_pending.set(true);
             }
-            // Validate the region so a nested message pump doesn't keep
-            // re-dispatching WM_PAINT for the still-invalid region in a busy
-            // loop until the in-progress draw unwinds. The vsync thread
-            // re-invalidates every window on each vsync (see
-            // `begin_vsync_thread`), so the deferred frame still gets drawn,
-            // at most one vsync late.
-            unsafe { ValidateRect(Some(handle), None).ok().log_err() };
             return Some(0);
         };
         let mut request_frame = self.state.callbacks.request_frame.take()?;
@@ -1425,9 +1423,6 @@ impl WindowsWindowInner {
             (None, FrameRequestSource::NativeCallback),
             |(at, source)| (Some(at), source),
         );
-        // Validate before drawing so a new invalidation during a slow
-        // render survives for the next dispatch.
-        unsafe { ValidateRect(Some(handle), None).ok().log_err() };
         #[cfg(feature = "test-support")]
         crate::frame_probe::record("request");
         request_frame(RequestFrameOptions {

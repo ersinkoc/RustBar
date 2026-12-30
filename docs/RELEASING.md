@@ -109,3 +109,9 @@ After packaging, close other RustBar instances. Run `./scripts/test-live-glass.p
 ## Board and project checks
 
 Use `./scripts/preview.ps1 -Import` and `./scripts/preview.ps1 -Reuse -Worktrees` to generate the English preview screens from synthetic data. Run `cargo test --locked --release board_file::tests` for layout exchange and `cargo test --locked --release workbench::worktree_terminal -- --ignored --exact` to exercise PowerShell in a disposable linked Git worktree with an uncommitted file.
+
+## Timing controls and Docker
+
+Replay `python scripts/phase-report.py` from the repository root. Compile the optional x64 control using the command in `scripts/clock-control.cpp`. Its phase is specific to the original capture. The probe temporarily runs one thread per alternate logical processor in 40 ms bursts. It makes no system-wide scheduling changes. Redirect the CSV into a new local file and check the exit code before analysis. The control requires a 10 MHz performance counter.
+
+`./scripts/preview.ps1 -Docker` uses English fixture data. `cargo test --locked --release docker::tests::local_engine -- --ignored --exact --nocapture` reads local Docker state and prints aggregate counts only.

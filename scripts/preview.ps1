@@ -1,5 +1,5 @@
 # Render sample data in fresh profiles. This command never requests notification access.
-param([switch]$Reuse,[switch]$Dashboard,[switch]$Overview,[switch]$Launcher,[switch]$Player,[switch]$Island,[switch]$Updates,[switch]$Taskbar,[switch]$Worktrees,[switch]$Import)
+param([switch]$Reuse,[switch]$Dashboard,[switch]$Overview,[switch]$Launcher,[switch]$Player,[switch]$Island,[switch]$Updates,[switch]$Taskbar,[switch]$Worktrees,[switch]$Import,[switch]$Docker)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
 $previous=$env:LOCALAPPDATA
@@ -16,7 +16,7 @@ try {
     $dest=Join-Path $root 'target/previews'
     New-Item -ItemType Directory -Force $dest|Out-Null
     $checks=@{}
-    $scenes=if($Import){'import'}elseif($Worktrees){'worktrees'}elseif($Taskbar){'taskbar','compact'}elseif($Updates){'updates'}elseif($Island){'island'}elseif($Player){'media','halo','horizon'}elseif($Launcher){'commands','fallback'}elseif($Overview){'overview'}elseif($Dashboard){'home','layout-100','layout-150','layout-200'}else{'reentry','home','remove','denied','disabled','missing','unsupported','themes','versions','media','commands','wallpaper','strip','island'}
+    $scenes=if($Docker){'docker'}elseif($Import){'import'}elseif($Worktrees){'worktrees'}elseif($Taskbar){'taskbar','compact'}elseif($Updates){'updates'}elseif($Island){'island'}elseif($Player){'media','halo','horizon'}elseif($Launcher){'commands','fallback'}elseif($Overview){'overview'}elseif($Dashboard){'home','layout-100','layout-150','layout-200'}else{'reentry','home','remove','denied','disabled','missing','unsupported','themes','versions','media','commands','wallpaper','strip','island'}
     foreach($scene in $scenes){
         $env:LOCALAPPDATA=Join-Path $env:TEMP ("RustBar-Preview-"+[guid]::NewGuid().ToString("N"))
         $plugins=Join-Path $env:LOCALAPPDATA 'RustBar/plugins'
@@ -62,11 +62,12 @@ try {
             elseif($mode -eq 'taskbar'){$options+=@('--taskbar','--panel','--sample-windows');$pic='taskbar'}
             elseif($mode -eq 'compact'){$options+=@('--taskbar','--sample-windows');$pic='taskbar'}
             elseif($mode -eq 'import'){$options+=@('--boards','--sample-import');$pic='import'}
+            elseif($mode -eq 'docker'){$options+='--docker';$pic='docker'}
             elseif($mode -eq 'worktrees'){$options+='--worktrees';$pic='worktrees'}
             elseif($mode -eq 'updates'){$options+='--updates';$pic='updates'}
             elseif($mode -eq 'overview'){$options+=@('--sample-windows','--desktops');$pic='windows'}
             elseif($mode -eq 'strip'){$options+=@('--sample-displays','--sample-windows','--desktops');$pic='strip'}
-            elseif($mode -eq 'island'){$options+=@('--island-reel','--live-reel','--island-wide','--visual-media');$pic='live0'}
+            elseif($mode -eq 'island'){$options+=@('--island-reel','--live-reel','--sample-windows','--island-wide','--visual-media');$pic='live0'}
             elseif($mode -like 'layout-*'){$options+=@('--panel',"--$mode");$pic='home'}
             elseif($mode -in 'home','wallpaper'){$options+='--panel';$pic='home'}
             else{$options+=@('--activity','--sample-center',"--preview-$mode");$pic='center'}
@@ -117,6 +118,9 @@ try {
                 $power=Get-Item 'target/live2-preview.png'
                 if($power.LastWriteTimeUtc -lt $since){throw 'Stale power preview'}
                 Copy-Item $power.FullName "$dest/island-power.png" -Force
+                $system=Get-Item 'target/live6-preview.png'
+                if($system.LastWriteTimeUtc -lt $since){throw 'Stale telemetry preview'}
+                Copy-Item $system.FullName "$dest/island-system.png" -Force
                 $focus=Get-Item 'target/live5-preview.png'
                 if($focus.LastWriteTimeUtc -lt $since){throw 'Stale focus preview'}
                 Copy-Item $focus.FullName "$dest/island-focus.png" -Force
@@ -127,7 +131,7 @@ try {
         }
         Write-Output "Passed $scene"
     }
-    if($Dashboard -or $Overview -or $Launcher -or $Player -or $Updates -or $Taskbar -or $Worktrees -or $Import){return}
+    if($Dashboard -or $Overview -or $Launcher -or $Player -or $Updates -or $Taskbar -or $Worktrees -or $Import -or $Docker){return}
     & "$PSScriptRoot/check-island-png.ps1" -Directory $dest
 } finally {
     $env:LOCALAPPDATA=$previous

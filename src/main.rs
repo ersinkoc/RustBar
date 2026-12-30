@@ -4,6 +4,7 @@ mod boards;
 mod center;
 mod desks;
 mod desktop;
+mod docker;
 mod downloads;
 mod dynamics;
 mod extensions;
@@ -908,6 +909,7 @@ impl Bar {
                                 let u = i as f32 + frame as f32 / 16.;
                                 (50. + 6. * (u * 0.19).cos() + 4. * (u * 0.6).sin()) as u8
                             });
+                            s.sample_count = 40;
                             s.state.usage = Some(s.history[39]);
                             s.state.ram = u32::from(s.ram_history[39]);
                             let position =
@@ -1208,6 +1210,8 @@ impl Bar {
                                 "target/import-preview.png"
                             } else if s.tab == 4 {
                                 "target/widgets-preview.png"
+                            } else if s.tab == 7 && s.tools.show_docker {
+                                "target/docker-preview.png"
                             } else if s.tab == 7 {
                                 "target/worktrees-preview.png"
                             } else if s.tab == 15 {
@@ -1303,7 +1307,7 @@ impl Bar {
                 .any(|a| matches!(a.as_str(), "--plugins" | "--themes" | "--versions"))
             {
                 14
-            } else if std::env::args().any(|a| a == "--worktrees") {
+            } else if std::env::args().any(|a| matches!(a.as_str(), "--worktrees" | "--docker")) {
                 7
             } else if std::env::args().any(|a| a == "--updates") {
                 15
@@ -2009,6 +2013,7 @@ fn main() {
                         | "--activity"
                         | "--updates"
                         | "--worktrees"
+                        | "--docker"
                 )
                 || matches!(a.as_str(), "--tray" | "--verify-tray" | "--arrange-tray")
         });
@@ -2109,14 +2114,23 @@ fn main() {
                         bar.workspace.import = Some(sample);
                     }
                     if bar.tab == 7 {
-                        bar.tools.show_worktrees = true;
+                        bar.tools.show_docker = std::env::args().any(|a| a == "--docker");
+                        bar.tools.show_worktrees = !bar.tools.show_docker;
                         if cfg!(feature = "visual-tests")
                             && std::env::args().any(|a| a == "--visual-test")
                         {
                             #[cfg(feature = "visual-tests")]
-                            bar.sample_worktrees();
+                            {
+                                bar.sample_worktrees();
+                                if bar.tools.show_docker {
+                                    bar.tools.docker = docker::sample();
+                                }
+                            }
                         } else {
-                            bar.inspect(cx)
+                            bar.inspect(cx);
+                            if bar.tools.show_docker {
+                                bar.refresh_docker(cx)
+                            }
                         }
                     }
                     if let Some(key) = bar.prefs.recovery {

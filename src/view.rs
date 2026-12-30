@@ -2,6 +2,7 @@ mod arrange;
 mod board;
 mod center;
 mod chat;
+mod containers;
 mod desks;
 mod displays;
 mod gallery;
