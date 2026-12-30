@@ -64,6 +64,8 @@ cl.exe /nologo /EHsc /std:c++17 /O2 /W4 /Fe:target/output-reader.exe /Fo:target/
 ./scripts/check-refresh.ps1 -ObserveOutput
 ```
 
+For 0.3.10, keep `paint.csv` from the marked run with `native.csv`, `blank.json` and `output.csv`. The two callback files are archived as `native.csv` and `marked.csv`, with matching JSON files for vertical blank timing. Replay both versions with `python scripts/interval-report.py`. Use `./scripts/preview.ps1 -Launcher` to check the launcher and the simulated shell fallback. The fallback fixture does not exercise a second OS build.
+
 The optional reader uses DXGI Desktop Duplication on the secondary output. Only marker IDs, timing and accumulation counts are written. No image is saved. The two commands print their trace directories. See [output verification](OUTPUT.md).
 
 After packaging, `cargo run --release --locked --example desktop_check` reads desktop count and index. Add `-- --switch-test` only for an attended run with permission to switch desktops. Use 100% scaling, enough room for a 1220 × 650 panel and at most three existing desktops. The test creates a temporary desktop and window, launches the packaged executable in a fresh profile and checks the actual pin, move, switch, focus and return controls. One native click temporarily moves the pointer to the test preview, provided the target belongs to the packaged process. The test leaves a temporary desktop intact if another visible window appears there.

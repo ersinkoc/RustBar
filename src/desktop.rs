@@ -65,6 +65,12 @@ impl Monitor {
                 .entry(t.pid)
                 .or_insert_with(|| app_info(t.pid))
                 .clone();
+            if crate::packaged::hosted(&t.path) {
+                t.path = crate::packaged::resolve(t.id, t.pid).unwrap_or_default();
+                if let Some(name) = crate::packaged::name(&t.path) {
+                    t.name = name.to_owned();
+                }
+            }
         }
         tasks.sort_by_key(|t| self.order.iter().position(|id| *id == t.id));
         let now = unsafe { GetLocalTime() };
@@ -211,6 +217,9 @@ fn app_info(pid: u32) -> AppInfo {
     }
 }
 pub fn pin_icon(path: &str) -> Option<Arc<RenderImage>> {
+    if let Some(id) = crate::packaged::id(path) {
+        return crate::launcher::shortcut_icon(Path::new(&format!(r"shell:AppsFolder\{id}")));
+    }
     let buf = path.encode_utf16().chain([0]).collect::<Vec<_>>();
     path_icon(&buf)
 }

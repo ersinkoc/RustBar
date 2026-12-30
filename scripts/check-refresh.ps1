@@ -111,6 +111,10 @@ try{
         if(!$child.WaitForExit(4000)){$child.Kill()}
     }
 }
+if($ObserveOutput){
+    $ids=@(Import-Csv "$dir/output.csv" | Where-Object {[int]$_.id -gt 0})
+    if(!$ids.Count -or !(Test-Path "$dir/paint.csv")){throw "Missing decoded output markers or paint trace in $dir"}
+}
 if(!(Test-Path "$dir/native.csv")){throw 'Missing callback trace. Use a visual-tests binary'}
 if(Test-Path "$dir/dxgi.csv"){
     $samples=Import-Csv "$dir/dxgi.csv"

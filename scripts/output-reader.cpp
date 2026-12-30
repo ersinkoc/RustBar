@@ -43,10 +43,32 @@ int wmain(int argc, wchar_t **argv) {
     desc.Width=96;desc.Height=24;desc.ArraySize=desc.MipLevels=desc.SampleDesc.Count=1;
     desc.Format=DXGI_FORMAT_B8G8R8A8_UNORM;
     desc.Usage=D3D11_USAGE_STAGING;desc.CPUAccessFlags=D3D11_CPU_ACCESS_READ;
-    ComPtr<ID3D11Texture2D> staging;
-    CHECK(device->CreateTexture2D(&desc,nullptr,&staging));
+    // Give the GPU two output intervals before reading a staging texture.
+    ComPtr<ID3D11Texture2D> staging[3];
+    for(auto& texture:staging)CHECK(device->CreateTexture2D(&desc,nullptr,&texture));
+    Sample pending[3]{};
+    unsigned issued=0,drained=0;
     std::vector<Sample> samples;
     samples.reserve(2500);
+    auto decode=[&](unsigned index){
+        D3D11_MAPPED_SUBRESOURCE map{};
+        if(FAILED(context->Map(staging[index].Get(),0,D3D11_MAP_READ,0,&map)))return false;
+        unsigned id=0;
+        for(unsigned line=0;line<24 && !id;++line){
+            auto pixels=static_cast<uint8_t*>(map.pData)+line*map.RowPitch;
+            for(unsigned channel=0;channel<3 && !id;++channel){
+                uint32_t bits=0;
+                for(unsigned bit=0;bit<32;bit++)
+                    bits|=uint32_t(pixels[(bit*3+channel)*4+1]>128)<<bit;
+                if((bits&0xf000)==0xa000 && uint16_t(bits>>16)==uint16_t(~bits))
+                    id=bits&4095u;
+            }
+        }
+        context->Unmap(staging[index].Get(),0);
+        pending[index].id=id;
+        samples.push_back(pending[index]);
+        return true;
+    };
     auto until=GetTickCount64()+20000;
     while(GetTickCount64()<until){
         DWORD owner=0;
@@ -69,24 +91,21 @@ int wmain(int argc, wchar_t **argv) {
             ComPtr<ID3D11Texture2D> surface;
             CHECK(frame.As(&surface));
             D3D11_BOX region{UINT(x),UINT(y),0,UINT(x+96),UINT(y+24),1};
-            context->CopySubresourceRegion(staging.Get(),0,0,0,0,surface.Get(),0,&region);
-            D3D11_MAPPED_SUBRESOURCE map{};
-            CHECK(context->Map(staging.Get(),0,D3D11_MAP_READ,0,&map));
-            unsigned id=0;
-            for(unsigned line=0;line<24 && !id;++line){
-                auto pixels=static_cast<uint8_t*>(map.pData)+line*map.RowPitch;
-                for(unsigned channel=0;channel<3 && !id;++channel){
-                    uint32_t bits=0;
-                    for(unsigned bit=0;bit<32;bit++)
-                        bits|=uint32_t(pixels[(bit*3+channel)*4+1]>128)<<bit;
-                    if((bits&0xf000)==0xa000 && uint16_t(bits>>16)==uint16_t(~bits))
-                        id=bits&4095u;
-                }
+            unsigned slot=issued%3;
+            context->CopySubresourceRegion(staging[slot].Get(),0,0,0,0,surface.Get(),0,&region);
+            context->Flush();
+            pending[slot]={info.LastPresentTime.QuadPart,info.AccumulatedFrames,0};
+            ++issued;
+            if(issued-drained==3){
+                if(!decode(drained%3))return 7;
+                ++drained;
             }
-            context->Unmap(staging.Get(),0);
-            samples.push_back({info.LastPresentTime.QuadPart,info.AccumulatedFrames,id});
         }
         CHECK(copy->ReleaseFrame());
+    }
+    while(drained<issued){
+        if(!decode(drained%3))return 7;
+        ++drained;
     }
     FILE* f=nullptr;
     if(_wfopen_s(&f,argv[4],L"wb")||!f)return 6;

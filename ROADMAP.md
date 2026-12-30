@@ -1,16 +1,16 @@
 # RustBar roadmap
 
-This checklist tracks the Windows 11 desktop experience in the shared working tree. The baseline is **0.3.9**. See [release automation](docs/RELEASING.md) and the [English screenshots](README.md). Publication of a catalog does not establish that the matching application build has shipped.
+This checklist tracks the Windows 11 desktop experience in the shared working tree. The baseline is **0.3.10**. See [release automation](docs/RELEASING.md) and the [English screenshots](README.md). Publication of a catalog does not establish that the matching application build has shipped.
 
 ## Progress
 
 <!-- progress:start -->
-**83 completed · 31 open · 114 tracked**
+**86 completed · 31 open · 117 tracked**
 
 | Area | Done | Next | Verify | Blocked | Later | Research | Open |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| [Dock and motion](#dock-and-motion) | 15 | 1 | 0 | 0 | 0 | 0 | 1 |
-| [Windows and virtual desktops](#windows-and-virtual-desktops) | 11 | 0 | 1 | 1 | 1 | 0 | 3 |
+| [Dock and motion](#dock-and-motion) | 16 | 1 | 0 | 0 | 0 | 0 | 1 |
+| [Windows and virtual desktops](#windows-and-virtual-desktops) | 13 | 0 | 2 | 1 | 0 | 0 | 3 |
 | [System tray](#system-tray) | 7 | 0 | 2 | 0 | 1 | 1 | 4 |
 | [Activity Island and devices](#activity-island-and-devices) | 8 | 0 | 1 | 2 | 1 | 0 | 4 |
 | [Meetings](#meetings) | 6 | 0 | 0 | 3 | 0 | 0 | 3 |
@@ -19,14 +19,14 @@ This checklist tracks the Windows 11 desktop experience in the shared working tr
 | [Extensions and themes](#extensions-and-themes) | 11 | 0 | 0 | 0 | 1 | 1 | 2 |
 | [Developer tools and agents](#developer-tools-and-agents) | 3 | 0 | 1 | 0 | 4 | 1 | 6 |
 | [Reliability and distribution](#reliability-and-distribution) | 9 | 0 | 0 | 1 | 3 | 0 | 4 |
-| **Total** | 83 | 1 | 5 | 10 | 12 | 3 | 31 |
+| **Total** | 86 | 1 | 6 | 10 | 11 | 3 | 31 |
 <!-- progress:end -->
 
 The table counts individual outcomes. A hardware check and a new installer each count once, so the totals measure scope rather than hours or release readiness. The proposed order below carries no deadline or version commitment.
 
 ## What to do next
 
-1. **Track the six remaining long callback intervals.** Use the [output trace](docs/OUTPUT.md) to compare the dock and expansion phases. Independent optical capture is required to confirm panel emission.
+1. **Investigate clustered paints.** The [interval audit](docs/INTERVALS.md) found 18 of 33 unconfirmed IDs followed by another paint within half a refresh period. Measure per-output delivery under comparable system loads.
 2. **Verify shell compatibility.** Repeat WIN-11 on a second Windows build and at the minimum supported version.
 3. **Verify monitor behavior.** Use WIN-09 to confirm the tested display mapping with real disconnects and changing primary displays.
 4. **Resume live notification checks.** Start NTF-07 on a profile with notifications enabled before testing private chats. Keep live calls, personal messages and physical devices out of unattended tests.
@@ -54,7 +54,8 @@ The table counts individual outcomes. A hardware check and a new installer each 
 - [x] **VIS-10** Reuse the native Island surface during expansion, batch decorative paths and verify the click-through area at five DPI scales. See the [before/after trace](docs/ISLAND.md) and `desktop::island_region`.
 - [x] **VIS-11** Preserve transparent gaps in Island screenshots and recordings. The [English animation](docs/screenshots/island-motion.webp) passed pixel checks on 192 frames. The native region and PNG probes cover the exterior and dock gaps.
 - [x] **VIS-12** Separate worker wake delay, foreground dispatch and draw time. Move display enumeration to the background, reuse tray counts and share Island textures. The [60 Hz control](docs/TIMING.md) completed 1,440 scheduled draws with no misses.
-- [ ] **VIS-13** @Next Verify every frame at 120 Hz. The [0.3.9 native run](docs/OUTPUT.md) recorded six intervals above 12.5 ms, down from eleven in the earlier run. The separate marked run left 27 IDs unconfirmed. Verify panel output independently before closing this item.
+- [ ] **VIS-13** @Next Verify every frame at 120 Hz. The [0.3.10 interval audit](docs/INTERVALS.md) recorded 19 long callbacks in the native run versus six on 0.3.9. In the separate marked run, 33 of 1,420 painted IDs remain unconfirmed. Verify panel output independently before closing this item.
+- [x] **VIS-17** Investigated all six long callbacks and 27 missing output IDs in 0.3.9. Added marker paint timing, a three-texture reader and CI replay. Five of the 27 IDs preceded an accumulated update. The earlier capture cannot resolve individual causes. See the [per-ID tables](docs/INTERVALS.md).
 - [x] **VIS-16** Bind the main GPUI window to the intended display on creation. Check individual frame IDs on the Windows output using a test-only marker with a complement check. Observed 1,403 distinct IDs across all three phases. The [report](docs/OUTPUT.md) counts missing IDs separately from callback delays.
 - [x] **VIS-15** Correlate callbacks with RustBar swap chain submissions using the performance counter. On the 4K 120 Hz secondary display, 1,436 calls succeeded and 704 distinct in-window presentation IDs were observed. One statistics sample was unavailable. The [replay](scripts/presentation-report.py) separates submission and presentation.
 - [x] **VIS-14** Remove the inactive window cap and measure dock and Island callbacks on a [4K 120 Hz secondary display](docs/NATIVE.md). The callback rate rose from 29.75 to 119.25 per second. Vertical blank waits had a median interval of 8.333 ms. The display returned to 60 Hz.
@@ -72,10 +73,12 @@ The table counts individual outcomes. A hardware check and a new installer each 
 - [x] **WIN-08** Verified the packaged Overview UI with `cargo run --release --locked --example desktop_check -- --switch-test` on Windows build 26300. Pinned RustBar, moved a process-filtered preview to a new fourth desktop, switched there and confirmed the selected window gained foreground focus. Returned via Overview, checked placement and the restored popup style, removed the temporary desktop and verified the original three desktop IDs in order.
 - [ ] **WIN-09** @Blocked Test a physical monitor disconnect, reconnect and primary-display change at mixed DPI. Verify that no strip is duplicated or left off-screen. Requires a supervised hardware change. See WIN-13 and WIN-14 for completed automated coverage.
 - [x] **WIN-10** Keep monitor preferences attached to the same physical display after Windows changes display indices. Preserve older settings during migration. Covered by `legacy_display_slots_survive_reordering_and_disconnect`. Uses a hashed monitor interface ID with index fallback when unavailable.
-- [ ] **WIN-11** @Verify Run the desktop lifecycle tests on the minimum supported Windows build and a second current build. Check the fallback when the shell interface is unavailable.
+- [ ] **WIN-11** @Verify Run the desktop lifecycle tests on the minimum supported Windows build and a second current build. Cross-build behavior remains unverified. See WIN-15 for the shell fallback.
+- [x] **WIN-15** Rendered the [Task view fallback](docs/screenshots/fallback.png) with shell enumeration unavailable in the visual fixture. Confirmed window previews stayed visible and desk actions were replaced by Task view. Reproduce with `./scripts/preview.ps1 -Launcher`.
 - [x] **WIN-13** Check the packaged dock and strip on two connected 3840 × 2160 monitors at 96 DPI. Both edges and both dock assignments passed three placement checks each on a private Win32 desktop. Run `python scripts/measure-isolated.py --mode displays` after packaging.
 - [x] **WIN-14** Exercise detach, reconnect, primary reassignment, mirrored work areas and per-display preferences at 100%, 125%, 150%, 175% and 200% in `topology_changes_preserve_physical_roles_and_dpi_bounds`. These are simulated layouts.
-- [ ] **WIN-12** @Later Improve packaged-app identity and relaunch behavior. Two apps sharing a host executable should remain independently selectable.
+- [x] **WIN-12** Separate packaged windows by application ID when a shared host has a unique packaged child. Group, pin and restore by identity, and route closed pins to Windows activation. Ambiguous windows stay separate by handle. Covered by `independent_packaged_apps_share_a_host` and `only_package_identities_are_accepted`.
+- [ ] **WIN-16** @Verify Exercise two real ApplicationFrameHost clients through pin, close and relaunch. Check that the selected app opens with its own icon and returns to the correct group.
 
 ### System tray
 
@@ -86,7 +89,7 @@ The table counts individual outcomes. A hardware check and a new installer each 
 - [x] **TRY-05** Provide pinning, reordering, local hiding, overflow paging and an inspector that explains unmatched records.
 - [x] **TRY-06** Verify cooperative handoff from Windows to RustBar and back with the packaged sample client. The client confirmed update and cleanup.
 - [x] **TRY-07** Document the results of parallel desktop, secondary appbar and GUID continuity experiments in [TRAY.md](TRAY.md).
-- [ ] **TRY-08** @Verify Recheck the six previously unresolved overflow entries against a fresh inventory. Record live, cached, ambiguous and absent counts separately. A disappeared entry requires an explanation.
+- [ ] **TRY-08** @Verify Recheck the six previously unresolved overflow entries against a fresh inventory. Record live, cached, ambiguous and absent counts separately. The 0.3.10 closed scan found 15 records, 10 confirmed live and five cache-only. The open scan mapped all 10 visible controls with no ambiguous matches. Four records lacked matching IDs and one GUID remained unresolved. The earlier six lack a comparable per-record trace, so the absent count remains unknown.
 - [ ] **TRY-09** @Verify Exercise an Explorer restart with mixed direct and Windows clients. Check for duplicate icons, stale menus and restored callback routes.
 - [ ] **TRY-10** @Research Determine whether a supported mechanism can transfer existing registrations while Explorer is running without client cooperation. Require evidence of update, delete and callback continuity before claiming ownership. Explorer currently owns those registrations.
 - [ ] **TRY-11** @Later Extend native compatibility tests for icon rectangles, appbar negotiation and remaining balloon callbacks. Document unsupported cases individually.
@@ -126,7 +129,7 @@ The table counts individual outcomes. A hardware check and a new installer each 
 - [x] **NTF-04** Verify four real local Windows alerts, refuse a stale dismissal, remove only the selected alert and confirm three remained.
 - [x] **NTF-05** Match a direct reply to a current Windows snapshot and a unique visible card. Reject replacements, duplicates and mismatched recipients in `direct_reply_rejects_replaced_or_ambiguous_alerts`.
 - [x] **NTF-06** Provide separate WhatsApp and Telegram self-chat checks with an exact marker, a timeout and a review step. Discovery never sends a message.
-- [ ] **NTF-07** @Blocked Repeat the final direct-reply flow with Windows notifications enabled. Run `packaging/test-toast.ps1` with the panel initially closed and with `-KeepCenterOpen`. Require the local callback in both cases. Earlier runs passed before the last refactor. The final run returned `DisabledForUser`. The 0.3.9 preflight still reported `ToastEnabled=0`.
+- [ ] **NTF-07** @Blocked Repeat the final direct-reply flow with Windows notifications enabled. Run `packaging/test-toast.ps1` with the panel initially closed and with `-KeepCenterOpen`. Require the local callback in both cases. Earlier runs passed before the last refactor. The final run returned `DisabledForUser`. The 0.3.10 preflight still reported `ToastEnabled=0`.
 - [ ] **NTF-08** @Blocked Verify a unique WhatsApp self-chat notification containing `RustBar test`. Confirm the recipient, send only the approved test reply and verify receipt in that chat.
 - [ ] **NTF-09** @Blocked Repeat the recipient and delivery check for Telegram Saved Messages. The last live checks for both messengers found zero matching Windows cards.
 - [x] **NTF-10** Show a distinct in-product explanation for denied listener access, disabled Windows notifications, an absent card and an unsupported reply field. Verify each failure path without changing Windows settings. `distinct_notification_diagnostics` plus four isolated GPUI previews. No account or system settings changed.
@@ -188,7 +191,7 @@ The table counts individual outcomes. A hardware check and a new installer each 
 
 ## Verification notes
 
-The baseline was reviewed against the local code, [README](README.md), [tray guide](TRAY.md), [plugin guide](PLUGINS.md) and available test results. The default application suite passed 77 tests with 45 ignored entries. The isolated crash test also passed separately. The SDK workspace passed two tests. Ignored entries include interactive probes, helpers and a fixture generator. Their count is independent of the open work above.
+The baseline was reviewed against the local code, [README](README.md), [tray guide](TRAY.md), [plugin guide](PLUGINS.md) and available test results. The default application suite passed 79 tests with 45 ignored entries. The isolated crash test also passed separately. The SDK workspace passed two tests. Ignored entries include interactive probes, helpers and a fixture generator. Their count is independent of the open work above.
 
 Run these from the source checkout for a routine update.
 

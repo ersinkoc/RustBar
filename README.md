@@ -15,7 +15,7 @@
 
 Home adapts to narrow displays. Use the palette to edit the dashboard and the close button to return to the dock. The illuminated 24-hour scale follows local time. The CPU graph leaves unobserved samples empty.
 
-[100% layout](docs/screenshots/layout-100.png) · [150% layout](docs/screenshots/layout-150.png) · [200% layout](docs/screenshots/layout-200.png) · [120 Hz output markers](docs/OUTPUT.md) · [4K presentation trace](docs/PRESENTATION.md)
+[100% layout](docs/screenshots/layout-100.png) · [150% layout](docs/screenshots/layout-150.png) · [200% layout](docs/screenshots/layout-200.png) · [120 Hz interval audit](docs/INTERVALS.md) · [Earlier output markers](docs/OUTPUT.md) · [4K presentation trace](docs/PRESENTATION.md)
 
 Screenshots use the English interface and sample activities. English is the default language.
 
@@ -144,6 +144,10 @@ The position flags override the saved edge at launch. Combine one with `--panel`
 ![Secondary monitor strip with the active task, page selector and clock](docs/screenshots/strip.png)
 
 The main dock groups windows by executable path, falling back to process identity if the path is unavailable. A single window keeps the usual activate or minimize behavior. Click a group with several windows or right-click a running app to open its previews. Drag a running group onto another to change its position. Groups without an executable path keep session-only positions. Pinned shortcuts have their own saved order.
+
+#### Apps sharing a window host
+
+RustBar now checks the child processes of each ApplicationFrameHost window. A unique Windows application ID keeps the app separate in the dock, saved window layouts and pins. Selecting a closed packaged pin asks Windows to activate that ID. A window with no unambiguous ID remains selectable on its own and cannot be pinned to the generic host.
 
 #### Virtual desktops
 

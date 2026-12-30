@@ -15,6 +15,8 @@ try {
     try {
         $required=@('rustbar.exe','README.md','ROADMAP.md','docs/PERFORMANCE.md','scripts/report.py','docs/benchmarks/motion/motion.csv','scripts/roadmap.ps1','examples/catalog.json','examples/themes.json','examples/publisher.hex','sdk/Cargo.lock','sdk/Cargo.toml','sdk/src/lib.rs','sdk/starter/src/lib.rs','sdk/starter/Cargo.toml','sdk/pulse.wasm','sdk/build.ps1')
         $catalog=(Get-Content examples/catalog.json -Raw|ConvertFrom-Json).payload|ConvertFrom-Json
+        $required += @('docs/INTERVALS.md','scripts/interval-report.py','docs/screenshots/fallback.png')
+        foreach($sample in 'native.csv','native.json','marked.csv','marked.json','output.csv','paint.csv'){$required += "docs/benchmarks/output-0.3.10/$sample","docs/benchmarks/output-0.3.10/standby/$sample"}
         $required += @('docs/OUTPUT.md','scripts/output-report.py','docs/screenshots/overview.png')
         foreach($sample in 'native.csv','native.json','marked.csv','marked.json','output.csv'){$required += "docs/benchmarks/output-0.3.9/$sample"}
         $required += @('docs/PRESENTATION.md','scripts/presentation-report.py','docs/screenshots/layout-100.png','docs/screenshots/layout-150.png','docs/screenshots/layout-200.png')

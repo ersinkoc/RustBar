@@ -952,3 +952,45 @@ pub fn sculpture(ink: u32, kind: usize, motion: bool) -> impl IntoElement {
         layer.child(draw(0.)).into_any_element()
     }
 }
+
+/// Eight sectors correspond to the visible results in keyboard order.
+pub fn launcher_dial(selected: usize, primary: u32, secondary: u32) -> impl IntoElement {
+    canvas(
+        |_, _, _| (),
+        move |bounds, _, window, _| {
+            let center = bounds.center();
+            let at = |turn: f32, r: f32| {
+                let (s, c) = (turn * std::f32::consts::TAU).sin_cos();
+                center + point(px(s * r), px(-c * r))
+            };
+            for i in 0..8 {
+                let active = i == selected;
+                let color = if active { primary } else { secondary };
+                let mut path = PathBuilder::stroke(px(if active { 3.5 } else { 1. }));
+                for n in 0..=14 {
+                    let p = at((i as f32 + (n as f32 - 7.) / 17.) / 8., 45.);
+                    if n == 0 {
+                        path.move_to(p)
+                    } else {
+                        path.line_to(p)
+                    }
+                }
+                if let Ok(p) = path.build() {
+                    window.paint_path(p, rgba((color << 8) | if active { 255 } else { 150 }))
+                }
+                let mid = at(i as f32 / 8., 52.);
+                let r = px(if active { 2.6 } else { 1.4 });
+                window.paint_quad(
+                    fill(
+                        Bounds::new(mid - point(r, r), size(r * 2., r * 2.)),
+                        rgb(color),
+                    )
+                    .corner_radii(r),
+                );
+            }
+        },
+    )
+    .absolute()
+    .inset_0()
+    .size_full()
+}

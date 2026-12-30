@@ -3,17 +3,19 @@ use crate::desktop::Task;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Key {
-    Path(String),
+    Path(std::sync::Arc<str>),
     Process(u32),
     Window(isize),
 }
 impl Key {
     pub fn path(path: &str) -> Self {
-        Self::Path(path.to_lowercase())
+        Self::Path(path.to_lowercase().into())
     }
     pub fn of(t: &Task) -> Self {
         if !t.path.is_empty() {
             Self::path(&t.path)
+        } else if t.name.eq_ignore_ascii_case("ApplicationFrameHost") {
+            Self::Window(t.id)
         } else if t.pid != 0 {
             Self::Process(t.pid)
         } else {
@@ -58,7 +60,10 @@ impl Groups {
     }
     pub fn restore(&mut self, paths: &[String]) {
         self.order.sort_by_key(|k| match k {
-            Key::Path(path) => paths.iter().position(|v| v == path).unwrap_or(usize::MAX),
+            Key::Path(path) => paths
+                .iter()
+                .position(|v| v == path.as_ref())
+                .unwrap_or(usize::MAX),
             _ => usize::MAX,
         });
     }
@@ -68,7 +73,7 @@ impl Groups {
             .iter()
             .filter_map(|k| {
                 if let Key::Path(p) = k {
-                    Some(p.clone())
+                    Some(p.to_string())
                 } else {
                     None
                 }
@@ -174,6 +179,25 @@ mod tests {
         g.refresh(&[task(1, 1, "A"), task(2, 2, "B"), task(3, 3, "")]);
         g.restore(&["b".into(), "a".into()]);
         assert_eq!(g.remember(&["c".into()]), ["b", "a", "c"]);
+    }
+    #[test]
+    fn independent_packaged_apps_share_a_host() {
+        let mut g = Groups::default();
+        let mut tasks = [
+            task(1, 42, "appx:Suite_abc!Mail"),
+            task(2, 42, "appx:Suite_abc!Calendar"),
+            task(3, 42, "appx:Suite_abc!Mail"),
+            task(4, 42, ""),
+            task(5, 42, ""),
+        ];
+        for t in &mut tasks {
+            t.name = "ApplicationFrameHost".into();
+        }
+        g.refresh(&tasks);
+        assert_eq!(g.order.len(), 4);
+        assert_eq!(g.members[&Key::of(&tasks[0])], [0, 2]);
+        assert_eq!(g.members[&Key::of(&tasks[1])], [1]);
+        assert_eq!(g.remember(&[]).len(), 2);
     }
     #[test]
     fn cursor_wraps_after_windows_close() {

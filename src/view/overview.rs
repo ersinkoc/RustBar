@@ -29,7 +29,7 @@ impl Bar {
     pub(super) fn running_groups(
         &self,
         mut apps: Div,
-        pins: usize,
+        pinned: &[Key],
         limit: usize,
         cx: &mut Context<Self>,
     ) -> Div {
@@ -37,13 +37,6 @@ impl Bar {
             return apps;
         }
         let (a, _, tint) = self.colors();
-        let pinned: Vec<_> = self
-            .prefs
-            .pins
-            .iter()
-            .take(pins)
-            .map(|p| Key::path(p))
-            .collect();
         let groups = &self.tools.groups;
         let visible: Vec<_> = groups
             .order
@@ -52,7 +45,7 @@ impl Bar {
             .collect();
         let shown = limit.saturating_sub(usize::from(visible.len() > limit));
         for (i, key) in visible.iter().take(shown).copied().enumerate() {
-            let slot = pins + i;
+            let slot = pinned.len() + i;
             let ids = &groups.members[key];
             let first = &self.state.tasks[ids[0]];
             let active = ids.iter().any(|&i| self.state.tasks[i].active);

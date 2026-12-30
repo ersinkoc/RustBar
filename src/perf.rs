@@ -141,6 +141,15 @@ impl NativeRun {
                 }
                 out.flush().unwrap();
                 if *MARKED {
+                    PAINTS.with_borrow(|paints| {
+                        let mut file =
+                            std::io::BufWriter::new(File::create(path.join("paint.csv")).unwrap());
+                        writeln!(file, "id,qpc").unwrap();
+                        for (id, qpc) in paints {
+                            writeln!(file, "{id},{qpc}").unwrap();
+                        }
+                        file.flush().unwrap();
+                    });
                     cx.spawn(async move |cx| {
                         cx.background_executor()
                             .timer(Duration::from_millis(300))
@@ -363,6 +372,7 @@ pub fn verify_controls(w: &Window, scale: f32, width: u32, height: u32) {
 
 static MARKED: std::sync::LazyLock<bool> =
     std::sync::LazyLock::new(|| std::env::args().any(|a| a == "--output-marker"));
+thread_local! {static PAINTS:std::cell::RefCell<Vec<(u16,i64)>>=std::cell::RefCell::new(Vec::with_capacity(1800));}
 thread_local! {static SEQUENCE:std::cell::Cell<u16>=const{std::cell::Cell::new(0)};}
 
 // The reader samples only this 96 x 24 test strip. The payload carries
@@ -385,6 +395,14 @@ pub fn output_marker() -> Option<impl gpui::IntoElement> {
                         window.viewport_size()
                     );
                 }
+                unsafe extern "system" {
+                    fn QueryPerformanceCounter(value: *mut i64) -> i32;
+                }
+                let mut stamp = 0;
+                unsafe {
+                    QueryPerformanceCounter(&mut stamp);
+                }
+                PAINTS.with_borrow_mut(|p| p.push((seq, stamp)));
                 for i in 0..32 {
                     let origin = bounds.origin + point(px(i as f32 * 3.), px(0.));
                     window.paint_quad(fill(

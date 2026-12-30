@@ -198,6 +198,13 @@ impl Bar {
             return;
         }
         #[cfg(feature = "visual-tests")]
+        if std::env::args().any(|a| a == "--sample-shell-unavailable") {
+            state.list.clear();
+            state.error = Some(FAILED);
+            state.next = Some(Instant::now() + Duration::from_secs(60));
+            return;
+        }
+        #[cfg(feature = "visual-tests")]
         if std::env::args().any(|a| a == "--sample-windows") {
             state.list = ["Studio", "Development", "Research", "Personal"]
                 .into_iter()

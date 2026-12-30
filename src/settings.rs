@@ -321,7 +321,10 @@ impl Settings {
         }
         s.material %= 3;
         s.pins.retain(|p| {
-            std::path::Path::new(p).is_absolute() && p.to_ascii_lowercase().ends_with(".exe")
+            crate::packaged::id(p).is_some()
+                || (std::path::Path::new(p).is_absolute()
+                    && p.to_ascii_lowercase().ends_with(".exe")
+                    && !crate::packaged::hosted(p))
         });
         s.pins.truncate(6);
         s

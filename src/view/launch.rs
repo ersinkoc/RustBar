@@ -203,71 +203,76 @@ impl Bar {
                     })),
             );
         }
-        let header = self.landscape().h(px(132.)).flex_shrink_0().child(
-            col()
-                .relative()
-                .size_full()
-                .p(px(20.))
-                .justify_between()
-                .child(
-                    row()
-                        .gap(px(12.))
-                        .child(bold(self.tr("Launcher"), 25., TEXT))
-                        .child(div().flex_1())
-                        .child(
-                            row()
-                                .rounded_full()
-                                .px(px(13.))
-                                .h(px(29.))
-                                .gap(px(7.))
-                                .bg(rgba(0x080a19da))
-                                .child(div().rounded_full().size(px(6.)).bg(rgb(0x81ecc9)))
-                                .child(label(
-                                    format!("{}  {}", self.apps.len(), self.tr("Applications")),
-                                    12.,
+        let header = self
+            .landscape()
+            .h(px(132.))
+            .flex_shrink_0()
+            .child(crate::art::filaments(a, b))
+            .child(
+                col()
+                    .relative()
+                    .size_full()
+                    .p(px(20.))
+                    .justify_between()
+                    .child(
+                        row()
+                            .gap(px(12.))
+                            .child(bold(self.tr("Launcher"), 25., TEXT))
+                            .child(div().flex_1())
+                            .child(
+                                row()
+                                    .rounded_full()
+                                    .px(px(13.))
+                                    .h(px(29.))
+                                    .gap(px(7.))
+                                    .bg(rgba(0x080a19da))
+                                    .child(div().rounded_full().size(px(6.)).bg(rgb(0x81ecc9)))
+                                    .child(label(
+                                        format!("{}  {}", self.apps.len(), self.tr("Applications")),
+                                        12.,
+                                        TEXT,
+                                    )),
+                            ),
+                    )
+                    .child(
+                        row()
+                            .rounded(px(16.))
+                            .h(px(48.))
+                            .w(relative(0.66))
+                            .px(px(15.))
+                            .gap(px(12.))
+                            .border_1()
+                            .border_color(rgba(0xffffff46))
+                            .bg(rgba(0x0b0c1ceb))
+                            .child(glyph("\u{e721}").text_color(rgb(a)))
+                            .child(
+                                label(
+                                    if self.query.is_empty() {
+                                        self.tr("Search apps and commands").to_owned()
+                                    } else {
+                                        format!("{}│", self.query)
+                                    },
+                                    16.,
                                     TEXT,
-                                )),
-                        ),
-                )
-                .child(
-                    row()
-                        .rounded(px(16.))
-                        .h(px(48.))
-                        .w(relative(0.66))
-                        .px(px(15.))
-                        .gap(px(12.))
-                        .border_1()
-                        .border_color(rgba(0xffffff46))
-                        .bg(rgba(0x0b0c1ceb))
-                        .child(glyph("\u{e721}").text_color(rgb(a)))
-                        .child(
-                            label(
-                                if self.query.is_empty() {
-                                    self.tr("Search apps and commands").to_owned()
-                                } else {
-                                    format!("{}│", self.query)
-                                },
-                                16.,
-                                TEXT,
+                                )
+                                .flex_1()
+                                .truncate(),
                             )
-                            .flex_1()
-                            .truncate(),
-                        )
-                        .when(!self.query.is_empty(), |r| {
-                            r.child(
-                                button("reset-search")
-                                    .size(px(28.))
-                                    .child(glyph("\u{e711}"))
-                                    .on_click(cx.listener(|s, _, _, cx| {
-                                        s.query.clear();
-                                        s.tools.cursor = 0;
-                                        s.launcher_icons(cx);
-                                        cx.notify()
-                                    })),
-                            )
-                        }),
-                ),
-        );
+                            .when(!self.query.is_empty(), |r| {
+                                r.child(
+                                    button("reset-search")
+                                        .size(px(28.))
+                                        .child(glyph("\u{e711}"))
+                                        .on_click(cx.listener(|s, _, _, cx| {
+                                            s.query.clear();
+                                            s.tools.cursor = 0;
+                                            s.launcher_icons(cx);
+                                            cx.notify()
+                                        })),
+                                )
+                            }),
+                    ),
+            );
         let mut grid = col().flex_1().min_h_0().gap(px(8.));
         let mut detail = card()
             .w(relative(0.315))
@@ -324,7 +329,20 @@ impl Bar {
                             .border_1()
                             .when(on, |d| d.border_2())
                             .border_color(rgb(if on { a } else { LINE }))
+                            .relative()
+                            .overflow_hidden()
                             .bg(gradient(if on { tint } else { 0x1b1d30 }, 0x111422))
+                            .child(self.landscape_tile(rank, hue).opacity(if on {
+                                0.56
+                            } else {
+                                0.21
+                            }))
+                            .child(div().absolute().inset_0().bg(linear_gradient(
+                                90.,
+                                linear_color_stop(rgba(0x0b1021b0), 0.),
+                                linear_color_stop(rgba(0x0b102108), 1.),
+                            )))
+                            .hover(move |d| d.border_color(rgb(hue)))
                             .gap(px(12.))
                             .px(px(12.))
                             .child(self.hit_art(hit, hue, 39.))
@@ -392,11 +410,13 @@ impl Bar {
                     kind,
                 ),
             };
+            let index = selected % PAGE;
             let mut symbol = row()
                 .relative()
                 .justify_center()
-                .size(px(86.))
-                .child(self.hit_art(hit, a, 69.));
+                .size(px(108.))
+                .child(crate::art::launcher_dial(index, a, b))
+                .child(self.hit_art(hit, a, 60.).bg(rgba(0x0b1129d9)));
             if self.prefs.motion {
                 symbol = row().child(symbol.with_animation(
                     ("launch-detail", selected),
@@ -410,7 +430,12 @@ impl Bar {
             detail = detail
                 .relative()
                 .overflow_hidden()
-                .child(crate::art::contours(a, 1))
+                .child(self.landscape_tile(selected, a))
+                .child(div().absolute().inset_0().bg(linear_gradient(
+                    180.,
+                    linear_color_stop(rgba(0x080c1630), 0.),
+                    linear_color_stop(rgba(0x080c16db), 0.66),
+                )))
                 .child(symbol)
                 .child(bold(name, 18., TEXT).max_w_full().truncate())
                 .child(
@@ -455,7 +480,26 @@ impl Bar {
             ))
             .child(div().flex_1());
         if !math {
-            footer = footer.child(label(
+            let mut positions = row().gap(px(4.)).mr(px(10.));
+            for rank in page * PAGE..((page + 1) * PAGE).min(hits.len()) {
+                positions = positions.child(
+                    button(("jump-result", rank))
+                        .h(px(24.))
+                        .px(px(2.))
+                        .child(
+                            div()
+                                .rounded_full()
+                                .h(px(5.))
+                                .w(px(if rank == selected { 22. } else { 7. }))
+                                .bg(rgb(if rank == selected { a } else { ACTIVE })),
+                        )
+                        .on_click(cx.listener(move |s, _, _, cx| {
+                            s.tools.cursor = rank;
+                            cx.notify()
+                        })),
+                );
+            }
+            footer = footer.child(positions).child(label(
                 format!(
                     "{}  {}     ·     {} / {}",
                     hits.len(),

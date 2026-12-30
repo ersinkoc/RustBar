@@ -14,6 +14,7 @@ mod meeting;
 mod meter;
 mod model;
 mod overflow;
+mod packaged;
 #[cfg(feature = "visual-tests")]
 mod perf;
 mod plugins;
@@ -354,9 +355,14 @@ impl Bar {
                                 bar.note(message)
                             }
                         }
+                        // One cached icon per process, even with multiple open windows.
+                        let live: std::collections::HashSet<_> =
+                            snapshot.tasks.iter().map(|t| t.pid).collect();
+                        let mut discarded = std::collections::HashSet::new();
                         for task in &bar.state.tasks {
                             if let Some(icon) = &task.icon
-                                && !snapshot.tasks.iter().any(|t| t.pid == task.pid)
+                                && !live.contains(&task.pid)
+                                && discarded.insert(task.pid)
                             {
                                 cx.drop_image(icon.clone(), None);
                             }
@@ -1891,7 +1897,7 @@ impl Bar {
     fn launch(&mut self, path: &str) {
         if let Some(t) = self.state.tasks.iter().find(|t| t.path == path) {
             self.switch(t.id)
-        } else if std::process::Command::new(path).spawn().is_err() {
+        } else if !packaged::launch(path) {
             self.note(self.tr("Could not launch this app").into())
         } else if self.expanded {
             self.toggle()

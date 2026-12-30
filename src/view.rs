@@ -324,9 +324,15 @@ impl Bar {
             .justify_center()
             .overflow_hidden();
         let pins = self.prefs.pins.len().min(limit.saturating_sub(2));
-        for (i, path) in self.prefs.pins.iter().take(pins).enumerate() {
+        let keys: Vec<_> = self
+            .prefs
+            .pins
+            .iter()
+            .take(pins)
+            .map(|p| crate::groups::Key::path(p))
+            .collect();
+        for (i, (path, key)) in self.prefs.pins.iter().zip(keys.iter().cloned()).enumerate() {
             let p = path.clone();
-            let key = crate::groups::Key::path(path);
             let running = self.tools.groups.members.get(&key).map_or(0, Vec::len);
             let right = key.clone();
             let peek = key.clone();
@@ -395,7 +401,7 @@ impl Bar {
         if pins > 0 {
             apps = apps.child(div().w(px(1.)).h(px(23.)).mx(px(3.)).bg(rgb(LINE)))
         }
-        apps = self.running_groups(apps, pins, limit - pins, cx);
+        apps = self.running_groups(apps, &keys, limit - pins, cx);
         if count == 0 && pins == 0 {
             apps = apps.child(label(self.tr("Desktop"), 13., DIM))
         }
@@ -1440,11 +1446,15 @@ impl Bar {
         }
         for (i, path) in self.prefs.pins.iter().enumerate() {
             let p = path.clone();
-            let name = std::path::Path::new(path)
-                .file_stem()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .to_string();
+            let name = crate::packaged::name(path)
+                .map(str::to_owned)
+                .unwrap_or_else(|| {
+                    std::path::Path::new(path)
+                        .file_stem()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .to_string()
+                });
             pins = pins.child(
                 button(("remove", i))
                     .justify_between()
