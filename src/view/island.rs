@@ -232,7 +232,7 @@ impl Bar {
                 )
             })
             .when(
-                self.tools.signals.privacy() || self.tools.signals.copy.is_some(),
+                self.tools.signals.privacy() || !self.tools.operations.rows.is_empty(),
                 |r| {
                     let signal = &self.tools.signals;
                     r.child(
@@ -248,12 +248,18 @@ impl Bar {
                             .when(signal.camera == Some(true), |d| {
                                 d.child(glyph("\u{e722}").text_color(rgb(0xfaafcb)))
                             })
-                            .when_some(signal.copy, |d, p| {
+                            .when_some(self.tools.operations.primary(), |d, p| {
                                 d.child(glyph("\u{e8c8}").text_size(px(11.)).text_color(rgb(ink)))
                                     .child(label(format!("{p}%"), 11., ink))
                             })
                             .on_click(cx.listener(|s, _, _, cx| {
-                                s.tools.island.pane = 2;
+                                s.tools.island.pane = if s.tools.operations.rows.is_empty()
+                                    || s.tools.signals.privacy()
+                                {
+                                    2
+                                } else {
+                                    4
+                                };
                                 s.size_island(true);
                                 cx.notify()
                             })),

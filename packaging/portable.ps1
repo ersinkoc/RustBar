@@ -11,9 +11,10 @@ try {
     $dir = Join-Path $meta.target_directory "RustBar-$version-windows-x64"
     $zip = "$dir.zip"
     New-Item -ItemType Directory -Force $dir | Out-Null
-    $files = @('ROADMAP.md','scripts/roadmap.ps1','rustbar.exe','README.md','PLUGINS.md','TRAY.md','client/registration.rs','examples/handoff.rs','examples/handoff.exe','examples/direct_client.rs','examples/direct_client.exe','examples/system-drive.ps1','examples/load-meter.wat','examples/catalog.json','examples/publisher.hex','examples/headroom.wat','examples/peak-load.wat','examples/services/github-status.json','examples/services/rust.json')
+    $files = @('install.ps1','ROADMAP.md','scripts/roadmap.ps1','rustbar.exe','README.md','PLUGINS.md','TRAY.md','client/registration.rs','examples/handoff.rs','examples/handoff.exe','examples/direct_client.rs','examples/direct_client.exe','examples/system-drive.ps1','examples/load-meter.wat','examples/catalog.json','examples/publisher.hex','examples/headroom.wat','examples/peak-load.wat','examples/services/github-status.json','examples/services/rust.json')
     $files += @('examples/themes.json','sdk/Cargo.toml','sdk/Cargo.lock','sdk/src/lib.rs','sdk/starter/Cargo.toml','sdk/starter/src/lib.rs','sdk/README.md','sdk/build.ps1','sdk/new.ps1','sdk/pulse.wasm')
     $files += @('docs/PERFORMANCE.md','scripts/report.py')
+    $files += @('docs/PIPELINE.md','scripts/pipeline-report.py','docs/screenshots/island-files.png','docs/benchmarks/pipeline-0.3.12/runs.json.gz','docs/benchmarks/pipeline-0.3.12/clean.json.gz','docs/benchmarks/pipeline-0.3.12/readback.json.gz')
     $files += @('docs/CLOCK.md','scripts/clock-report.py','docs/screenshots/halo.png','docs/screenshots/horizon.png','docs/screenshots/player-motion.webp','docs/benchmarks/clock-0.3.11/runs.json.gz','vendor/gpui_platform_windows/RUSTBAR.md','vendor/gpui_platform_windows/LICENSE-APACHE')
     $files += @('docs/INTERVALS.md','scripts/interval-report.py','docs/screenshots/fallback.png')
     foreach($sample in 'native.csv','native.json','marked.csv','marked.json','output.csv','paint.csv'){$files += "docs/benchmarks/output-0.3.10/$sample","docs/benchmarks/output-0.3.10/standby/$sample"}

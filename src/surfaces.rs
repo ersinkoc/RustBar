@@ -55,73 +55,114 @@ fn shell_percentages() {
         assert_eq!(title_progress(s), p)
     }
 }
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Operation {
+    pub key: Identity,
+    pub pid: u32,
+    pub progress: u32,
+    pub foreground: bool,
+}
+
+#[cfg(test)]
 pub fn file_progress() -> Option<u32> {
-    let _apt = Apartment::enter().ok()?;
+    let pid = std::env::var("RUSTBAR_COPY_PID")
+        .ok()
+        .and_then(|v| v.parse::<u32>().ok());
+    let list = file_operations();
+    list.iter()
+        .find(|op| Some(op.pid) == pid)
+        .or(list.first())
+        .map(|op| op.progress)
+}
+
+// A grouped Explorer dialog can contain several independent range controls.
+// Other Shell clients only expose their window title. Never retain the title.
+pub fn file_operations() -> Vec<Operation> {
+    let _apt = Apartment::enter().ok();
+    let mut list = Vec::new();
     let mut last = None;
+    let explorer =
+        std::env::var_os("SystemRoot").map(|p| std::path::PathBuf::from(p).join("explorer.exe"));
     unsafe {
+        let front = GetForegroundWindow();
         for _ in 0..12 {
-            let h = FindWindowExW(None, last, w!("OperationStatusWindow"), None).ok()?;
+            let Ok(h) = FindWindowExW(None, last, w!("OperationStatusWindow"), None) else {
+                break;
+            };
             last = Some(h);
             if !IsWindowVisible(h).as_bool() {
                 continue;
             }
             let mut pid = 0;
             GetWindowThreadProcessId(h, Some(&mut pid));
-            #[cfg(test)]
-            if std::env::var("RUSTBAR_COPY_PID").is_ok() {
-                static SEEN: std::sync::Once = std::sync::Once::new();
-                SEEN.call_once(|| {
-                    eprintln!(
-                        "Shell operation window detected; local fixture host={}",
-                        std::env::var("RUSTBAR_COPY_PID").ok() == Some(pid.to_string())
-                    )
-                });
-            }
-            let mut buf = [0u16; 96];
-            let length = GetWindowTextW(h, &mut buf);
-            if let Some(percent) =
-                title_progress(&String::from_utf16_lossy(&buf[..length.max(0) as usize]))
-            {
-                return Some(percent);
-            }
-            let Some(root) = std::env::var_os("SystemRoot") else {
-                continue;
-            };
-            let explorer = std::path::PathBuf::from(root).join("explorer.exe");
-            if !crate::desktop::executable(pid)
-                .is_some_and(|p| p.eq_ignore_ascii_case(&explorer.to_string_lossy()))
-            {
+            if pid == 0 {
                 continue;
             }
-            let api = automation().ok()?;
-            let root = api.ElementFromHandle(h).ok()?;
-            let items = root
-                .FindAll(TreeScope_Descendants, &api.CreateTrueCondition().ok()?)
-                .ok()?;
-            for i in 0..items.Length().ok()?.min(160) {
-                let Ok(el) = items.GetElement(i) else {
-                    continue;
-                };
-                if el.CurrentControlType().ok() != Some(UIA_ProgressBarControlTypeId) {
-                    continue;
-                }
-                let Ok(range) = el
-                    .GetCurrentPatternAs::<IUIAutomationRangeValuePattern>(UIA_RangeValuePatternId)
-                else {
-                    continue;
-                };
-                let (min, max, v) = (
-                    range.CurrentMinimum().ok()?,
-                    range.CurrentMaximum().ok()?,
-                    range.CurrentValue().ok()?,
-                );
-                if max > min && (min..=max).contains(&v) {
-                    return Some(((v - min) * 100. / (max - min)).round() as u32);
+            let start = list.len();
+            if explorer.as_ref().is_some_and(|path| {
+                crate::desktop::executable(pid)
+                    .is_some_and(|v| v.eq_ignore_ascii_case(&path.to_string_lossy()))
+            }) {
+                let _ = read_ranges(h, pid, h == front, &mut list);
+            }
+            if list.len() == start {
+                let mut buf = [0u16; 96];
+                let len = GetWindowTextW(h, &mut buf).max(0) as usize;
+                if let Some(progress) = title_progress(&String::from_utf16_lossy(&buf[..len])) {
+                    list.push(Operation {
+                        key: Identity {
+                            source: h.0 as isize,
+                            runtime: Vec::new(),
+                        },
+                        pid,
+                        progress,
+                        foreground: h == front,
+                    });
                 }
             }
         }
     }
-    None
+    list
+}
+fn read_ranges(h: HWND, pid: u32, foreground: bool, list: &mut Vec<Operation>) -> Result<()> {
+    unsafe {
+        let api = automation()?;
+        let root = api.ElementFromHandle(h)?;
+        let items = root.FindAll(TreeScope_Descendants, &api.CreateTrueCondition()?)?;
+        for i in 0..items.Length()?.min(160) {
+            let Ok(el) = items.GetElement(i) else {
+                continue;
+            };
+            if el.CurrentControlType().ok() != Some(UIA_ProgressBarControlTypeId) {
+                continue;
+            }
+            let Ok(range) =
+                el.GetCurrentPatternAs::<IUIAutomationRangeValuePattern>(UIA_RangeValuePatternId)
+            else {
+                continue;
+            };
+            let (Ok(min), Ok(max), Ok(v)) = (
+                range.CurrentMinimum(),
+                range.CurrentMaximum(),
+                range.CurrentValue(),
+            ) else {
+                continue;
+            };
+            if max > min
+                && (min..=max).contains(&v)
+                && let Some(key) = id(&el, h)
+                && !list.iter().any(|op| op.pid == pid && op.key == key)
+            {
+                list.push(Operation {
+                    key,
+                    pid,
+                    foreground,
+                    progress: ((v - min) * 100. / (max - min)).round() as u32,
+                });
+            }
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn automation() -> Result<IUIAutomation> {

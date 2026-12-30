@@ -1,5 +1,5 @@
 # Render sample data in fresh profiles. This command never requests notification access.
-param([switch]$Reuse,[switch]$Dashboard,[switch]$Overview,[switch]$Launcher,[switch]$Player)
+param([switch]$Reuse,[switch]$Dashboard,[switch]$Overview,[switch]$Launcher,[switch]$Player,[switch]$Island)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
 $previous=$env:LOCALAPPDATA
@@ -16,7 +16,7 @@ try {
     $dest=Join-Path $root 'target/previews'
     New-Item -ItemType Directory -Force $dest|Out-Null
     $checks=@{}
-    $scenes=if($Player){'media','halo','horizon'}elseif($Launcher){'commands','fallback'}elseif($Overview){'overview'}elseif($Dashboard){'home','layout-100','layout-150','layout-200'}else{'reentry','home','remove','denied','disabled','missing','unsupported','themes','versions','media','commands','wallpaper','strip','island'}
+    $scenes=if($Island){'island'}elseif($Player){'media','halo','horizon'}elseif($Launcher){'commands','fallback'}elseif($Overview){'overview'}elseif($Dashboard){'home','layout-100','layout-150','layout-200'}else{'reentry','home','remove','denied','disabled','missing','unsupported','themes','versions','media','commands','wallpaper','strip','island'}
     foreach($scene in $scenes){
         $env:LOCALAPPDATA=Join-Path $env:TEMP ("RustBar-Preview-"+[guid]::NewGuid().ToString("N"))
         $plugins=Join-Path $env:LOCALAPPDATA 'RustBar/plugins'
@@ -61,7 +61,7 @@ try {
             elseif($mode -eq 'fallback'){$options+=@('--sample-windows','--desktops','--sample-shell-unavailable');$pic='windows'}
             elseif($mode -eq 'overview'){$options+=@('--sample-windows','--desktops');$pic='windows'}
             elseif($mode -eq 'strip'){$options+=@('--sample-displays','--sample-windows','--desktops');$pic='strip'}
-            elseif($mode -eq 'island'){$options+=@('--island-reel','--live-reel','--island-wide','--visual-media');$pic='live1'}
+            elseif($mode -eq 'island'){$options+=@('--island-reel','--live-reel','--island-wide','--visual-media');$pic='live0'}
             elseif($mode -like 'layout-*'){$options+=@('--panel',"--$mode");$pic='home'}
             elseif($mode -in 'home','wallpaper'){$options+='--panel';$pic='home'}
             else{$options+=@('--activity','--sample-center',"--preview-$mode");$pic='center'}
@@ -78,6 +78,9 @@ try {
             if($source.LastWriteTimeUtc -lt $since){throw "Stale image for $scene"}
             Copy-Item $source.FullName "$dest/$scene.png" -Force
             if($mode -eq 'island'){
+                $files=Get-Item 'target/live1-preview.png'
+                if($files.LastWriteTimeUtc -lt $since){throw 'Stale operations preview'}
+                Copy-Item $files.FullName "$dest/island-files.png" -Force
                 $power=Get-Item 'target/live2-preview.png'
                 if($power.LastWriteTimeUtc -lt $since){throw 'Stale power preview'}
                 Copy-Item $power.FullName "$dest/island-power.png" -Force

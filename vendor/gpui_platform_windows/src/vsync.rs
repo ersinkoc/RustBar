@@ -120,6 +120,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn rational_refresh_periods_and_invalid_clocks() {
+        assert_eq!(retrieve_duration(1, 120), Duration::from_nanos(8_333_333));
+        assert_eq!(retrieve_duration(1001, 60000), Duration::from_nanos(16_683_333));
+        assert_eq!(retrieve_duration(0, 0), DEFAULT_VSYNC_INTERVAL);
+        assert_eq!(retrieve_duration(1, 0), DEFAULT_VSYNC_INTERVAL);
+    }
+
+    #[test]
     fn successful_compositor_wait_reports_native_callback() {
         let provider = VSyncProvider {
             interval: Duration::ZERO,

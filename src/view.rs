@@ -1587,20 +1587,12 @@ impl Render for Bar {
             });
         let active = enabled
             && (moving || (continuous && !self.expanded && self.tools.island.page.is_some()));
-        if active != self.tools.motion_priority {
-            use windows_sys::Win32::System::Threading::*;
-            unsafe {
-                let thread = GetCurrentThread();
-                let priority = GetThreadPriority(thread);
-                if active {
-                    self.tools.motion_priority = priority == THREAD_PRIORITY_NORMAL
-                        && SetThreadPriority(thread, THREAD_PRIORITY_HIGHEST) != 0;
-                } else if priority != THREAD_PRIORITY_HIGHEST
-                    || SetThreadPriority(thread, THREAD_PRIORITY_NORMAL) != 0
-                {
-                    self.tools.motion_priority = false;
-                }
-            }
+        if active {
+            self.tools
+                .motion_priority
+                .get_or_insert_with(crate::workbench::MotionPriority::acquire);
+        } else {
+            self.tools.motion_priority = None;
         }
         if moving {
             self.request_motion(window, cx)

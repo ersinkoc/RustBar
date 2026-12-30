@@ -1,9 +1,10 @@
 [package]
 name = "rustbar"
-version = "0.3.11"
+version = "0.3.12"
 edition = "2024"
 
 [dependencies]
+gpui_platform_windows = { version = "0.3.0", optional = true, default-features = false, features = ["test-support"] }
 async-channel = { version = "2.5.0", optional = true }
 windows-sys = { version = "0.101.0", features = ["Win32_Devices_Bluetooth","Win32_System_LibraryLoader","Win32_System_DataExchange","Win32_Storage_FileSystem","Win32_UI_Shell","Win32_UI_WindowsAndMessaging","Win32_System_Registry","Win32_System_Threading","Win32_Security","Win32_System_ProcessStatus"] }
 portable-pty = "0.9.0"
@@ -30,7 +31,7 @@ windows-sys = { version = "0.101.0", features = ["Win32_System_StationsAndDeskto
 
 
 [features]
-visual-tests = ["dep:async-channel","gpui/test-support","gpui_platform/test-support"]
+visual-tests = ["dep:gpui_platform_windows","dep:async-channel","gpui/test-support","gpui_platform/test-support"]
 
 [patch.crates-io]
 gpui_platform_windows = { path = "vendor/gpui_platform_windows" }

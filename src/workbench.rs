@@ -20,6 +20,7 @@ pub struct Tools {
     pub light: crate::dynamics::Light,
     pub hover: Option<(crate::groups::Key, std::time::Instant)>,
     pub signals: crate::signals::Signals,
+    pub operations: crate::operations::Inventory,
     pub center: crate::center::Center,
     pub downloads: crate::downloads::Inventory,
     pub agents: Vec<crate::console::Agent>,
@@ -28,7 +29,7 @@ pub struct Tools {
     pub overview_pid: Option<u32>,
     pub motion_pending: bool,
     pub last_draw: Option<std::time::Instant>,
-    pub motion_priority: bool,
+    pub motion_priority: Option<MotionPriority>,
     pub island: crate::dynamics::Island,
     pub tucked: bool,
     pub hide_since: Option<std::time::Instant>,
@@ -908,5 +909,47 @@ pub fn landscape(path: Option<&Path>, scene: usize) -> Option<Arc<RenderImage>> 
         picture(include_bytes!("../assets/aurora.png"))
     } else {
         wallpaper(path)
+    }
+}
+
+// Windows multimedia scheduling is scoped to the UI thread's animation burst.
+// No capture device, stream or audio endpoint is opened.
+pub struct MotionPriority {
+    handle: *mut std::ffi::c_void,
+    fallback: bool,
+}
+impl MotionPriority {
+    pub fn acquire() -> Self {
+        use windows_sys::Win32::System::Threading::*;
+        let mut guard = Self {
+            handle: std::ptr::null_mut(),
+            fallback: false,
+        };
+        unsafe {
+            let thread = GetCurrentThread();
+            if GetThreadPriority(thread) == THREAD_PRIORITY_NORMAL {
+                let mut index = 0;
+                guard.handle =
+                    AvSetMmThreadCharacteristicsW(windows_sys::core::w!("Playback"), &mut index);
+                if guard.handle.is_null() {
+                    guard.fallback = SetThreadPriority(thread, THREAD_PRIORITY_HIGHEST) != 0;
+                }
+            }
+        }
+        guard
+    }
+}
+impl Drop for MotionPriority {
+    fn drop(&mut self) {
+        use windows_sys::Win32::System::Threading::*;
+        unsafe {
+            if !self.handle.is_null() {
+                AvRevertMmThreadCharacteristics(self.handle);
+            } else if self.fallback
+                && GetThreadPriority(GetCurrentThread()) == THREAD_PRIORITY_HIGHEST
+            {
+                SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_NORMAL);
+            }
+        }
     }
 }

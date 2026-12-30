@@ -250,7 +250,31 @@ impl Bar {
         if state.pane == 3 {
             bar = self.call_tabs(bar, cx)
         }
-        if state.pane == 2 {
+        if state.pane == 2 || state.pane == 4 {
+            bar = bar.child(
+                button("operation-pane")
+                    .h_full()
+                    .gap(px(7.))
+                    .px(px(11.))
+                    .rounded_full()
+                    .bg(rgba(if state.pane == 4 {
+                        0x89edcd32
+                    } else {
+                        0xffffff12
+                    }))
+                    .child(glyph("\u{e8c8}").text_color(rgb(0x89edcd)))
+                    .child(bold(self.tr("Files"), 12., TEXT))
+                    .child(label(
+                        self.tools.operations.rows.len().to_string(),
+                        12.,
+                        0x89edcd,
+                    ))
+                    .on_click(cx.listener(|s, _, _, cx| {
+                        s.tools.island.pane = if s.tools.island.pane == 4 { 2 } else { 4 };
+                        s.tools.island.transient = None;
+                        cx.notify()
+                    })),
+            );
             bar = bar.child(
                 button("display-options")
                     .h_full()
@@ -475,6 +499,112 @@ impl Bar {
                 )
             }
             tiles = tiles.child(list)
+        } else if state.pane == 4 {
+            let mut list = row()
+                .id("shell-transfers")
+                .size_full()
+                .gap(px(10.))
+                .items_stretch()
+                .overflow_x_scroll();
+            if self.tools.operations.rows.is_empty() {
+                list = list.child(
+                    row()
+                        .size_full()
+                        .justify_center()
+                        .gap(px(12.))
+                        .child(glyph("\u{e8c8}").text_color(rgb(ink)))
+                        .child(label(self.tr("No file operations"), 14., DIM)),
+                );
+            }
+            for (serial, op) in &self.tools.operations.rows {
+                let color = [0x88e9d4, 0xffcb93, 0xb7b0ff, 0x83ccff][serial.wrapping_sub(1) % 4];
+                let percent = op.progress.min(100);
+                let mut segments = row().w_full().h(px(9.)).gap(px(2.));
+                for k in 0..28 {
+                    segments = segments.child(div().flex_1().h_full().rounded(px(1.5)).bg(rgba(
+                        (color << 8) | if k * 100 < percent * 28 { 238 } else { 44 },
+                    )));
+                }
+                list = list.child(
+                    col()
+                        .relative()
+                        .flex_1()
+                        .min_w(px(238.))
+                        .h_full()
+                        .overflow_hidden()
+                        .rounded(px(17.))
+                        .p(px(13.))
+                        .border_1()
+                        .border_color(rgba((color << 8) | if op.foreground { 210 } else { 76 }))
+                        .justify_between()
+                        .bg(rgb(CARD))
+                        .child(self.landscape_tile(serial % 4, color))
+                        .child(
+                            div()
+                                .absolute()
+                                .inset_0()
+                                .rounded(px(17.))
+                                .bg(linear_gradient(
+                                    180.,
+                                    linear_color_stop(rgba(0x0306199c), 0.),
+                                    linear_color_stop(rgba(0x040a1800), 0.52),
+                                )),
+                        )
+                        .child(
+                            row()
+                                .gap(px(8.))
+                                .child(
+                                    row()
+                                        .rounded_full()
+                                        .justify_center()
+                                        .size(px(25.))
+                                        .bg(rgb(color))
+                                        .child(
+                                            glyph("\u{e8c8}")
+                                                .text_color(rgb(BG))
+                                                .text_size(px(13.)),
+                                        ),
+                                )
+                                .child(
+                                    bold(
+                                        format!("{}  {:02}", self.tr("File operation"), serial),
+                                        13.,
+                                        TEXT,
+                                    )
+                                    .truncate(),
+                                )
+                                .child(div().flex_1())
+                                .when(op.foreground, |r| {
+                                    r.child(div().rounded_full().size(px(7.)).bg(rgb(color)))
+                                }),
+                        )
+                        .child(
+                            row()
+                                .gap(px(9.))
+                                .items_end()
+                                .child(
+                                    bold(format!("{percent}%"), 26., TEXT)
+                                        .font_family("Cascadia Mono"),
+                                )
+                                .child(
+                                    label(
+                                        self.tr(if percent == 100 {
+                                            "Complete"
+                                        } else if op.foreground {
+                                            "Foreground"
+                                        } else {
+                                            "In progress"
+                                        }),
+                                        12.,
+                                        color,
+                                    )
+                                    .mb(px(4.)),
+                                ),
+                        )
+                        .child(segments),
+                );
+            }
+            tiles = tiles.child(list);
         } else if state.pane == 3 {
             tiles = self.call_tiles(tiles, cx)
         } else {
@@ -520,7 +650,10 @@ impl Bar {
                 (
                     "File operation",
                     "\u{e8c8}",
-                    status.copy.map_or_else(|| "—".into(), |v| format!("{v}%")),
+                    self.tools
+                        .operations
+                        .primary()
+                        .map_or_else(|| "—".into(), |v| format!("{v}%")),
                     "",
                     0x89edcd,
                 ),
@@ -563,9 +696,11 @@ impl Bar {
                                         ),
                                 )
                                 .when(i == 3, |r| {
-                                    let value = usize::try_from(status.copy.unwrap_or_default())
-                                        .unwrap_or_default()
-                                        .min(100);
+                                    let value = usize::try_from(
+                                        self.tools.operations.primary().unwrap_or_default(),
+                                    )
+                                    .unwrap_or_default()
+                                    .min(100);
                                     r.child(div().relative().size(px(56.)).child(
                                         crate::art::source_ring(
                                             [value, 100 - value, 0],
@@ -605,7 +740,13 @@ impl Bar {
                                 .child(bold(self.tr(title), 14., TEXT).truncate())
                                 .child(label(data, 13., color).truncate()),
                         )
-                        .when(link.is_empty(), |r| r.cursor_default())
+                        .when(link.is_empty(), |r| {
+                            r.on_click(cx.listener(|s, _, _, cx| {
+                                s.tools.island.pane = 4;
+                                s.tools.island.transient = None;
+                                cx.notify()
+                            }))
+                        })
                         .when(!link.is_empty(), |r| {
                             r.on_click(cx.listener(move |_, _, _, _| {
                                 crate::integrations::open(std::path::Path::new(link));

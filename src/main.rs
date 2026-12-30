@@ -13,6 +13,7 @@ mod media;
 mod meeting;
 mod meter;
 mod model;
+mod operations;
 mod overflow;
 mod packaged;
 #[cfg(feature = "visual-tests")]
@@ -812,8 +813,11 @@ impl Bar {
                                     camera: Some(false),
                                     connected: 2,
                                     ble: Some(1),
-                                    copy: Some((frame / 5 + 12) as u32),
                                 };
+                            }
+                            s.tools.operations.update(operations::demo(frame));
+                            if (48..96).contains(&frame) {
+                                s.tools.island.pane = 4;
                             }
                             s.tools.demo_frame = frame;
                             s.track.elapsed = 102 + frame as u64 / 24;

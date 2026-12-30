@@ -1,4 +1,5 @@
 //! Read-only device indications. No capture, audio input, pairing or discovery.
+use crate::BarTick;
 use std::ptr::{null, null_mut};
 use windows_sys::{
     Win32::{Devices::Bluetooth::*, System::Registry::*},
@@ -149,7 +150,7 @@ pub struct Signals {
     pub camera: Option<bool>,
     pub connected: usize,
     pub ble: Option<usize>,
-    pub copy: Option<u32>,
+
     pub sampled: bool,
 }
 impl Signals {
@@ -164,7 +165,7 @@ impl Signals {
             )),
             connected: bluetooth(),
             ble: low_energy(),
-            copy: crate::surfaces::file_progress(),
+
             sampled: true,
         }
     }
@@ -183,6 +184,49 @@ pub fn watch(cx: &mut gpui::Context<crate::Bar>) {
     if std::env::args().any(|a| a == "--visual-test") {
         return;
     }
+    cx.spawn(async move |this, cx| {
+        let mut busy = false;
+        loop {
+            cx.background_executor()
+                .timer(std::time::Duration::from_millis(if busy {
+                    500
+                } else {
+                    1500
+                }))
+                .await;
+            let Ok(enabled) = this.read_with(cx, |bar, _| {
+                bar.tools.island.page.is_some() || bar.prefs.island_popups
+            }) else {
+                break;
+            };
+            let next = if enabled {
+                cx.background_executor()
+                    .spawn(async { crate::surfaces::file_operations() })
+                    .await
+            } else if busy {
+                Vec::new()
+            } else {
+                continue;
+            };
+            busy = !next.is_empty();
+            if this
+                .apply_tick(cx, |bar, cx| {
+                    let empty = bar.tools.operations.rows.is_empty();
+                    if bar.tools.operations.update(next) {
+                        if empty && busy {
+                            bar.flash_activity(crate::dynamics::Activity::Live)
+                        }
+                        cx.notify()
+                    }
+                })
+                .await
+                .is_err()
+            {
+                break;
+            }
+        }
+    })
+    .detach();
     cx.spawn(async move |this, cx| {
         loop {
             cx.background_executor()
@@ -213,9 +257,6 @@ pub fn watch(cx: &mut gpui::Context<crate::Bar>) {
                                 .map_or_else(|| "—".to_string(), |n| n.to_string()),
                             s.tr("connected")
                         ));
-                    }
-                    if prev.sampled && prev.copy.is_none() && current.copy.is_some() {
-                        s.flash_activity(crate::dynamics::Activity::Live)
                     }
                     cx.notify()
                 })

@@ -30,6 +30,8 @@ pub(crate) const WM_GPUI_KEYBOARD_LAYOUT_CHANGED: u32 = WM_GPUI_FORCE_UPDATE_WIN
 pub(crate) const WM_GPUI_GPU_DEVICE_LOST: u32 = WM_GPUI_KEYBOARD_LAYOUT_CHANGED + 1;
 pub(crate) const WM_GPUI_DISPLAYS_CHANGED: u32 = WM_GPUI_GPU_DEVICE_LOST + 1;
 pub(crate) const WM_GPUI_PRESENTABILITY_CHANGED: u32 = WM_GPUI_DISPLAYS_CHANGED + 1;
+// RustBar: a payload-free, coalesced compositor request.
+pub(crate) const WM_GPUI_CLOCK_TICK: u32 = WM_GPUI_PRESENTABILITY_CHANGED + 1;
 
 const SIZE_MOVE_LOOP_TIMER_ID: usize = 1;
 
@@ -159,6 +161,15 @@ impl WindowsWindowInner {
             WM_SHOWWINDOW => self.handle_window_visibility_changed(handle, wparam),
             DM_POINTERHITTEST => self.handle_dm_pointer_hit_test(wparam),
             WM_GETOBJECT => self.handle_wm_getobject(wparam, lparam),
+            WM_GPUI_CLOCK_TICK if wparam.0 == self.validation_number => {
+                if self.state.frame_pending.swap(false, Ordering::AcqRel) {
+                    #[cfg(feature = "test-support")]
+                    crate::frame_probe::record("dispatch");
+                    self.draw_window(handle, false)
+                } else {
+                    Some(0)
+                }
+            }
             WM_GPUI_PRESENTABILITY_CHANGED => self.handle_presentability_changed(wparam),
             WM_GPUI_CURSOR_STYLE_CHANGED | WM_GPUI_FORCE_UPDATE_WINDOW => {
                 self.handle_gpui_events(handle, msg, wparam, lparam)
@@ -1410,6 +1421,11 @@ impl WindowsWindowInner {
             (None, FrameRequestSource::NativeCallback),
             |(at, source)| (Some(at), source),
         );
+        // Validate before drawing so a new invalidation during a slow
+        // render survives for the next dispatch.
+        unsafe { ValidateRect(Some(handle), None).ok().log_err() };
+        #[cfg(feature = "test-support")]
+        crate::frame_probe::record("request");
         request_frame(RequestFrameOptions {
             require_presentation: false,
             force_render,
@@ -1419,7 +1435,6 @@ impl WindowsWindowInner {
 
         self.state.callbacks.request_frame.set(Some(request_frame));
         self.update_ime_enabled(handle);
-        unsafe { ValidateRect(Some(handle), None).ok().log_err() };
 
         Some(0)
     }

@@ -42,6 +42,7 @@ use windows::Win32::Graphics::Gdi::{RDW_INVALIDATE, RedrawWindow};
 struct TrackedWindow {
     handle: SafeHwnd,
     frame_signal: Arc<PlatformFrameSignal>,
+    frame_pending: Arc<AtomicBool>,
     /// Whether the window was presentable at the last vsync. Only the vsync
     /// thread uses it.
     presentable: AtomicBool,
@@ -475,6 +476,8 @@ impl WindowsPlatform {
                 let vsync_provider = VSyncProvider::new();
                 loop {
                     let signal_source = vsync_provider.wait_for_vsync();
+                    #[cfg(feature = "test-support")]
+                    crate::frame_probe::record("wake");
                     let signal_at = PlatformFrameSignal::capture(gpui_scheduler::Instant::now);
                     if stop.load(Ordering::Acquire) {
                         break;
@@ -506,6 +509,28 @@ impl WindowsPlatform {
                                 // paint until shown, so don't latch a signal.
                                 hwnd.frame_signal.take();
                             }
+                        }
+                        // RustBar: WM_PAINT has lower priority than queued work. Keep
+                        // at most one clock message pending, even on a busy UI thread.
+                        if presentable {
+                            if hwnd.frame_pending.swap(true, Ordering::AcqRel) {
+                                #[cfg(feature = "test-support")]
+                                crate::frame_probe::record("merged");
+                                continue;
+                            }
+                            #[cfg(feature = "test-support")]
+                            crate::frame_probe::record("post");
+                            if unsafe {
+                                PostMessageW(
+                                    Some(hwnd.as_raw()),
+                                    WM_GPUI_CLOCK_TICK,
+                                    WPARAM(validation_number),
+                                    LPARAM(0),
+                                )
+                            }.is_ok() {
+                                continue;
+                            }
+                            hwnd.frame_pending.store(false, Ordering::Release);
                         }
                         unsafe {
                             RedrawWindow(Some(hwnd.as_raw()), None, None, RDW_INVALIDATE)
@@ -782,6 +807,7 @@ impl Platform for WindowsPlatform {
         self.raw_window_handles.write().push(TrackedWindow {
             handle: handle.into(),
             frame_signal: window.state.frame_signal.clone(),
+            frame_pending: window.state.frame_pending.clone(),
             presentable: AtomicBool::new(false),
         });
 
@@ -1329,7 +1355,8 @@ impl WindowsPlatformInner {
 
     #[inline]
     fn run_foreground_task(&self) -> Option<isize> {
-        const MAIN_TASK_TIMEOUT: u128 = 10;
+        // RustBar: yield between runnable batches within a 120 Hz frame.
+        const MAIN_TASK_TIMEOUT: u128 = 2;
 
         let start = std::time::Instant::now();
         'tasks: loop {

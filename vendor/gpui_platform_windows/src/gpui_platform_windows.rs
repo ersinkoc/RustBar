@@ -11,6 +11,9 @@ mod events;
 mod graphics;
 mod keyboard;
 mod platform;
+// RustBar: expose opt-in timing diagnostics only in test builds.
+#[cfg(feature = "test-support")]
+pub mod frame_probe;
 mod system_notifications;
 mod system_settings;
 mod util;

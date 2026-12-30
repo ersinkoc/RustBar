@@ -264,7 +264,7 @@ impl Bar {
         .into_iter()
         .filter(|a| self.activity_running(*a))
         .count()
-            + usize::from(self.tools.signals.copy.is_some())
+            + self.tools.operations.rows.len()
             + usize::from(self.tools.signals.privacy())
             + self.tools.agents.iter().filter(|a| !a.ended).count()
             + self

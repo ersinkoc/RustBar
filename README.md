@@ -15,9 +15,30 @@
 
 Home adapts to narrow displays. Use the palette to edit the dashboard and the close button to return to the dock. The illuminated 24-hour scale follows local time. The CPU graph leaves unobserved samples empty.
 
-[100% layout](docs/screenshots/layout-100.png) · [150% layout](docs/screenshots/layout-150.png) · [200% layout](docs/screenshots/layout-200.png) · [Paired 120 Hz measurements](docs/CLOCK.md) · [Earlier interval audit](docs/INTERVALS.md) · [Earlier output markers](docs/OUTPUT.md) · [4K presentation trace](docs/PRESENTATION.md)
+[100% layout](docs/screenshots/layout-100.png) · [150% layout](docs/screenshots/layout-150.png) · [200% layout](docs/screenshots/layout-200.png) · [120 Hz delivery and remaining stalls](docs/PIPELINE.md) · [Paired clock measurements](docs/CLOCK.md) · [Earlier interval audit](docs/INTERVALS.md) · [Earlier output markers](docs/OUTPUT.md) · [4K presentation trace](docs/PRESENTATION.md)
 
 Screenshots use the English interface and sample activities. English is the default language.
+
+## Install or update
+
+On Windows 11 x64, run this in PowerShell 5.1 or later. No administrator access is required.
+
+```powershell
+& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/ersinkoc/RustBar/main/install.ps1'))) -Launch
+```
+
+This command executes the [installer](install.ps1) from the main branch. To review it first, download [install.ps1](https://github.com/ersinkoc/RustBar/releases/latest/download/install.ps1) and run it locally. Quit RustBar before an update and rerun the same command. Even a previously saved script looks up the latest stable GitHub release each time.
+
+The installer checks the ZIP's SHA-256 and executable version, then installs only `rustbar.exe` under `%LOCALAPPDATA%\Programs\RustBar` and creates a Start menu shortcut. It leaves login settings alone. The executable is unsigned. A checksum verifies file integrity and does not authenticate the publisher.
+
+```powershell
+.\install.ps1                         # Install or update
+.\install.ps1 -Repair                 # Download and replace the managed executable
+.\install.ps1 -Uninstall              # Keep settings, plugins and personal files
+.\install.ps1 -InstallDir D:\Apps\RustBar -NoShortcut
+```
+
+Use the same custom directory for future runs. The installer refuses to overwrite an unmanaged executable or downgrade a newer version. For offline installation, put the official ZIP and its matching `.sha256` file together and pass the ZIP path to `-PackagePath`. The portable ZIP also contains the SDK, examples and documentation.
 
 ## Run
 
@@ -79,7 +100,7 @@ On displays with at least 850 logical pixels of dock space, RustBar uses three r
 
 In floating mode, Windows clips the area outside the Island and the gaps between the three dock sections. Clicks in those gaps reach the desktop or window behind RustBar. The panel and controls keep their own colors. The English PNG previews and animated WebP preserve the transparent areas, so a viewer's background can show through.
 
-RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. We measured 17 intervals longer than 12.5 ms in 12 seconds. These measurements track callbacks, not GPU presentation.
+RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. The initial 0.3.7 run had 17 intervals longer than 12.5 ms in 12 seconds. See the [0.3.12 pipeline measurements](docs/PIPELINE.md) for newer results. These measurements track callbacks, not GPU presentation.
 
 The compact view and expanded deck share a window surface. Only the visible panel and dock receive clicks. Drag the grip to resize. Power and download progress use segmented meters, with an independent animation for charging. Turn off **Motion** to keep the readouts without the moving highlights. See the [0.3.4 timing comparison](docs/ISLAND.md).
 
@@ -95,6 +116,10 @@ Click the dock status or launch with --island. The capsule opens above a bottom 
 - **Activity** reads RustBar's in-memory feed. Select the arrow to cycle through earlier items. This feed is separate from Windows Notification Center.
 
 #### Expanded Island
+
+![Three simultaneous file operations with individual progress meters](docs/screenshots/island-files.png)
+
+Choose **Devices → Files** or select the file operation tile. Each visible operation gets its own number, progress meter and landscape. The header follows the foreground operation when Windows identifies one. Scroll horizontally for more jobs. RustBar keeps window and control identifiers in memory without saving filenames. A progress window that disappears leaves the list. Only a reported 100% reading displays **Complete**. Windows may expose only an aggregate percentage for a grouped dialog.
 
 ![Island charging preview with an aurora backdrop and four device cards](docs/screenshots/island-power.png)
 

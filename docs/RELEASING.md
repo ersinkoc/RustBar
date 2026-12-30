@@ -80,10 +80,16 @@ For the clock check use two locked visual builds and the output reader described
 
 `cargo test --release --locked console::live_agents::interactive_startup -- --ignored --exact --nocapture` checks the two installed terminal interfaces without sending a prompt. `cargo test --release --locked packaged::tests::installed_icons -- --ignored --exact` requires Calculator and Clock. The separate `packaged::tests::relaunch` test opens and closes real windows twice. Only run it in an attended session with those applications closed and permission to launch them.
 
+## Frame delivery and Shell operations
+
+In 0.3.12, `--bench-native` writes `pipeline.csv` in the same trace directory. It records performance counter ticks at the clock wake, message post or merge, dispatch, frame request and renderer entry and return. Use a single visible RustBar window. Never print diagnostic text from a paint callback. Redirected console output can block the UI thread. Run `python scripts/pipeline-report.py` to replay the [archived checks](PIPELINE.md).
+
+Run `./scripts/preview.ps1 -Island` to generate the English previews. For an isolated two-window progress fixture run `cargo test --locked --release operations::independent_shell_windows -- --ignored --exact`. It creates two off-screen progress windows, ends one early and advances the other to 100%. The real Shell copy test uses `./packaging/test-copy.ps1`. The fixture cannot prove Windows exposes independent controls for every grouped operation.
+
 ## Publish from GitHub Actions
 
-Pull requests and pushes to main run Windows verification. Changes to implementation, SDK, examples, assets, translations, packaging or workflows require a newer version than the base revision. A manual run builds a candidate without publishing it. The Windows job keeps the verified portable ZIP and SHA-256 sidecar as one workflow artifact for 14 days.
+Pull requests and pushes to main run Windows verification. Changes to implementation, SDK, examples, assets, translations, packaging or workflows require a newer version than the base revision. A manual run builds a candidate without publishing it. The Windows job checks installation, checksum rejection, repair, repeat runs and uninstall in disposable profiles under Windows PowerShell and PowerShell 7. The Windows job keeps the verified portable ZIP and SHA-256 sidecar as one workflow artifact for 14 days.
 
-After review, push a tag named `vMAJOR.MINOR.PATCH` pointing to the tested commit on main. The tag must match the package version. Only a tag push starts the publishing job. That job downloads the Windows artifact, checks its digest and tag commit, then creates a GitHub Release with generated notes. It never rebuilds the binary. The workflow does not overwrite existing releases.
+After review, push a tag named `vMAJOR.MINOR.PATCH` pointing to the tested commit on main. The tag must match the package version. Only a tag push starts the publishing job. That job downloads the Windows artifact, checks its digest and tag commit, then creates a GitHub Release with generated notes. The release job extracts install.ps1 from that exact ZIP and publishes it alongside its SHA-256 file. It never rebuilds the binary. The workflow does not overwrite existing releases.
 
 The portable executable is unsigned. The SHA-256 file detects changes to the archive. Widget and theme signatures cover their respective catalogs. Keep account, device and interactive desktop tests outside unattended CI.

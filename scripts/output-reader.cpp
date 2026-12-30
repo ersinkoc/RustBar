@@ -43,16 +43,22 @@ int wmain(int argc, wchar_t **argv) {
     desc.Width=96;desc.Height=24;desc.ArraySize=desc.MipLevels=desc.SampleDesc.Count=1;
     desc.Format=DXGI_FORMAT_B8G8R8A8_UNORM;
     desc.Usage=D3D11_USAGE_STAGING;desc.CPUAccessFlags=D3D11_CPU_ACCESS_READ;
-    // Give the GPU two output intervals before reading a staging texture.
-    ComPtr<ID3D11Texture2D> staging[3];
+    // Never stall acquisition on an incomplete GPU copy. Reading these
+    // small tiles in order also makes backlog visible instead of dropping IDs.
+    constexpr unsigned depth=32;
+    unsigned deferred=0,highWater=0;
+    SetThreadPriority(GetCurrentThread(),THREAD_PRIORITY_ABOVE_NORMAL);
+    ComPtr<ID3D11Texture2D> staging[depth];
     for(auto& texture:staging)CHECK(device->CreateTexture2D(&desc,nullptr,&texture));
-    Sample pending[3]{};
+    Sample pending[depth]{};
     unsigned issued=0,drained=0;
     std::vector<Sample> samples;
     samples.reserve(2500);
-    auto decode=[&](unsigned index){
+    auto decode=[&](unsigned index,bool wait)->HRESULT{
         D3D11_MAPPED_SUBRESOURCE map{};
-        if(FAILED(context->Map(staging[index].Get(),0,D3D11_MAP_READ,0,&map)))return false;
+        const auto result=context->Map(staging[index].Get(),0,D3D11_MAP_READ,
+            wait?0:D3D11_MAP_FLAG_DO_NOT_WAIT,&map);
+        if(FAILED(result))return result;
         unsigned id=0;
         for(unsigned line=0;line<24 && !id;++line){
             auto pixels=static_cast<uint8_t*>(map.pData)+line*map.RowPitch;
@@ -67,7 +73,7 @@ int wmain(int argc, wchar_t **argv) {
         context->Unmap(staging[index].Get(),0);
         pending[index].id=id;
         samples.push_back(pending[index]);
-        return true;
+        return S_OK;
     };
     auto until=GetTickCount64()+20000;
     while(GetTickCount64()<until){
@@ -91,22 +97,27 @@ int wmain(int argc, wchar_t **argv) {
             ComPtr<ID3D11Texture2D> surface;
             CHECK(frame.As(&surface));
             D3D11_BOX region{UINT(x),UINT(y),0,UINT(x+96),UINT(y+24),1};
-            unsigned slot=issued%3;
+            unsigned slot=issued%depth;
             context->CopySubresourceRegion(staging[slot].Get(),0,0,0,0,surface.Get(),0,&region);
             context->Flush();
             pending[slot]={info.LastPresentTime.QuadPart,info.AccumulatedFrames,0};
             ++issued;
-            if(issued-drained==3){
-                if(!decode(drained%3))return 7;
-                ++drained;
-            }
+            if(issued-drained>highWater)highWater=issued-drained;
         }
         CHECK(copy->ReleaseFrame());
+        while(issued-drained>2){
+            const auto mapped=decode(drained%depth,false);
+            if(mapped==DXGI_ERROR_WAS_STILL_DRAWING){++deferred;break;}
+            CHECK(mapped);
+            ++drained;
+        }
+        if(issued-drained==depth){fprintf(stderr,"Readback queue full\n");return 8;}
     }
     while(drained<issued){
-        if(!decode(drained%3))return 7;
+        CHECK(decode(drained%depth,true));
         ++drained;
     }
+    fprintf(stderr,"Queued samples: %u, peak depth: %u, deferred maps: %u\n",issued,highWater,deferred);
     FILE* f=nullptr;
     if(_wfopen_s(&f,argv[4],L"wb")||!f)return 6;
     fprintf(f,"qpc,accumulated,id\n");

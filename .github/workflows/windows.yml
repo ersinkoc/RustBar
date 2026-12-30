@@ -34,7 +34,7 @@ jobs:
           } elseif ($env:BASE -match '^[0-9a-f]{40}$' -and $env:BASE -notmatch '^0+$') {
             $paths = git diff --name-only $env:BASE HEAD
             if ($LASTEXITCODE) {throw 'Cannot determine changed files'}
-            if ($paths -match '^(src/|vendor/|assets/|client/|examples/|sdk/|locales/|packaging/|Cargo\.(toml|lock)$|scripts/|\.github/workflows/)') {
+            if ($paths -match '^(install\.ps1$|src/|vendor/|assets/|client/|examples/|sdk/|locales/|packaging/|Cargo\.(toml|lock)$|scripts/|\.github/workflows/)') {
               $old = git show "$($env:BASE):Cargo.toml" | Select-String '^version = "([0-9.]+)"' | Select-Object -First 1
               if (!$old) {throw 'Missing base version'}
               ./scripts/version.ps1 -Previous $old.Matches[0].Groups[1].Value
@@ -65,10 +65,17 @@ jobs:
       - run: python -X utf8 scripts/output-report.py
       - run: python -X utf8 scripts/interval-report.py
       - run: python -X utf8 scripts/clock-report.py
+      - run: python -X utf8 scripts/pipeline-report.py
       - run: ./scripts/check-island-png.ps1
       - run: ./packaging/portable.ps1
       - name: Inspect portable archive and validate SDK starter
         run: ./scripts/check-package.ps1
+
+      - name: Validate the installer in disposable profiles
+        run: |
+          ./scripts/test-installer.ps1
+          powershell.exe -NoProfile -File ./scripts/test-installer.ps1
+          if ($LASTEXITCODE) { throw 'Windows PowerShell installer test failed' }
 
       - name: Retain verified release files
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -105,7 +112,10 @@ jobs:
           zip="RustBar-$VERSION-windows-x64.zip"
           test "$GITHUB_REF_NAME" = "v$VERSION"
           sha256sum --check "$zip.sha256"
+          unzip -p "$zip" install.ps1 > install.ps1
+          test -s install.ps1
+          sha256sum install.ps1 > install.ps1.sha256
           test "$(gh api "repos/$GH_REPO/commits/$GITHUB_REF_NAME" --jq .sha)" = "$GITHUB_SHA"
-          gh release create "$GITHUB_REF_NAME" "$zip" "$zip.sha256" \
+          gh release create "$GITHUB_REF_NAME" "$zip" "$zip.sha256" install.ps1 install.ps1.sha256 \
             --verify-tag --title "RustBar $VERSION" --generate-notes \
-            --notes "Windows 11 x64 portable build. Verify the SHA-256 checksum before extraction. The executable is unsigned."
+            --notes "Windows 11 x64. Download install.ps1 and run it in PowerShell to install or update for the current user. For portable use, extract the ZIP. Both downloads include separate SHA-256 checksums. The executable is unsigned."

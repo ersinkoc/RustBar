@@ -1,32 +1,32 @@
 # RustBar roadmap
 
-This checklist tracks the Windows 11 desktop experience in the shared working tree. The baseline is **0.3.11**. See [release automation](docs/RELEASING.md) and the [English screenshots](README.md). Publication of a catalog does not establish that the matching application build has shipped.
+This checklist tracks the Windows 11 desktop experience in the shared working tree. The baseline is **0.3.12**. See [release automation](docs/RELEASING.md) and the [English screenshots](README.md). Publication of a catalog does not establish that the matching application build has shipped.
 
 ## Progress
 
 <!-- progress:start -->
-**89 completed · 30 open · 119 tracked**
+**92 completed · 28 open · 120 tracked**
 
 | Area | Done | Next | Verify | Blocked | Later | Research | Open |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| [Dock and motion](#dock-and-motion) | 18 | 1 | 0 | 0 | 0 | 0 | 1 |
+| [Dock and motion](#dock-and-motion) | 19 | 1 | 0 | 0 | 0 | 0 | 1 |
 | [Windows and virtual desktops](#windows-and-virtual-desktops) | 13 | 0 | 2 | 1 | 0 | 0 | 3 |
 | [System tray](#system-tray) | 7 | 0 | 2 | 0 | 1 | 1 | 4 |
-| [Activity Island and devices](#activity-island-and-devices) | 8 | 0 | 1 | 2 | 1 | 0 | 4 |
+| [Activity Island and devices](#activity-island-and-devices) | 9 | 0 | 1 | 2 | 0 | 0 | 3 |
 | [Meetings](#meetings) | 6 | 0 | 0 | 3 | 0 | 0 | 3 |
 | [Notification center](#notification-center) | 7 | 0 | 0 | 3 | 0 | 0 | 3 |
 | [Boards and daily tools](#boards-and-daily-tools) | 6 | 0 | 0 | 0 | 1 | 0 | 1 |
 | [Extensions and themes](#extensions-and-themes) | 11 | 0 | 0 | 0 | 1 | 1 | 2 |
 | [Developer tools and agents](#developer-tools-and-agents) | 4 | 0 | 0 | 0 | 4 | 1 | 5 |
-| [Reliability and distribution](#reliability-and-distribution) | 9 | 0 | 0 | 1 | 3 | 0 | 4 |
-| **Total** | 89 | 1 | 5 | 10 | 11 | 3 | 30 |
+| [Reliability and distribution](#reliability-and-distribution) | 10 | 0 | 0 | 1 | 2 | 0 | 3 |
+| **Total** | 92 | 1 | 5 | 10 | 9 | 3 | 28 |
 <!-- progress:end -->
 
 The table counts individual outcomes. A hardware check and a new installer each count once, so the totals measure scope rather than hours or release readiness. The proposed order below carries no deadline or version commitment.
 
 ## What to do next
 
-1. **Investigate remaining clock stalls.** Separate clock wake, UI dispatch and presentation delay for the long intervals in the [paired comparison](docs/CLOCK.md).
+1. **Trace the remaining Windows stalls.** Investigate overlapping scheduler and clock delays and the first expansion at four seconds. Use the [pipeline report](docs/PIPELINE.md) and an independent output measurement.
 2. **Verify shell compatibility.** Repeat WIN-11 on a second Windows build and at the minimum supported version.
 3. **Verify monitor behavior.** Use WIN-09 to confirm the tested display mapping with real disconnects and changing primary displays.
 4. **Resume live notification checks.** Start NTF-07 on a profile with notifications enabled before testing private chats. Keep live calls, personal messages and physical devices out of unattended tests.
@@ -54,7 +54,8 @@ The table counts individual outcomes. A hardware check and a new installer each 
 - [x] **VIS-10** Reuse the native Island surface during expansion, batch decorative paths and verify the click-through area at five DPI scales. See the [before/after trace](docs/ISLAND.md) and `desktop::island_region`.
 - [x] **VIS-11** Preserve transparent gaps in Island screenshots and recordings. The [English animation](docs/screenshots/island-motion.webp) passed pixel checks on 192 frames. The native region and PNG probes cover the exterior and dock gaps.
 - [x] **VIS-12** Separate worker wake delay, foreground dispatch and draw time. Move display enumeration to the background, reuse tray counts and share Island textures. The [60 Hz control](docs/TIMING.md) completed 1,440 scheduled draws with no misses.
-- [ ] **VIS-13** @Next Verify every frame at 120 Hz. The [paired runs](docs/CLOCK.md) recorded 14 native gaps over 12.5 ms on 0.3.11 versus 67 on 0.3.10. The worst 0.3.11 gap reached 58.24 ms. Across two marked runs the reader missed 12 of 2,854 IDs. Investigate these outliers and verify panel emission independently.
+- [ ] **VIS-13** @Next Verify every frame at 120 Hz. The final 0.3.12 binary recorded nine and two long intervals in two native runs. The worst was 42.06 ms. The two marked runs left 54 and five IDs unconfirmed under different load and reader configurations. Physical emission remains unverified.
+- [x] **VIS-20** Reconstructed all 14 native gaps and 12 unconfirmed markers from 0.3.11. Added clock wake, dispatch, draw and return probes, a single pending frame request per visible window and a 2 ms foreground batch budget. Removed console writes from marker painting and checked IDs 20 and 600 again. See the [stage and marker tables](docs/PIPELINE.md).
 - [x] **VIS-18** Matched all 33 archived marker IDs against adjacent output timestamps and paint intervals. Replaced the Windows signal wait with a bounded compositor clock wait and recorded [paired runs](docs/CLOCK.md) in both orders. Kept VIS-13 open for the remaining gaps.
 - [x] **VIS-19** Added the [Horizon player](docs/screenshots/horizon.png), persisted the selected layout and batched the Vinyl tick and reflection paths. Checked all three English views with `./scripts/preview.ps1 -Player`.
 - [x] **VIS-17** Investigated all six long callbacks and 27 missing output IDs in 0.3.9. Added marker paint timing, a three-texture reader and CI replay. Five of the 27 IDs preceded an accumulated update. The earlier capture cannot resolve individual causes. See the [per-ID tables](docs/INTERVALS.md).
@@ -109,7 +110,7 @@ The table counts individual outcomes. A hardware check and a new installer each 
 - [ ] **ISL-09** @Blocked Observe a real accessory disconnect and reconnect using `signals::bluetooth_watch`. A spare device is needed. The last 120-second observation saw no physical transition.
 - [ ] **ISL-10** @Blocked Verify charging, unplugging and low-power visuals on a battery-powered PC. Compare against Windows and check for duplicate alerts.
 - [ ] **ISL-11** @Verify Compare privacy indicators with a user-controlled camera or microphone session. Record delay and missing indications without capturing media.
-- [ ] **ISL-12** @Later Track concurrent Shell operations separately. Verify cancellation, completion and progress when the foreground operation changes.
+- [x] **ISL-12** Added separate [file operation cards](docs/screenshots/island-files.png) with foreground selection and stable identities across reordering. Tested early removal and independent completion with two off-screen progress windows and simulated foreground changes. A real Windows Shell copy reached 100% and all 4,096 files (128 MiB) passed digest verification. Disappearance alone cannot distinguish cancellation from completion. Grouped windows without independent range controls expose only aggregate progress.
 
 ### Meetings
 
@@ -131,7 +132,7 @@ The table counts individual outcomes. A hardware check and a new installer each 
 - [x] **NTF-04** Verify four real local Windows alerts, refuse a stale dismissal, remove only the selected alert and confirm three remained.
 - [x] **NTF-05** Match a direct reply to a current Windows snapshot and a unique visible card. Reject replacements, duplicates and mismatched recipients in `direct_reply_rejects_replaced_or_ambiguous_alerts`.
 - [x] **NTF-06** Provide separate WhatsApp and Telegram self-chat checks with an exact marker, a timeout and a review step. Discovery never sends a message.
-- [ ] **NTF-07** @Blocked Repeat the final direct-reply flow with Windows notifications enabled. Run `packaging/test-toast.ps1` with the panel initially closed and with `-KeepCenterOpen`. Require the local callback in both cases. Earlier runs passed before the last refactor. The final run returned `DisabledForUser`. The 0.3.10 preflight still reported `ToastEnabled=0`.
+- [ ] **NTF-07** @Blocked Repeat the final direct-reply flow with Windows notifications enabled. Run `packaging/test-toast.ps1` with the panel initially closed and with `-KeepCenterOpen`. Require the local callback in both cases. Earlier runs passed before the last refactor. The final run returned `DisabledForUser`. The 0.3.12 preflight still reported `ToastEnabled=0`.
 - [ ] **NTF-08** @Blocked Verify a unique WhatsApp self-chat notification containing `RustBar test`. Confirm the recipient, send only the approved test reply and verify receipt in that chat.
 - [ ] **NTF-09** @Blocked Repeat the recipient and delivery check for Telegram Saved Messages. The last live checks for both messengers found zero matching Windows cards.
 - [x] **NTF-10** Show a distinct in-product explanation for denied listener access, disabled Windows notifications, an absent card and an unsupported reply field. Verify each failure path without changing Windows settings. `distinct_notification_diagnostics` plus four isolated GPUI previews. No account or system settings changed.
@@ -185,7 +186,7 @@ The table counts individual outcomes. A hardware check and a new installer each 
 - [x] **REL-07** Test crash recovery in taskbar mode. Force termination on an isolated test desktop, run the recovery path and verify taskbar visibility and work area. `native_tray::tests::isolated_taskbar_crash` passed with a real RustBar process and a synthetic taskbar on a private Win32 desktop. Visibility, lease bounds and work area survived termination and repair.
 - [x] **REL-08** Run the portable archive from a clean user profile and a path containing spaces and non-ASCII characters. Verify startup, settings, tray fallback, SDK validation and clean exit. Passed two launches and two recovery starts with `python scripts/measure-isolated.py --mode portable`. The worker used empty profile directories under the existing account on a private desktop. Both tray endpoints belonged to the launched process.
 - [ ] **REL-09** @Blocked Obtain a release signing identity and test executable and MSIX trust on a clean Windows machine. Widget catalog signatures cover a separate trust boundary.
-- [ ] **REL-10** @Later Build an installer with update, repair and uninstall paths. Test preservation of user settings and removal of application-owned files.
+- [x] **REL-10** Added the per-user [installer](install.ps1) with stable release discovery, SHA-256 and version checks, update, repair and uninstall. Disposable-profile tests cover damaged downloads and preservation of settings and unrelated files. Run `./scripts/test-installer.ps1` after packaging.
 - [ ] **REL-11** @Later Add application updates with signature verification, interrupted-download recovery and a tested return to the previous executable.
 - [ ] **REL-12** @Later Add another language after selecting a target locale. Check plural forms, date formats, keyboard input, clipping and fallback text with a fluent reviewer.
 
@@ -193,7 +194,7 @@ The table counts individual outcomes. A hardware check and a new installer each 
 
 ## Verification notes
 
-The baseline was reviewed against the local code, [README](README.md), [tray guide](TRAY.md), [plugin guide](PLUGINS.md) and available test results. The default application suite passed 79 tests with 47 ignored entries. The isolated crash test also passed separately. The SDK workspace passed two tests. Ignored entries include interactive probes, helpers and a fixture generator. Their count is independent of the open work above.
+The baseline was reviewed against the local code, [README](README.md), [tray guide](TRAY.md), [plugin guide](PLUGINS.md) and available test results. The default application suite passed 80 tests with 48 ignored entries. The isolated crash test also passed separately. The SDK workspace passed two tests. Ignored entries include interactive probes, helpers and a fixture generator. Their count is independent of the open work above.
 
 Run these from the source checkout for a routine update.
 

@@ -140,6 +140,13 @@ impl NativeRun {
                     writeln!(out, "{scene},{ns},{tick}").unwrap()
                 }
                 out.flush().unwrap();
+                let mut events =
+                    std::io::BufWriter::new(File::create(path.join("pipeline.csv")).unwrap());
+                writeln!(events, "qpc,stage").unwrap();
+                for (stamp, stage) in gpui_platform_windows::frame_probe::finish() {
+                    writeln!(events, "{stamp},{stage}").unwrap();
+                }
+                events.flush().unwrap();
                 if *MARKED {
                     PAINTS.with_borrow(|paints| {
                         let mut file =
@@ -199,6 +206,7 @@ pub fn start(window: &mut Window, cx: &mut Context<Bar>) {
         return;
     }
     if std::env::args().any(|a| a == "--bench-native") {
+        gpui_platform_windows::frame_probe::start();
         let bar = cx.weak_entity();
         window
             .spawn(cx, async move |cx| {
@@ -389,12 +397,6 @@ pub fn output_marker() -> Option<impl gpui::IntoElement> {
         canvas(
             |_, _, _| (),
             move |bounds, _, window, _| {
-                if seq == 20 || seq == 600 {
-                    eprintln!(
-                        "Output marker {seq} at {bounds:?} in {:?}",
-                        window.viewport_size()
-                    );
-                }
                 unsafe extern "system" {
                     fn QueryPerformanceCounter(value: *mut i64) -> i32;
                 }
