@@ -1,6 +1,7 @@
 #![windows_subsystem = "windows"]
 mod boards;
 mod center;
+mod desks;
 mod desktop;
 mod downloads;
 mod dynamics;
@@ -9,6 +10,7 @@ mod groups;
 mod i18n;
 mod launcher;
 mod media;
+mod meeting;
 mod meter;
 mod model;
 mod overflow;
@@ -148,6 +150,7 @@ impl Bar {
                                     Some(Instant::now() + Duration::from_secs(5))
                             }
                         }
+                        s.poll_meeting(cx);
                         s.update_visibility(cx);
                         animate = !s.tools.tucked && s.animate_levels();
                         if let Some(meter) = &s.levels {
@@ -335,6 +338,12 @@ impl Bar {
                         {
                             bar.read_center(None, false, cx)
                         }
+                        if bar.expanded
+                            && bar.tab == 13
+                            && bar.tools.desks.next.is_none_or(|t| t <= Instant::now())
+                        {
+                            bar.desktop_command(desks::Command::Read, cx)
+                        }
                         let count = if bar.tab == 13 {
                             bar.overview_indices().len()
                         } else {
@@ -470,7 +479,7 @@ impl Bar {
             "--island-downloads" => Some(dynamics::Activity::Downloads),
             "--island-agents" => Some(dynamics::Activity::Agents),
             "--island-power" => Some(dynamics::Activity::Power),
-            "--island-wide" | "--island-live" => Some(dynamics::Activity::Live),
+            "--meeting" | "--island-wide" | "--island-live" => Some(dynamics::Activity::Live),
             _ => None,
         });
         if !expanded && (initial_activity.is_some() || std::env::args().any(|a| a == "--island")) {
@@ -483,7 +492,10 @@ impl Bar {
                         s.toggle_island();
                         if let Some(page) = initial_activity {
                             s.select_live_activity(page);
-                            if std::env::args().any(|a| a == "--island-wide") {
+                            if std::env::args().any(|a| a == "--meeting") {
+                                s.tools.island.pane = 3;
+                                s.size_island(true)
+                            } else if std::env::args().any(|a| a == "--island-wide") {
                                 s.size_island(true)
                             }
                         }
@@ -576,7 +588,10 @@ impl Bar {
                 } else if std::env::args().any(|a| a == "--sample-center") {
                     let _ = this.update_in(cx, |s, _, cx| {
                         s.tools.notices = [
-                            ("Atlas", "Project exports are ready to review."),
+                            (
+                                "Atlas",
+                                "Project exports  ·  Three files are ready to review.",
+                            ),
                             ("Atlas", "The shared library has finished syncing."),
                             ("Studio", "Preview rendered at 1920 × 1080."),
                             ("Calendar", "Design review · 14:30"),
@@ -586,13 +601,26 @@ impl Bar {
                         .enumerate()
                         .map(|(i, (app, body))| integrations::Notice {
                             id: i as u32,
-                            created: 0,
+                            created: (std::time::SystemTime::now()
+                                .duration_since(std::time::UNIX_EPOCH)
+                                .unwrap_or_default()
+                                .as_secs() as i64
+                                + 11644473600
+                                - [45, 900, 165, 7200, 10860][i])
+                                * 10_000_000,
                             app: app.into(),
                             app_id: format!("sample-{app}"),
                             message: body.into(),
                         })
                         .collect();
                         s.tools.status = s.tr("Sample notifications").into();
+                        s.prefs.priority_sources.insert("sample-Atlas".into());
+                        s.tools.center.read.insert(s.tools.notices[1].identity());
+                        if std::env::args().any(|a| a == "--timeline-preview") {
+                            s.tools.center.toggle_history(&s.tools.notices);
+                            s.tools.center.timeline = true;
+                            s.tools.center.open = Some(s.tools.notices[0].identity());
+                        }
                         s.tools
                             .center
                             .defer(s.tools.notices.last().unwrap().identity(), Instant::now());
@@ -656,7 +684,9 @@ impl Bar {
                                 return false;
                             }
                             if s.tools.island.wide {
-                                s.tools.island.pane = [0, 1, 2, 1, 0, 2, 0, 0][frame / 48];
+                                s.tools.island.pane = [3, 2, 2, 3, 3, 1, 0, 3][frame / 48];
+                                s.tools.meeting.calls =
+                                    vec![meeting::sample(!(192..336).contains(&frame))];
                                 s.tools.island.offset = usize::from((192..336).contains(&frame));
 
                                 s.tools.light.target = 300. * (frame as f32 / 40.).sin();
@@ -665,6 +695,7 @@ impl Bar {
                                     mic: Some(false),
                                     camera: Some(false),
                                     connected: 2,
+                                    ble: Some(1),
                                     copy: Some((frame / 5 + 12) as u32),
                                 };
                             }
@@ -1125,7 +1156,7 @@ impl Bar {
                 9
             } else if std::env::args().any(|a| a == "--test-chats") {
                 1
-            } else if std::env::args().any(|a| a == "--overview") {
+            } else if std::env::args().any(|a| matches!(a.as_str(), "--overview" | "--desktops")) {
                 13
             } else if std::env::args().any(|a| a == "--plugins") {
                 14
@@ -1226,7 +1257,7 @@ impl Bar {
                 "escape" => self.close_island(),
                 "up" | "down" => self.size_island((key.key == "down") == self.top),
                 "tab" => {
-                    self.tools.island.pane = (self.tools.island.pane + 1) % 3;
+                    self.tools.island.pane = (self.tools.island.pane + 1) % 4;
                     self.size_island(true)
                 }
                 "pageup" | "pagedown" => self.page_peek(key.key == "pagedown"),
@@ -1238,10 +1269,69 @@ impl Bar {
         }
         if self.expanded
             && self.tab == 13
+            && key.modifiers.control
+            && !key.modifiers.alt
+            && !key.modifiers.platform
+            && self.tools.desks.rename.is_none()
+            && matches!(key.key.as_str(), "left" | "right")
+        {
+            let list = &self.tools.desks.list;
+            if let Some(index) = list.iter().position(|d| d.current)
+                && list.len() > 1
+            {
+                let target = list[(index
+                    + if key.key == "right" {
+                        1
+                    } else {
+                        list.len() - 1
+                    })
+                    % list.len()]
+                .id;
+                if key.modifiers.shift {
+                    if let Some(&i) = self.overview_indices().get(self.tools.groups.cursor) {
+                        let t = &self.state.tasks[i];
+                        self.desktop_command(desks::Command::Move(target, t.id, t.pid), cx)
+                    }
+                } else {
+                    self.desktop_command(desks::Command::Switch(target), cx)
+                }
+            }
+            return;
+        }
+        if self.expanded
+            && self.tab == 13
             && !key.modifiers.control
             && !key.modifiers.alt
             && !key.modifiers.platform
         {
+            if let Some((id, name)) = &mut self.tools.desks.rename {
+                match key.key.as_str() {
+                    "escape" => self.tools.desks.rename = None,
+                    "enter" => {
+                        let action = desks::Command::Rename(*id, name.clone());
+                        self.desktop_command(action, cx)
+                    }
+                    "backspace" => {
+                        name.pop();
+                    }
+                    _ => {
+                        let ch = if key.key == "space" {
+                            " "
+                        } else {
+                            key.key_char.as_deref().unwrap_or(&key.key)
+                        };
+                        if ch.chars().count() == 1 && name.chars().count() < 40 {
+                            name.push_str(ch)
+                        }
+                    }
+                }
+                cx.notify();
+                return;
+            }
+            if key.key == "escape" && self.tools.desks.remove.take().is_some() {
+                cx.notify();
+                return;
+            }
             self.overview_key(&key.key, cx);
             return;
         }
@@ -1475,6 +1565,9 @@ impl Bar {
         self.tools.clip_epoch += 1;
         let resize = matches!(self.tab, 11 | 12) != matches!(index, 11 | 12);
         self.tab = index;
+        self.tools.desks.rename = None;
+        self.tools.desks.remove = None;
+        self.tools.desks.next = None;
         self.tools.groups.selected = None;
         self.tools.groups.cursor = 0;
         self.tools.cursor = 0;
@@ -1513,6 +1606,7 @@ impl Bar {
         self.tools.clip_epoch += 1;
         self.tools.arranging = false;
         self.tools.audit_visible = false;
+        self.tools.meeting.close();
         self.tools.island = Default::default();
         self.expanded = !self.expanded;
         self.tools.tucked = false;
@@ -1564,6 +1658,7 @@ impl Bar {
         taskbar::Lease::standalone(self.screens[0])
     }
     fn change_mode(&mut self) {
+        self.tools.meeting.close();
         self.tools.island = Default::default();
         self.tools.tucked = false;
         self.tools.hide_since = None;
@@ -1644,12 +1739,17 @@ impl Bar {
             .insert(0, (self.state.time.clone(), message));
         self.notifications.truncate(24);
         self.tools.notice_id = self.tools.notice_id.wrapping_add(1);
+        if self.tools.center.quiet() {
+            self.last_notice = None;
+            return;
+        }
         self.last_notice = Some(Instant::now());
         self.unread = self.tab != 1 || !self.expanded;
         self.flash_activity(dynamics::Activity::Alerts);
     }
     fn flash_activity(&mut self, activity: dynamics::Activity) {
         if self.prefs.island_popups
+            && !self.tools.center.quiet()
             && !self.expanded
             && !self.tools.tucked
             && (self.tools.island.page.is_none() || self.tools.island.transient.is_some())
@@ -1710,7 +1810,7 @@ fn main() {
             matches!(a.as_str(), "--launcher" | "--commands")
                 || a == "--panel"
                 || a == "--test-chats"
-                || a == "--overview"
+                || matches!(a.as_str(), "--overview" | "--desktops")
                 || matches!(a.as_str(), "--boards" | "--plugins" | "--activity")
                 || matches!(a.as_str(), "--tray" | "--verify-tray" | "--arrange-tray")
         });

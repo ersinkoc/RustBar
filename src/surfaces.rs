@@ -30,11 +30,34 @@ pub struct Item {
     pub code: &'static str,
 }
 
-/// Explorer exposes a UI Automation range for some visible file operations.
+/// Shell progress windows can be hosted by Explorer or by another IFileOperation client.
+fn title_progress(title: &str) -> Option<u32> {
+    let s = title.trim();
+    let digits = if let Some(rest) = s.strip_prefix('%') {
+        rest.split_whitespace().next()?
+    } else {
+        s.split_once('%')?.0.trim()
+    };
+    if digits.is_empty() || digits.len() > 3 || !digits.bytes().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse().ok().filter(|n: &u32| *n <= 100)
+}
+#[test]
+fn shell_percentages() {
+    for (s, p) in [
+        ("42% complete", Some(42)),
+        ("%58 tamamlandı", Some(58)),
+        ("101% complete", None),
+        ("Copying", None),
+        ("photo 42%.jpg", None),
+    ] {
+        assert_eq!(title_progress(s), p)
+    }
+}
 pub fn file_progress() -> Option<u32> {
     let _apt = Apartment::enter().ok()?;
     let mut last = None;
-    let explorer = std::path::PathBuf::from(std::env::var_os("SystemRoot")?).join("explorer.exe");
     unsafe {
         for _ in 0..12 {
             let h = FindWindowExW(None, last, w!("OperationStatusWindow"), None).ok()?;
@@ -44,6 +67,27 @@ pub fn file_progress() -> Option<u32> {
             }
             let mut pid = 0;
             GetWindowThreadProcessId(h, Some(&mut pid));
+            #[cfg(test)]
+            if std::env::var("RUSTBAR_COPY_PID").is_ok() {
+                static SEEN: std::sync::Once = std::sync::Once::new();
+                SEEN.call_once(|| {
+                    eprintln!(
+                        "Shell operation window detected; local fixture host={}",
+                        std::env::var("RUSTBAR_COPY_PID").ok() == Some(pid.to_string())
+                    )
+                });
+            }
+            let mut buf = [0u16; 96];
+            let length = GetWindowTextW(h, &mut buf);
+            if let Some(percent) =
+                title_progress(&String::from_utf16_lossy(&buf[..length.max(0) as usize]))
+            {
+                return Some(percent);
+            }
+            let Some(root) = std::env::var_os("SystemRoot") else {
+                continue;
+            };
+            let explorer = std::path::PathBuf::from(root).join("explorer.exe");
             if !crate::desktop::executable(pid)
                 .is_some_and(|p| p.eq_ignore_ascii_case(&explorer.to_string_lossy()))
             {
@@ -80,10 +124,10 @@ pub fn file_progress() -> Option<u32> {
     None
 }
 
-fn automation() -> Result<IUIAutomation> {
+pub(crate) fn automation() -> Result<IUIAutomation> {
     unsafe { CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER) }
 }
-fn id(element: &IUIAutomationElement, h: HWND) -> Option<Identity> {
+pub(crate) fn id(element: &IUIAutomationElement, h: HWND) -> Option<Identity> {
     unsafe {
         let array = element.GetRuntimeId().ok()?;
         if array.is_null() {
@@ -111,7 +155,7 @@ fn id(element: &IUIAutomationElement, h: HWND) -> Option<Identity> {
         result
     }
 }
-fn text(value: Result<BSTR>) -> String {
+pub(crate) fn text(value: Result<BSTR>) -> String {
     value
         .map(|s| String::from_utf16_lossy(&s).trim().to_owned())
         .unwrap_or_default()
@@ -302,7 +346,7 @@ fn send_label(label: &str) -> bool {
         "send" | "send reply" | "send message" | "gönder" | "yanıt gönder" | "mesaj gönder"
     )
 }
-fn visible(e: &IUIAutomationElement) -> bool {
+pub(crate) fn visible(e: &IUIAutomationElement) -> bool {
     unsafe { e.CurrentIsOffscreen().is_ok_and(|v| !v.as_bool()) }
 }
 // Text nested in an input or button is control chrome. It may appear only
@@ -730,6 +774,93 @@ pub fn replies(marker: Option<&str>) -> Result<Vec<Target>> {
     Ok(targets)
 }
 
+fn validate_snapshot(
+    notice: &crate::integrations::Notice,
+    items: &[crate::integrations::Notice],
+) -> bool {
+    let mut same = items
+        .iter()
+        .filter(|n| n.app == notice.app && n.message == notice.message);
+    same.next()
+        .is_some_and(|n| n.identity() == notice.identity())
+        && same.next().is_none()
+}
+fn matches_card(notice: &crate::integrations::Notice, card: &Card) -> bool {
+    app_matches(&card.header, &notice.app) && card.text.join("  ·  ") == notice.message
+}
+
+#[test]
+fn direct_reply_rejects_replaced_or_ambiguous_alerts() {
+    let n = crate::integrations::Notice {
+        id: 1,
+        created: 31,
+        app: "App".into(),
+        app_id: "vendor.app".into(),
+        message: "Person  ·  Hello".into(),
+    };
+    assert!(validate_snapshot(&n, std::slice::from_ref(&n)));
+    assert!(!validate_snapshot(&n, &[]));
+    let mut replaced = n.clone();
+    replaced.created += 1;
+    assert!(!validate_snapshot(&n, std::slice::from_ref(&replaced)));
+    assert!(!validate_snapshot(&n, &[n.clone(), replaced]));
+    let mut other = n.clone();
+    other.app_id = "another.app".into();
+    assert!(!validate_snapshot(&n, &[other]));
+    let mut card = Card {
+        header: "App".into(),
+        text: vec!["Person".into(), "Hello".into()],
+        stamp: "12".into(),
+    };
+    assert!(matches_card(&n, &card));
+    card.header = "Another app".into();
+    assert!(!matches_card(&n, &card));
+    card.header = "App".into();
+    card.text[0] = "Other recipient".into();
+    assert!(!matches_card(&n, &card));
+}
+
+/// Retain the same native panel from discovery through validation. Only
+/// discovery may retry. A duplicate never advances to the reply editor.
+pub fn prepare_notice(notice: &crate::integrations::Notice) -> Result<(Target, Target)> {
+    if notice.app.trim().is_empty() || notice.message.trim().is_empty() || notice.app_id.is_empty()
+    {
+        return Err(missing());
+    }
+    let snapshot = crate::integrations::notices(None)?;
+    if !validate_snapshot(notice, &snapshot) {
+        return Err(missing());
+    }
+    let _apt = Apartment::enter()?;
+    let api = automation()?;
+    let _center = Center::show(&api)?;
+    for pass in 0..10 {
+        if pass != 0 {
+            std::thread::sleep(std::time::Duration::from_millis(175))
+        }
+        let mut matches = cards(&api)?
+            .into_iter()
+            .filter(|entry| matches_card(notice, &entry.card));
+        let Some(entry) = matches.next() else {
+            continue;
+        };
+        if matches.next().is_some() {
+            return Err(missing());
+        }
+        let field = id(&entry.list_item, entry.host).ok_or_else(missing)?;
+        let mut lines = vec![entry.card.header.clone()];
+        lines.extend(entry.card.text.iter().cloned());
+        let target = resolve(&api, &entry.card)?;
+        let candidate = Target {
+            card: Some(entry.card),
+            field: field.clone(),
+            button: field,
+            lines,
+        };
+        return Ok((candidate, target));
+    }
+    Err(missing())
+}
 pub fn prepare(candidate: &Target) -> Result<Target> {
     let _apt = Apartment::enter()?;
     let api = automation()?;
@@ -972,9 +1103,15 @@ mod tests {
                 Ok(())
             });
         let _failure_token = toast.Failed(&failure)?;
+        let setting = sender.Setting()?;
+        if setting != windows::UI::Notifications::NotificationSetting::Enabled {
+            eprintln!(
+                "Native notification fixture unavailable: Windows notification setting {setting:?}"
+            );
+            let _ = toast.RemoveActivated(token);
+            return Err(missing());
+        }
         sender.Show(&toast)?;
-
-        eprintln!("setting {:?}", sender.Setting()?);
         std::thread::sleep(std::time::Duration::from_millis(900));
         let count = ToastNotificationManager::History()?
             .GetHistoryWithId(&application)?
@@ -986,52 +1123,13 @@ mod tests {
             } else {
                 None
             };
-            let candidates = replies(Some(&marker))?;
-            let mut matching = candidates
+            let snapshot = crate::integrations::notices(None)?;
+            let exact = snapshot
                 .iter()
-                .filter(|t| t.lines.iter().any(|line| line == &marker));
-            let Some(target) = matching.next() else {
-                // Diagnose missing shell UI without logging personal notification contents.
-                let api = automation()?;
-                let hosts = shell_windows();
-                let mut counts = [0usize; 5];
-                for h in &hosts {
-                    unsafe {
-                        let Ok(root) = api.ElementFromHandle(*h) else {
-                            continue;
-                        };
-                        let Ok(nodes) =
-                            root.FindAll(TreeScope_Descendants, &api.CreateTrueCondition()?)
-                        else {
-                            continue;
-                        };
-                        for i in 0..nodes.Length()?.min(1600) {
-                            let Ok(e) = nodes.GetElement(i) else { continue };
-                            let class = text(e.CurrentClassName());
-                            counts[0] += usize::from(class == "CalendarView");
-                            counts[1] += usize::from(class == "ListViewItem");
-                            counts[2] += usize::from(class == "ListViewItem" && visible(&e));
-                            counts[3] += usize::from(text(e.CurrentName()).contains(&marker));
-                            counts[4] += usize::from(
-                                e.CurrentControlType().ok() == Some(UIA_EditControlTypeId)
-                                    && visible(&e),
-                            );
-                        }
-                    }
-                }
-                eprintln!(
-                    "Shell hosts={}, reply cards={}, calendar/list/visible/fixture/edit counts={counts:?}",
-                    hosts.len(),
-                    candidates.len()
-                );
-                return Err(missing());
-            };
-            if matching.next().is_some() {
-                return Err(missing());
-            }
-            eprintln!("Matched test notification");
-            std::thread::sleep(std::time::Duration::from_millis(800));
-            let confirmed = prepare(target)?;
+                .find(|n| n.app_id == name && n.message.contains(&marker))
+                .ok_or_else(missing)?;
+            let (_, confirmed) = prepare_notice(exact)?;
+            eprintln!("Matched test notification and Windows snapshot");
             eprintln!("Confirmed reply field");
             std::thread::sleep(std::time::Duration::from_millis(800));
             send(&confirmed, "RustBar yan\u{131}t testi")

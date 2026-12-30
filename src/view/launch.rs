@@ -147,6 +147,7 @@ impl Bar {
                     9 => "System tray",
                     10 => "Studio",
                     11 => "Glance",
+                    13 => "Virtual desktops",
                     14 => "Plugins",
                     _ => "Quick tray",
                 })
@@ -356,6 +357,7 @@ impl Bar {
                         9 => "Manage tray icons, audio and connections.",
                         10 => "Change the landscape and accent palette.",
                         11 => "Open the compact dashboard.",
+                        13 => "Manage desktops and move windows",
                         14 => "Plugin library",
                         _ => "Open the compact tray.",
                     };

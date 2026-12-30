@@ -1041,6 +1041,8 @@ impl Bar {
                             s.tools.center.leave();
                             s.query.clear();
                             s.tools.notices.clear();
+                            s.tools.center.history.clear();
+                            s.tools.center.read.clear();
                             s.tools.status.clear();
                             s.tools.clip_epoch += 1;
                             s.notifications.clear();

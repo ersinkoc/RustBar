@@ -242,7 +242,7 @@ impl Bar {
         } else {
             self.tr("Overview").to_owned()
         };
-        let top = self.landscape().h(px(106.)).flex_shrink_0().child(
+        let top = self.landscape().h(px(77.)).flex_shrink_0().child(
             row()
                 .relative()
                 .size_full()
@@ -285,6 +285,25 @@ impl Bar {
                                 )),
                         ),
                 )
+                .when(!self.tools.desks.list.is_empty(), |r| {
+                    let pinned = self.tools.desks.pinned;
+                    r.child(
+                        button("pin-bar")
+                            .rounded_full()
+                            .px(px(12.))
+                            .h(px(36.))
+                            .gap(px(7.))
+                            .bg(rgba(0x080d20df))
+                            .child(
+                                glyph(if pinned { "\u{e73d}" } else { "\u{e739}" })
+                                    .text_color(rgb(if pinned { 0x82efcb } else { DIM })),
+                            )
+                            .child(bold(self.tr("RustBar on all desktops"), 12., TEXT))
+                            .on_click(cx.listener(move |s, _, _, cx| {
+                                s.desktop_command(crate::desks::Command::PinBar(s.id, !pinned), cx)
+                            })),
+                    )
+                })
                 .child(
                     row()
                         .rounded_full()
@@ -308,7 +327,11 @@ impl Bar {
                         ),
                 ),
         );
-        let mut body = col().size_full().gap(px(12.)).child(top);
+        let mut body = col()
+            .size_full()
+            .gap(px(10.))
+            .child(top)
+            .child(self.desktop_strip(cx));
         let on_page = &items[(page * 6).min(items.len())..items.len().min((page + 1) * 6)];
         if on_page.is_empty() {
             body = body.child(row().flex_1().justify_center().child(label(
@@ -398,6 +421,10 @@ impl Bar {
                     )
                     .child(
                         button(("go-window", slot))
+                            .on_drag(
+                                super::desks::WindowDrag(id, pid, t.name.clone()),
+                                |g, _, _, cx| cx.new(|_| g.clone()),
+                            )
                             .flex_1()
                             .min_h_0()
                             .w_full()
@@ -431,7 +458,9 @@ impl Bar {
                 .child(glyph("\u{e765}").text_color(rgb(a)))
                 .child(
                     label(
-                        self.tr("Arrow keys to select · Enter to switch · Escape to go back"),
+                        self.tr(self.tools.desks.error.unwrap_or(
+                            "Drag a preview to another desktop · Enter to focus · Esc to return",
+                        )),
                         12.,
                         DIM,
                     )

@@ -123,11 +123,32 @@ fn bluetooth() -> usize {
     }
     count
 }
+fn low_energy() -> Option<usize> {
+    use windows::Devices::{
+        Bluetooth::{BluetoothConnectionStatus, BluetoothLEDevice},
+        Enumeration::DeviceInformation,
+    };
+    // WinRT completion callbacks may outlive the enumeration future.
+    thread_local! {static BLE_APARTMENT:Option<crate::integrations::Apartment>=crate::integrations::Apartment::enter().ok();}
+    if !BLE_APARTMENT.with(Option::is_some) {
+        return None;
+    }
+    let selector = BluetoothLEDevice::GetDeviceSelectorFromConnectionStatus(
+        BluetoothConnectionStatus::Connected,
+    )
+    .ok()?;
+    let items = DeviceInformation::FindAllAsyncAqsFilter(&selector)
+        .ok()?
+        .join()
+        .ok()?;
+    Some(items.Size().ok()? as usize)
+}
 #[derive(Default, Clone, Copy)]
 pub struct Signals {
     pub mic: Option<bool>,
     pub camera: Option<bool>,
     pub connected: usize,
+    pub ble: Option<usize>,
     pub copy: Option<u32>,
     pub sampled: bool,
 }
@@ -142,9 +163,16 @@ impl Signals {
                 r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\webcam"
             )),
             connected: bluetooth(),
+            ble: low_energy(),
             copy: crate::surfaces::file_progress(),
             sampled: true,
         }
+    }
+    fn bluetooth_changed(self, previous: Self) -> bool {
+        previous.sampled
+            && self.sampled
+            && (self.connected != previous.connected
+                || matches!((self.ble,previous.ble),(Some(a),Some(b)) if a!=b))
     }
     pub fn privacy(&self) -> bool {
         self.mic == Some(true) || self.camera == Some(true)
@@ -176,10 +204,13 @@ pub fn watch(cx: &mut gpui::Context<crate::Bar>) {
                 .update(cx, |s, cx| {
                     let prev = s.tools.signals;
                     s.tools.signals = current;
-                    if prev.sampled && current.connected != prev.connected {
+                    if current.bluetooth_changed(prev) {
                         s.note(format!(
-                            "Bluetooth  ·  {} {}",
+                            "Bluetooth  ·  {} + {} LE  ·  {}",
                             current.connected,
+                            current
+                                .ble
+                                .map_or_else(|| "—".to_string(), |n| n.to_string()),
                             s.tr("connected")
                         ));
                     }
@@ -197,7 +228,81 @@ pub fn watch(cx: &mut gpui::Context<crate::Bar>) {
     .detach()
 }
 #[test]
+fn connection_transitions() {
+    let sample = |connected, ble| Signals {
+        sampled: true,
+        connected,
+        ble,
+        ..Default::default()
+    };
+    let idle = sample(0, Some(0));
+    let headset = sample(1, Some(0));
+    let mouse = sample(1, Some(1));
+    assert!(!idle.bluetooth_changed(Signals::default()));
+    assert!(!idle.bluetooth_changed(idle));
+    assert!(headset.bluetooth_changed(idle));
+    assert!(mouse.bluetooth_changed(headset));
+    assert!(headset.bluetooth_changed(mouse));
+    assert!(idle.bluetooth_changed(headset));
+    assert!(!sample(0, None).bluetooth_changed(idle));
+    assert!(!idle.bluetooth_changed(sample(0, None)));
+}
+
+#[test]
 #[ignore = "Read-only Windows indicators"]
 fn read_signals() {
-    assert!(Signals::read().sampled)
+    let status = Signals::read();
+    for _ in 0..15 {
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        assert!(low_energy().is_some());
+    }
+    eprintln!(
+        "Classic count: {}, LE count: {:?}",
+        status.connected, status.ble
+    );
+    assert!(status.sampled && status.ble.is_some())
+}
+
+#[test]
+#[ignore = "Read-only Bluetooth connection sampling for 120 seconds"]
+fn bluetooth_watch() {
+    // Keep the worker apartment alive across the WinRT completion callbacks.
+    let _worker = crate::integrations::Apartment::enter().unwrap();
+    let mut prev = (bluetooth(), low_energy());
+    assert!(prev.1.is_some());
+    let mut transitions = 0;
+    eprintln!("Bluetooth (classic, LE): {prev:?}");
+    for i in 1..=120 {
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        let current = (bluetooth(), low_energy());
+        assert!(current.1.is_some());
+        if current != prev {
+            transitions += 1;
+            eprintln!("After {i}s: {prev:?} -> {current:?}");
+            prev = current
+        }
+    }
+    eprintln!("Live transition count: {transitions}");
+    assert!(transitions > 0, "No physical connection changes observed")
+}
+
+#[test]
+#[ignore = "Run with packaging/test-copy.ps1"]
+fn explorer_copy() {
+    let mut samples = Vec::new();
+    let start = std::time::Instant::now();
+    while start.elapsed().as_secs() < 40 {
+        let v = crate::surfaces::file_progress();
+        if let Some(percent) = v {
+            assert!(percent <= 100);
+            if samples.last() != Some(&percent) {
+                samples.push(percent)
+            }
+        } else if samples.len() > 1 {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    eprintln!("Explorer progress samples: {samples:?}");
+    assert!(samples.windows(2).any(|p| p[1] > p[0]));
 }

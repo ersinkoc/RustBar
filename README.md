@@ -9,9 +9,11 @@ Extract the portable archive and open `rustbar.exe`. Select the RustBar mark on 
 ```powershell
 .\rustbar.exe --panel
 .\rustbar.exe --overview
+.\rustbar.exe --desktops
 .\rustbar.exe --island --no-audio
 .\rustbar.exe --island-live
 .\rustbar.exe --island-wide
+.\rustbar.exe --meeting
 .\rustbar.exe --island-downloads
 .\rustbar.exe --island-power
 .\rustbar.exe --island-agents
@@ -63,13 +65,26 @@ Click the dock status or launch with --island. The capsule opens above a bottom 
 
 #### Expanded Island
 
-Use the diagonal arrows or start with `--island-wide`. Pull the small grip away from the dock to expand, or back toward the dock to collapse. Up and Down follow the same direction. Tab opens the lower section and cycles its three views. The top section keeps the selected activity in place.
+Use the diagonal arrows or start with `--island-wide`. Pull the small grip away from the dock to expand, or back toward the dock to collapse. Up and Down follow the same direction. Tab opens the lower section and cycles its four views. The top section keeps the selected activity in place.
 
-- **Windows** shows three live DWM previews per page. Page Up and Page Down change pages. Select a thumbnail to focus its window. Middle-click a running dock icon to inspect its group. **All windows** clears that filter. **Task view** asks the Windows shell to open its native window switcher for desktop management. Minimized and protected windows can have limited or blank thumbnails.
+- **Windows** shows three live DWM previews per page. Page Up and Page Down change pages. Select a thumbnail to focus its window. Middle-click a running dock icon to inspect its group. **All windows** clears that filter. **Task view** opens Overview and the virtual desktop strip. Minimized and protected windows can have limited or blank thumbnails.
 - **Live** lists individual transfers, agent sessions, media and focus. Select an entry to show its details above the list.
-- **Devices** shows microphone and camera usage indications, the classic Bluetooth connection count and progress for a visible Explorer file operation when Windows exposes a progress range. Select a device to open its Windows settings. The display shortcut opens display settings. Shortcuts for detected Teams, Zoom, Webex and Discord windows return to the respective app for call and sharing controls.
+- **Devices** shows microphone and camera usage indications, separate classic Bluetooth and Bluetooth Low Energy counts, and a file operation progress ring. Select a device to open its Windows settings. The display shortcut opens display settings.
+- **Meeting** provides direct controls for a supported call toolbar. Open it with `--meeting` or select the tab in the expanded Island.
 
-Device checks run in the background about every three seconds while the Island is open or Island alerts are enabled. The indicators use current-user Windows capability timestamps. They can lag or omit some applications and are informational only. RustBar does not open a camera or microphone, change their permissions, perform Bluetooth discovery, or read copied files. The progress indicator covers only the first supported Explorer operation. It is separate from the download monitor.
+### Meeting and screen sharing
+
+RustBar looks for visible English or Turkish Windows UI Automation buttons in Teams, Zoom, Webex and Discord desktop windows. Keep the meeting toolbar visible. Use the app selector to cycle between detected calls. The arrow beside the app name focuses its window. The refresh button runs another check. RustBar only inspects the toolbar while the Meeting tab is open.
+
+Select a control to mute, stop video or stop sharing. To unmute, start video, request sharing or leave, click the same control again within five seconds. **Cancel** clears the request. When the client presents a sharing picker, choose the intended source there. RustBar never chooses a display, captures screen contents or dismisses client confirmation dialogs. Zoom host controls labeled End open the client’s end options and require confirmation. Zoom controls without a runtime ID are bound to their meeting window, exact action label, legacy child ID and screen bounds. The client decides whether a request succeeds. The Island updates from the next observed toolbar state.
+
+The app must expose a unique leave button and at least one other supported action. Hidden controls, ambiguous labels, unsupported languages, separate presentation toolbars and client changes may prevent detection. RustBar checks the window owner, button identities and action labels again before invoking a control. It does not send global hotkeys or change system-wide microphone settings. Disabled buttons mean the action is unavailable.
+
+### Device and transfer indicators
+
+Device checks run about every three seconds while the Island is open or Island alerts are enabled. The indicators use current-user Windows capability timestamps. They can lag or omit applications. RustBar does not open a camera or microphone, change device permissions, perform Bluetooth discovery, or read copied files. The first Bluetooth number is the classic connection count and the LE number comes from Windows device enumeration. The two counts may include the same physical device. A dash indicates missing data.
+
+The file indicator reads the percentage of a visible Windows Shell operation. It supports numeric window captions with a percent sign before or after the number and Explorer progress bars that expose a numeric range. Only the first supported operation is displayed. Brief transfers can finish between samples. These operations are independent of the download monitor.
 
 Enable **Customize → Hover previews** to show grouped windows after hovering over a running icon for about half a second. These temporary previews close after five seconds of inactivity. This option starts off.
 
@@ -92,6 +107,14 @@ The position flags override the saved edge at launch. Combine one with `--panel`
 ## Window groups and displays
 
 The main dock groups windows by executable path, falling back to process identity if the path is unavailable. A single window keeps the usual activate or minimize behavior. Click a group with several windows or right-click a running app to open its previews. Drag a running group onto another to change its position. Groups without an executable path keep session-only positions. Pinned shortcuts have their own saved order.
+
+#### Virtual desktops
+
+Open **Overview** with `--desktops` or `/desktops` in the launcher. Each landscape represents one Windows desktop. Landscapes are decorative. The window previews below belong to the current desktop. Select a desktop name to switch. **New desktop** creates a separate workspace. Select the pencil to edit a name, Enter to save or Escape to cancel. Closing an inactive desktop requires confirmation and moves its windows to the current desktop. The current desktop cannot be removed here.
+
+Drag a window preview to another desktop. Ctrl+Left and Ctrl+Right cycle desktops with Overview focused. Add Shift to move the selected window there instead. Turn on **RustBar on all desktops** to pin the current RustBar window across desktops. Windows can refuse moves for protected, elevated or pinned windows.
+
+This integration uses the version-sensitive Windows shell interfaces in winvd. It targets Windows 11 build 26100.2605 or later. When enumeration fails, use the native **Task view** fallback. Desktop names and order are managed by Windows.
 
 Open **Overview** or use --overview for a six-window grid. Press the arrow keys to select, Page Up or Page Down to change pages, and Enter to focus the selected window. Choose an application name to filter the grid. Escape returns to all groups or collapses the panel. Windows supplies DWM thumbnails. Minimized windows may show a cached image and some applications restrict previews.
 
@@ -119,11 +142,16 @@ Home shows local time, quick actions, live CPU history, the current focus sessio
 - Start up to four local ConPTY sessions with PowerShell, CMD, Codex or Claude. Agent buttons launch the corresponding installed CLI from PATH. They use its existing account and settings. Opening the dashboard does not send prompts. Use Page Up / Down for scrollback and Ctrl+Shift+V to paste as a single line. The viewport is 94 × 23 cells with plain text output. Closing a session or quitting RustBar ends its process. Collapsing the dock leaves sessions running.
 - **Studio** offers Twilight, Aurora, Coast, Metro, Beacon and Orbit landscapes, an accent palette, three spacing levels and a custom landscape. Drop a PNG or JPEG up to 12 MiB onto Studio. Use the six scene selectors on Home to change landscapes. New profiles start in Orbit, a mountain observatory scene with animated radio waves and star trails. Beacon features a sweeping lantern and coastal reflections. The station clock shows local time alongside the UTC offset. The marker on the line above the shortcuts moves once per second. Existing scene choices are preserved. Coast features animated water reflections. Twilight, Aurora and Metro use a moving night sky. Motion effects are controlled in **Customize**. HTTPS data sources are disabled by default. See [PLUGINS.md](PLUGINS.md).
 
-## Notification center
+## Notification center 2.0
 
 Open **Activity** with `--activity` and select **Read notifications**. Windows controls listener access. Type to filter by app or message, select a source to narrow the list and click a group heading to collapse it. Expand a card to read more. The arrow opens the app. **× dismisses the matching Windows notification**.
 
-Use **15 min** for a single alert or mute a source to move its alerts to **Later**. Restoring a muted alert also unmutes its source. These filters last only for the current RustBar session. Windows may withdraw an alert before its timer expires. **Live** requests a new snapshot about every eight seconds while this view is open. Leaving stops refresh and clears the local message list.
+Use **15 min** for a single alert or mute a source to move its alerts to **Later**. Restoring a muted alert also unmutes its source. These filters last only for the current RustBar session. Windows may withdraw an alert before its timer expires. **Live** requests a new snapshot about every eight seconds while this view is open. Leaving stops refresh and clears the active snapshot.
+
+- **Timeline** orders Windows alerts by creation time. **Session history** is off by default. When enabled it retains the latest 100 observed Windows alerts in memory, including dismissed ones, until disabled, cleared or RustBar exits. It only records snapshots requested by the user or Live. Archived alerts cannot be used to dismiss or reply to a withdrawn notification.
+- Star a source to prioritize its group. Only the source identifier is saved. The colored dot toggles the local read state. Select **Unread** to filter Windows alerts or **Mark all read** to mark the displayed collection. Local read markers do not modify any messaging account.
+- **Quiet for 1 hour** suppresses RustBar banners and transient Island alerts. Windows notification settings remain unchanged. Click again to resume.
+- Expand a current Windows alert and choose **Reply**. RustBar checks for a unique matching source and message, then checks the native reply control. Review the recipient before sending. If the mapping fails, use **Find replies**. **Clear all** clears RustBar's local feed and history. It does not dismiss Windows alerts.
 
 ## Boards
 
@@ -212,7 +240,7 @@ Explorer retains ownership of its registrations. Providers that do not expose an
 3. Review the recipient and text, type or paste a single-line draft up to 1,000 characters, then click **Send**. Escape cancels. Enter never sends. RustBar checks for a unique matching card and an unchanged field before invoking the native action. An existing, different draft is preserved.
 4. **Send invoked** means the native control was invoked. Only the source app can confirm network delivery. Check the conversation before retrying.
 
-This workflow uses the visible Windows UI. It is separate from the optional packaged notification listener. Hidden or withdrawn cards, changes to UI Automation labels, different languages, focus restrictions and ambiguous matches can block it. Drafts and notification text are not saved to settings. Leaving the view clears the local list and draft.
+This workflow uses the visible Windows UI. It is separate from the optional packaged notification listener. Hidden or withdrawn cards, changes to UI Automation labels, different languages, focus restrictions and ambiguous matches can block it. Drafts and notification text are not saved to settings. Leaving the view clears the active list and draft. Opt-in session history remains in memory.
 
 ### Personal chat checks
 
@@ -263,6 +291,16 @@ cargo test --release --locked shortcut_inventory -- --ignored --nocapture
 cargo test --release --locked output_meter -- --ignored --nocapture
 cargo test --release --locked six_window_previews -- --ignored --nocapture
 cargo test --release --locked island_region -- --ignored --nocapture
+# Read-only checks of already-open meeting clients. Set RUSTBAR_REQUIRE_CALL=1 for a live toolbar.
+cargo test --release --locked meeting::real_clients -- --ignored --exact --nocapture
+# Includes temporary desktop and window fixtures. Requires two desktops.
+cargo test --release --locked desks::tests -- --ignored --nocapture --test-threads=1
+cargo test --release --locked signals::read_signals -- --ignored --exact --nocapture
+# Requires a real connection change within 120 seconds
+cargo test --release --locked signals::bluetooth_watch -- --ignored --exact --nocapture
+# PowerShell 7, isolated local toolbar and a temporary 128 MiB Shell copy
+.\packaging\test-meeting.ps1
+.\packaging\test-copy.ps1
 cargo test --release --locked auto_hide_region -- --ignored --nocapture
 cargo test --release --locked parallel_tray_desktops -- --ignored --nocapture
 cargo test --release --locked event_discovery -- --ignored --nocapture
@@ -301,6 +339,8 @@ The BITS tests use disposable test jobs. The loopback check serves generated byt
 | src/downloads.rs | Current-user BITS and partial file monitoring |
 | src/view/live.rs | Concurrent activities, transfer details, battery gauge and agent sessions |
 | src/view/prism.rs | Interactive lighting, window previews and expanded Island controls |
+| src/desks.rs and src/view/desks.rs | Virtual desktop actions and window drop targets |
+| src/meeting.rs and src/view/meeting.rs | Call toolbar discovery, target validation, confirmation and Island controls |
 | src/signals.rs | Read-only device indications and background sampling |
 | src/view/island.rs | Compact media, focus, system and activity controls |
 | src/view/turntable.rs | Vinyl rendering, reactive ribbons and interactive playback timeline |

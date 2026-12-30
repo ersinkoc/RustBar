@@ -14,6 +14,8 @@ use std::{
 
 #[derive(Default)]
 pub struct Tools {
+    pub desks: crate::desks::Manager,
+    pub meeting: crate::meeting::Meeting,
     pub light: crate::dynamics::Light,
     pub hover: Option<(crate::groups::Key, std::time::Instant)>,
     pub signals: crate::signals::Signals,
@@ -268,6 +270,7 @@ impl Bar {
                         {
                             s.tools.center.source = None
                         }
+                        s.tools.center.absorb(&items);
                         s.tools.notices = items
                     }
                     cx.notify()
@@ -626,6 +629,41 @@ impl Bar {
                     break;
                 }
             }
+        })
+        .detach()
+    }
+    pub fn reply_from_notice(&mut self, notice: Notice, cx: &mut Context<Self>) {
+        if self.tools.sending || self.tools.scanning {
+            return;
+        }
+        self.tools.scanning = true;
+        self.tools.status = self.tr("Looking for reply fields").into();
+        self.tools.center.leave();
+        let epoch = self.tools.clip_epoch;
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let matched = cx
+                .background_executor()
+                .spawn(async move { crate::surfaces::prepare_notice(&notice).ok() })
+                .await;
+            let _ = this.update(cx, |bar, cx| {
+                bar.tools.scanning = false;
+                if epoch != bar.tools.clip_epoch || bar.tab != 1 || !bar.expanded {
+                    return;
+                }
+                if let Some((candidate, target)) = matched {
+                    bar.tools.targets = vec![candidate];
+                    bar.tools.reply = Some(Reply {
+                        target,
+                        draft: String::new(),
+                    });
+                    bar.tools.status = bar.tr("Ready to reply").into();
+                    cx.notify()
+                } else {
+                    bar.tools.status = bar.tr("No unique reply control").into();
+                    cx.notify()
+                }
+            });
         })
         .detach()
     }

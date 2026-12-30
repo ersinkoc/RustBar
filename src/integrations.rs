@@ -51,6 +51,7 @@ pub fn history() -> Result<Vec<String>> {
     Ok(list)
 }
 
+#[derive(Clone)]
 pub struct Notice {
     pub created: i64,
     pub app_id: String,

@@ -32,6 +32,7 @@ fn veil(ink: u32, phase: f32) -> impl IntoElement {
 
 impl Bar {
     pub(crate) fn close_island(&mut self) {
+        self.tools.meeting.close();
         self.tools.island = Default::default();
         self.place()
     }
@@ -233,6 +234,9 @@ impl Bar {
             Activity::Downloads => body = body.child(self.transfer_panel(cx)),
             Activity::Agents => body = body.child(self.agent_panel(cx)),
             Activity::Power => body = body.child(self.power_panel()),
+            Activity::Live if wide && self.tools.island.pane == 3 => {
+                body = body.child(self.call_banner(cx))
+            }
             Activity::Live => body = body.child(self.live_panel(cx)),
             Activity::Media => {
                 let t = &self.track;

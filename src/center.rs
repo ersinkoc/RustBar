@@ -1,4 +1,4 @@
-//! Session-only notification preferences. Never retain message text here.
+//! In-memory history is opt-in. The only persisted notification preference is source priority.
 use crate::integrations::Notice;
 use std::{
     collections::{HashMap, HashSet},
@@ -30,6 +30,12 @@ impl Notice {
 }
 #[derive(Default)]
 pub struct Center {
+    pub history: Vec<Notice>,
+    pub remember: bool,
+    pub timeline: bool,
+    pub unread_only: bool,
+    pub read: HashSet<NoticeKey>,
+    pub quiet_until: Option<Instant>,
     pub epoch: u64,
     pub live: bool,
     pub refreshing: bool,
@@ -42,7 +48,36 @@ pub struct Center {
     pub snoozed: HashMap<NoticeKey, Instant>,
 }
 impl Center {
+    pub fn absorb(&mut self, items: &[Notice]) {
+        if self.remember {
+            for n in items {
+                self.history.retain(|prev| prev.identity() != n.identity());
+                self.history.push(n.clone());
+            }
+            self.history.sort_by_key(|n| std::cmp::Reverse(n.created));
+            self.history.truncate(100);
+        }
+        let visible: HashSet<_> = items
+            .iter()
+            .chain(&self.history)
+            .map(Notice::identity)
+            .collect();
+        self.read.retain(|k| visible.contains(k));
+        if self.open.as_ref().is_some_and(|k| !visible.contains(k)) {
+            self.open = None
+        }
+    }
+    pub fn toggle_history(&mut self, items: &[Notice]) {
+        self.remember = !self.remember;
+        self.history.clear();
+        self.absorb(items)
+    }
+    pub fn quiet(&self) -> bool {
+        self.quiet_until.is_some_and(|t| t > Instant::now())
+    }
     pub fn leave(&mut self) {
+        self.timeline = false;
+        self.unread_only = false;
         self.live = false;
         self.refreshing = false;
         self.next = None;
@@ -65,7 +100,8 @@ impl Center {
         self.muted.contains(&n.source()) || self.snoozed.contains_key(&n.identity())
     }
     pub fn accepts(&self, n: &Notice, query: &str) -> bool {
-        self.later == self.hidden(n)
+        (self.timeline || self.later == self.hidden(n))
+            && (!self.unread_only || !self.read.contains(&n.identity()))
             && self.source.as_ref().is_none_or(|s| *s == n.source())
             && (query.is_empty()
                 || crate::model::normalize(&format!("{} {}", n.app, n.message)).contains(query))
@@ -74,6 +110,37 @@ impl Center {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn history_is_bounded_opt_in_and_session_only() {
+        let mut c = Center::default();
+        let mut items: Vec<_> = (0..110)
+            .map(|id| Notice {
+                id,
+                created: id.into(),
+                app_id: "a".into(),
+                app: "A".into(),
+                message: "v1".into(),
+            })
+            .collect();
+        c.absorb(&items);
+        assert!(c.history.is_empty());
+        c.toggle_history(&items);
+        items[109].message = "v2".into();
+        c.absorb(&items[109..]);
+        assert_eq!(c.history.len(), 100);
+        assert_eq!(c.history[0].message, "v2");
+        c.read.insert(items[109].identity());
+        c.unread_only = true;
+        assert!(!c.accepts(&items[109], ""));
+        c.leave();
+        assert_eq!(c.history.len(), 100);
+        c.toggle_history(&[]);
+        assert!(c.history.is_empty() && c.read.is_empty());
+        c.quiet_until = Some(Instant::now() + Duration::from_secs(60));
+        assert!(c.quiet());
+        c.quiet_until = Some(Instant::now());
+        assert!(!c.quiet());
+    }
     #[test]
     fn temporary_filters_are_local_and_expire() {
         let mut center = Center::default();

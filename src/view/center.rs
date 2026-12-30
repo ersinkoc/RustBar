@@ -7,20 +7,49 @@ impl Bar {
         let state = &self.tools.center;
         let query = crate::model::normalize(&self.query);
         let mut sources = BTreeMap::<String, (String, usize)>::new();
-        let mut later = 0;
-        for n in &self.tools.notices {
+
+        let data = if state.timeline && state.remember {
+            &state.history
+        } else {
+            &self.tools.notices
+        };
+        let unread = data
+            .iter()
+            .filter(|n| !state.read.contains(&n.identity()))
+            .count();
+        for n in data {
             let hidden = state.hidden(n);
-            later += usize::from(hidden);
+
             let name = if n.app.is_empty() {
                 self.tr("Notifications").into()
             } else {
                 n.app.clone()
             };
             let group = sources.entry(n.source()).or_insert((name, 0));
-            group.1 += usize::from(state.later == hidden)
+            group.1 += usize::from(state.timeline || state.later == hidden)
         }
-        let count = self.tools.notices.len() - later + self.notifications.len();
-        let top = self.landscape().h(px(106.)).flex_shrink_0().child(
+        let count = self
+            .tools
+            .notices
+            .iter()
+            .filter(|n| !state.hidden(n))
+            .count()
+            + self.notifications.len();
+        let hidden_count = self.tools.notices.len() + self.notifications.len() - count;
+        let mut sources: Vec<_> = sources.into_iter().collect();
+        sources.sort_by_key(|(id, _)| {
+            (
+                !self.prefs.priority_sources.contains(id),
+                std::cmp::Reverse(
+                    data.iter()
+                        .filter(|n| n.source() == *id)
+                        .map(|n| n.created)
+                        .max(),
+                ),
+            )
+        });
+        let dim = state.quiet();
+        let top = self.landscape().h(px(88.)).flex_shrink_0().child(
             row()
                 .relative()
                 .size_full()
@@ -31,7 +60,18 @@ impl Bar {
                         .flex_1()
                         .min_w_0()
                         .gap(px(5.))
-                        .child(bold(self.tr("Notification center"), 24., TEXT).truncate())
+                        .child(
+                            bold(
+                                self.tr(if state.timeline {
+                                    "Timeline"
+                                } else {
+                                    "Notification center"
+                                }),
+                                23.,
+                                TEXT,
+                            )
+                            .truncate(),
+                        )
                         .child(
                             label(
                                 if self.tools.status.is_empty() {
@@ -45,6 +85,41 @@ impl Bar {
                             )
                             .truncate(),
                         ),
+                )
+                .child(
+                    button("quiet-hour")
+                        .h(px(38.))
+                        .rounded_full()
+                        .px(px(12.))
+                        .gap(px(6.))
+                        .bg(rgba(if dim { 0x54396aec } else { 0x0b1021ee }))
+                        .child(glyph("\u{e708}").text_color(rgb(IRIS)))
+                        .child(bold(
+                            if dim {
+                                format!(
+                                    "{} · {} {}",
+                                    self.tr("Quiet"),
+                                    state
+                                        .quiet_until
+                                        .unwrap()
+                                        .saturating_duration_since(Instant::now())
+                                        .as_secs()
+                                        .div_ceil(60),
+                                    self.tr("min")
+                                )
+                            } else {
+                                self.tr("Quiet for 1 hour").into()
+                            },
+                            12.,
+                            TEXT,
+                        ))
+                        .on_click(cx.listener(|s, _, _, cx| {
+                            s.tools.center.quiet_until = (!s.tools.center.quiet())
+                                .then(|| Instant::now() + std::time::Duration::from_secs(3600));
+                            s.last_notice = None;
+                            s.unread = false;
+                            cx.notify()
+                        })),
                 )
                 .child(
                     button("center-live")
@@ -76,7 +151,7 @@ impl Bar {
                 )
                 .child(
                     row()
-                        .w(relative(0.39))
+                        .w(relative(0.31))
                         .h(px(42.))
                         .px(px(14.))
                         .gap(px(9.))
@@ -111,12 +186,12 @@ impl Bar {
                         }),
                 ),
         );
-        let total = count + later;
-        let mut rail = col().w(px(224.)).flex_shrink_0().gap(px(6.)).child(
+        let total = count + hidden_count;
+        let mut rail = col().w(px(233.)).flex_shrink_0().gap(px(6.)).child(
             card()
                 .relative()
                 .overflow_hidden()
-                .h(px(83.))
+                .h(px(72.))
                 .flex_shrink_0()
                 .justify_center()
                 .bg(gradient(0x28213d, 0x151b32))
@@ -132,8 +207,8 @@ impl Bar {
                                 .justify_center()
                                 .child(crate::art::source_ring(
                                     [
-                                        self.tools.notices.len() - later,
-                                        later,
+                                        self.tools.notices.len() - hidden_count,
+                                        hidden_count,
                                         self.notifications.len(),
                                     ],
                                     [a, IRIS, 0x70e2cc],
@@ -155,13 +230,27 @@ impl Bar {
         );
         for (i, key, code, number) in [
             (0, "Inbox", "\u{e715}", count),
-            (1, "Later", "\u{e823}", later),
+            (1, "Later", "\u{e823}", hidden_count),
+            (
+                2,
+                "Timeline",
+                "\u{e81c}",
+                if state.remember {
+                    state.history.len()
+                } else {
+                    self.tools.notices.len()
+                },
+            ),
         ] {
-            let on = state.source.is_none() && state.later == (i == 1);
+            let on = if i == 2 {
+                state.timeline
+            } else {
+                !state.timeline && state.later == (i == 1)
+            };
             rail = rail.child(
                 button(("center-page", i as usize))
                     .w_full()
-                    .h(px(39.))
+                    .h(px(32.))
                     .gap(px(10.))
                     .px(px(12.))
                     .bg(rgb(if on { tint } else { CARD }))
@@ -171,6 +260,8 @@ impl Bar {
                     .on_click(cx.listener(move |s, _, _, cx| {
                         s.tools.center.source = None;
                         s.tools.center.later = i == 1;
+                        s.tools.center.timeline = i == 2;
+                        s.tools.center.open = None;
                         cx.notify()
                     })),
             );
@@ -182,6 +273,8 @@ impl Bar {
             .gap(px(5.));
         for (i, (id, (name, n))) in sources.iter().enumerate() {
             let muted = state.muted.contains(id);
+            let star = id.clone();
+            let priority = self.prefs.priority_sources.contains(id);
             let selected = state.source.as_ref() == Some(id);
             let source = id.clone();
             let key = id.clone();
@@ -209,6 +302,21 @@ impl Bar {
                             .on_click(cx.listener(move |s, _, _, cx| {
                                 s.tools.center.source =
                                     if selected { None } else { Some(source.clone()) };
+                                cx.notify()
+                            })),
+                    )
+                    .child(
+                        button(("prioritize", i))
+                            .size(px(25.))
+                            .child(
+                                glyph(if priority { "\u{e735}" } else { "\u{e734}" })
+                                    .text_color(rgb(if priority { 0xffcf82 } else { DIM })),
+                            )
+                            .on_click(cx.listener(move |s, _, _, cx| {
+                                if !s.prefs.priority_sources.remove(&star) {
+                                    s.prefs.priority_sources.insert(star.clone());
+                                }
+                                s.save();
                                 cx.notify()
                             })),
                     )
@@ -245,63 +353,101 @@ impl Bar {
                 )
             });
         let mut feed = col()
-            .id(("center-feed", usize::from(state.later)))
+            .id((
+                "center-feed",
+                if state.timeline {
+                    2usize
+                } else {
+                    usize::from(state.later)
+                },
+            ))
             .flex_1()
             .min_w_0()
             .min_h_0()
             .gap(px(6.))
             .overflow_y_scroll();
         let mut visible = 0;
-        for (i, (group, (name, _))) in sources.iter().enumerate() {
-            let items = self
-                .tools
-                .notices
-                .iter()
-                .filter(|n| n.source() == *group && state.accepts(n, &query))
-                .collect::<Vec<_>>();
-            if items.is_empty() {
-                continue;
+        let mut groups = Vec::new();
+        if state.timeline {
+            let mut rows: Vec<_> = data.iter().filter(|n| state.accepts(n, &query)).collect();
+            rows.sort_by_key(|n| std::cmp::Reverse(n.created));
+            for n in rows {
+                groups.push((n.source(), n.app.clone(), vec![n]))
             }
-            let ink = [a, b, IRIS, 0x7cead0][i % 4];
+        } else {
+            for (id, (name, _)) in &sources {
+                let mut entries: Vec<_> = data
+                    .iter()
+                    .filter(|n| n.source() == *id && state.accepts(n, &query))
+                    .collect();
+                entries.sort_by_key(|n| std::cmp::Reverse(n.created));
+                if !entries.is_empty() {
+                    groups.push((id.clone(), name.clone(), entries))
+                }
+            }
+        }
+        for (i, (group, name, items)) in groups.iter().enumerate() {
+            let priority = self.prefs.priority_sources.contains(group);
+            let ink = if priority {
+                0xffcd88
+            } else {
+                [a, b, IRIS, 0x7cead0]
+                    [sources.iter().position(|(id, _)| id == group).unwrap_or(i) % 4]
+            };
             let muted = state.muted.contains(group);
             let source = group.clone();
             let collapsed = state.collapsed.contains(group);
             visible += items.len();
-            feed = feed.child(
-                row()
-                    .h(px(24.))
-                    .flex_shrink_0()
-                    .gap(px(8.))
-                    .child(
-                        button(("collapse-app", i))
-                            .h_full()
-                            .flex_1()
-                            .min_w_0()
-                            .justify_start()
-                            .gap(px(9.))
-                            .px(px(6.))
-                            .child(
-                                glyph(if collapsed { "\u{e76c}" } else { "\u{e70d}" })
-                                    .text_size(px(11.))
-                                    .text_color(rgb(ink)),
-                            )
-                            .child(bold(name.clone(), 14., ink).truncate())
-                            .child(label(items.len().to_string(), 12., DIM))
-                            .on_click(cx.listener(move |s, _, _, cx| {
-                                if !s.tools.center.collapsed.remove(&source) {
-                                    s.tools.center.collapsed.insert(source.clone());
-                                }
-                                cx.notify()
-                            })),
-                    )
-                    .when(muted, |r| r.child(label(self.tr("Muted"), 12., DIM))),
-            );
-            if collapsed && query.is_empty() {
-                continue;
+            if !state.timeline {
+                feed = feed.child(
+                    row()
+                        .h(px(24.))
+                        .flex_shrink_0()
+                        .gap(px(8.))
+                        .child(
+                            button(("collapse-app", i))
+                                .h_full()
+                                .flex_1()
+                                .min_w_0()
+                                .justify_start()
+                                .gap(px(9.))
+                                .px(px(6.))
+                                .child(
+                                    glyph(if collapsed { "\u{e76c}" } else { "\u{e70d}" })
+                                        .text_size(px(11.))
+                                        .text_color(rgb(ink)),
+                                )
+                                .when(priority, |r| {
+                                    r.child(
+                                        glyph("\u{e735}").text_size(px(11.)).text_color(rgb(ink)),
+                                    )
+                                })
+                                .child(bold(name.clone(), 14., ink).truncate())
+                                .child(label(items.len().to_string(), 12., DIM))
+                                .on_click(cx.listener(move |s, _, _, cx| {
+                                    if !s.tools.center.collapsed.remove(&source) {
+                                        s.tools.center.collapsed.insert(source.clone());
+                                    }
+                                    cx.notify()
+                                })),
+                        )
+                        .when(muted, |r| r.child(label(self.tr("Muted"), 12., DIM))),
+                );
+                if collapsed && query.is_empty() {
+                    continue;
+                }
             }
-            for n in items {
+            for &n in items {
                 let key = n.identity();
-                let id = n.id as usize;
+                let id = if state.timeline { i } else { n.id as usize };
+                let read = state.read.contains(&key);
+                let read_key = key.clone();
+                let active = self
+                    .tools
+                    .notices
+                    .iter()
+                    .any(|v| v.identity() == key && v.message == n.message);
+                let target = n.clone();
                 let identity = key.clone();
                 let app = n.app_id.clone();
                 let source = group.clone();
@@ -335,17 +481,64 @@ impl Bar {
                     .relative()
                     .gap(px(10.))
                     .px(px(12.))
-                    .py(px(6.))
-                    .min_h(px(53.))
+                    .py(px(if state.timeline { 3. } else { 6. }))
+                    .min_h(px(if state.timeline { 47. } else { 53. }))
                     .flex_shrink_0()
                     .rounded(px(14.))
                     .border_1()
                     .border_color(rgba((ink << 8) | if expanded { 140 } else { 46 }))
                     .bg(gradient(
-                        if expanded { 0x432e40 } else { 0x20243a },
+                        if expanded {
+                            super::motion::blend(BG, ink, 0.28)
+                        } else if read {
+                            0x15192c
+                        } else {
+                            super::motion::blend(BG, ink, 0.15)
+                        },
                         0x101421,
                     ))
-                    .when(expanded, |r| r.child(crate::art::contours(ink, i)))
+                    .when(expanded || priority, |r| {
+                        r.child(crate::art::contours(ink, i))
+                    })
+                    .when(state.timeline, |r| {
+                        r.child(
+                            div()
+                                .absolute()
+                                .left_0()
+                                .top(px(12.))
+                                .bottom(px(12.))
+                                .rounded_full()
+                                .w(px(3.))
+                                .bg(rgb(ink)),
+                        )
+                    })
+                    .when(state.timeline, |r| {
+                        r.child(
+                            col()
+                                .w(px(87.))
+                                .gap(px(4.))
+                                .child(bold(name.clone(), 12., ink).truncate())
+                                .child(label(age.clone(), 11., DIM)),
+                        )
+                    })
+                    .child(
+                        button(("mark-notice", id))
+                            .size(px(17.))
+                            .child(
+                                div()
+                                    .rounded_full()
+                                    .size(px(8.))
+                                    .border_1()
+                                    .border_color(rgb(ink))
+                                    .when(!read, |d| d.bg(rgb(ink))),
+                            )
+                            .on_click(cx.listener(move |s, _, _, cx| {
+                                if !s.tools.center.read.remove(&read_key) {
+                                    s.tools.center.read.insert(read_key.clone());
+                                }
+                                cx.notify()
+                            })),
+                    )
                     .child(
                         row()
                             .size(px(31.))
@@ -369,7 +562,7 @@ impl Bar {
                                     n.message.split_once("  ·  ").unwrap_or((&n.message, ""));
                                 col()
                                     .gap(px(5.))
-                                    .py(px(8.))
+                                    .py(px(5.))
                                     .child(bold(title.to_string(), 16., ink))
                                     .child(detail.to_string())
                                     .into_any_element()
@@ -377,48 +570,70 @@ impl Bar {
                                 div().truncate().child(n.message.clone()).into_any_element()
                             })
                             .on_click(cx.listener(move |s, _, _, cx| {
+                                if !s.tools.center.unread_only {
+                                    s.tools.center.read.insert(open.clone());
+                                }
                                 s.tools.center.open =
                                     if expanded { None } else { Some(open.clone()) };
                                 cx.notify()
                             })),
                     )
                     .child(label(
-                        if n.created > 0 { age } else { String::new() },
+                        if n.created > 0 && !state.timeline {
+                            age
+                        } else {
+                            String::new()
+                        },
                         11.,
                         DIM,
                     ))
-                    .child(
-                        button(("defer-notice", id))
-                            .when_some(wait, |d, m| d.child(label(format!("{m}m"), 11., DIM)))
-                            .h(px(29.))
-                            .px(px(9.))
-                            .gap(px(6.))
-                            .bg(rgba((ink << 8) | 24))
-                            .child(
-                                glyph(if state.later { "\u{e72c}" } else { "\u{e823}" })
-                                    .text_size(px(13.))
-                                    .text_color(rgb(ink)),
-                            )
-                            .child(label(
-                                if state.later {
-                                    self.tr("Restore")
-                                } else {
-                                    self.tr("15 min")
-                                },
-                                12.,
-                                ink,
-                            ))
-                            .on_click(cx.listener(move |s, _, _, cx| {
-                                if s.tools.center.later {
-                                    s.tools.center.muted.remove(&source);
-                                    s.tools.center.snoozed.remove(&key);
-                                } else {
-                                    s.tools.center.defer(key.clone(), Instant::now())
-                                }
-                                cx.notify()
-                            })),
-                    );
-                if !app.is_empty() {
+                    .when(expanded && active, |r| {
+                        r.child(
+                            button(("direct-reply", id))
+                                .h(px(29.))
+                                .rounded_full()
+                                .bg(rgb(ink))
+                                .px(px(10.))
+                                .child(bold(self.tr("Reply"), 12., BG))
+                                .on_click(cx.listener(move |s, _, _, cx| {
+                                    s.reply_from_notice(target.clone(), cx)
+                                })),
+                        )
+                    })
+                    .when(!state.timeline, |r| {
+                        r.child(
+                            button(("defer-notice", id))
+                                .when_some(wait, |d, m| d.child(label(format!("{m}m"), 11., DIM)))
+                                .h(px(29.))
+                                .px(px(9.))
+                                .gap(px(6.))
+                                .bg(rgba((ink << 8) | 24))
+                                .child(
+                                    glyph(if state.later { "\u{e72c}" } else { "\u{e823}" })
+                                        .text_size(px(13.))
+                                        .text_color(rgb(ink)),
+                                )
+                                .child(label(
+                                    if state.later {
+                                        self.tr("Restore")
+                                    } else {
+                                        self.tr("15 min")
+                                    },
+                                    12.,
+                                    ink,
+                                ))
+                                .on_click(cx.listener(move |s, _, _, cx| {
+                                    if s.tools.center.later {
+                                        s.tools.center.muted.remove(&source);
+                                        s.tools.center.snoozed.remove(&key);
+                                    } else {
+                                        s.tools.center.defer(key.clone(), Instant::now())
+                                    }
+                                    cx.notify()
+                                })),
+                        )
+                    });
+                if active && !app.is_empty() {
                     tile = tile
                         .child(
                             button(("center-open", id))
@@ -457,7 +672,7 @@ impl Bar {
                 });
             }
         }
-        if !state.later && state.source.is_none() {
+        if !state.timeline && !state.later && !state.unread_only && state.source.is_none() {
             for (time, message) in &self.notifications {
                 if !crate::model::normalize(&format!("RustBar {message}")).contains(&query) {
                     continue;
@@ -517,7 +732,87 @@ impl Bar {
                     .flex_1()
                     .min_h_0()
                     .child(rail)
-                    .child(feed),
+                    .child(
+                        col()
+                            .flex_1()
+                            .min_w_0()
+                            .gap(px(7.))
+                            .child(
+                                row()
+                                    .h(px(32.))
+                                    .gap(px(8.))
+                                    .flex_shrink_0()
+                                    .child(
+                                        button("filter-unread")
+                                            .px(px(12.))
+                                            .h_full()
+                                            .rounded_full()
+                                            .gap(px(7.))
+                                            .bg(rgb(if state.unread_only { tint } else { CARD }))
+                                            .child(div().size(px(7.)).rounded_full().bg(rgb(a)))
+                                            .child(bold(
+                                                format!("{}  {unread}", self.tr("Unread")),
+                                                12.,
+                                                a,
+                                            ))
+                                            .on_click(cx.listener(|s, _, _, cx| {
+                                                s.tools.center.unread_only =
+                                                    !s.tools.center.unread_only;
+                                                cx.notify()
+                                            })),
+                                    )
+                                    .child(
+                                        button("read-all")
+                                            .h_full()
+                                            .px(px(9.))
+                                            .gap(px(5.))
+                                            .child(glyph("\u{e73e}").text_color(rgb(DIM)))
+                                            .child(label(self.tr("Mark all read"), 12., DIM))
+                                            .on_click(cx.listener(|s, _, _, cx| {
+                                                let center = &mut s.tools.center;
+                                                let data = if center.timeline && center.remember {
+                                                    &center.history
+                                                } else {
+                                                    &s.tools.notices
+                                                };
+                                                center
+                                                    .read
+                                                    .extend(data.iter().map(
+                                                        crate::integrations::Notice::identity,
+                                                    ));
+                                                cx.notify()
+                                            })),
+                                    )
+                                    .child(div().flex_1())
+                                    .child(
+                                        button("session-history")
+                                            .rounded_full()
+                                            .h_full()
+                                            .gap(px(6.))
+                                            .px(px(11.))
+                                            .bg(rgb(CARD))
+                                            .child(
+                                                glyph(if state.remember {
+                                                    "\u{e73d}"
+                                                } else {
+                                                    "\u{e739}"
+                                                })
+                                                .text_color(rgb(if state.remember {
+                                                    0x81edcf
+                                                } else {
+                                                    DIM
+                                                })),
+                                            )
+                                            .child(label(self.tr("Session history"), 12., TEXT))
+                                            .on_click(cx.listener(|s, _, _, cx| {
+                                                s.tools.center.toggle_history(&s.tools.notices);
+                                                s.tools.center.source = None;
+                                                cx.notify()
+                                            })),
+                                    ),
+                            )
+                            .child(feed),
+                    ),
             )
             .child(
                 label(

@@ -86,6 +86,9 @@ impl Bar {
         if self.tools.island.page.is_none() {
             return;
         }
+        if !wide {
+            self.tools.meeting.close()
+        }
         self.tools.island.resize(wide);
         self.place()
     }
@@ -165,6 +168,7 @@ impl Bar {
             (0usize, "Windows", "\u{e737}"),
             (1, "Live", "\u{e8d6}"),
             (2, "Devices", "\u{e772}"),
+            (3, "Meeting", "\u{e716}"),
         ] {
             let on = i == state.pane;
             bar = bar.child(
@@ -178,6 +182,11 @@ impl Bar {
                     .child(bold(self.tr(key), 12., if on { ink } else { TEXT }))
                     .on_click(cx.listener(move |s, _, _, cx| {
                         s.tools.island.pane = i;
+                        s.tools.island.transient = None;
+                        if i == 3 {
+                            s.select_live_activity(crate::dynamics::Activity::Live)
+                        }
+                        s.poll_meeting(cx);
                         cx.notify()
                     })),
             )
@@ -225,47 +234,15 @@ impl Bar {
                     .child(glyph("\u{e7c4}"))
                     .child(label(self.tr("Task view"), 12., TEXT))
                     .on_click(cx.listener(|s, _, _, cx| {
-                        s.close_island();
-                        if !crate::integrations::open(std::path::Path::new(
-                            "shell:::{3080F90E-D7AD-11D9-BD98-0000947B0257}",
-                        )) {
-                            s.navigate(13, cx)
-                        }
+                        s.navigate(13, cx);
                         cx.notify()
                     })),
             )
         }
+        if state.pane == 3 {
+            bar = self.call_tabs(bar, cx)
+        }
         if state.pane == 2 {
-            for t in self
-                .state
-                .tasks
-                .iter()
-                .filter(|t| {
-                    std::path::Path::new(&t.path)
-                        .file_stem()
-                        .and_then(|n| n.to_str())
-                        .is_some_and(|name| {
-                            matches!(
-                                name.to_ascii_lowercase().as_str(),
-                                "zoom" | "teams" | "ms-teams" | "webex" | "discord"
-                            )
-                        })
-                })
-                .take(2)
-            {
-                let (id, pid) = (t.id, t.pid);
-                bar = bar.child(
-                    button(("meeting-window", id as usize))
-                        .h_full()
-                        .gap(px(6.))
-                        .px(px(10.))
-                        .rounded_full()
-                        .bg(rgba(0xffffff12))
-                        .child(glyph("\u{e716}"))
-                        .child(label(t.name.clone(), 12., TEXT).truncate().max_w(px(95.)))
-                        .on_click(cx.listener(move |s, _, _, cx| s.focus_window(id, pid, cx))),
-                );
-            }
             bar = bar.child(
                 button("display-options")
                     .h_full()
@@ -421,6 +398,8 @@ impl Bar {
                 )
             }
             tiles = tiles.child(list)
+        } else if state.pane == 3 {
+            tiles = self.call_tiles(tiles, cx)
         } else {
             let status = &self.tools.signals;
             let value = |used: Option<bool>| {
@@ -450,7 +429,11 @@ impl Bar {
                     "Bluetooth",
                     "\u{e702}",
                     if status.sampled {
-                        format!("{} {}", status.connected, self.tr("connected"))
+                        format!(
+                            "{}  ·  {} LE",
+                            status.connected,
+                            status.ble.map_or_else(|| "—".into(), |n| n.to_string())
+                        )
                     } else {
                         "—".into()
                     },
@@ -478,9 +461,64 @@ impl Bar {
                         .p(px(13.))
                         .min_w_0()
                         .flex_1()
-                        .bg(gradient(0x273149, 0x0b1021))
+                        .rounded(px(18.))
+                        .border_1()
+                        .border_color(rgba((color << 8) | 62))
+                        .bg(gradient(super::motion::blend(BG, color, 0.19), 0x0b1021))
+                        .when(!link.is_empty(), |r| {
+                            r.hover(move |d| d.border_color(rgb(color)))
+                        })
                         .child(crate::art::contours(color, i))
-                        .child(glyph(code).text_size(px(23.)).text_color(rgb(color)))
+                        .child(
+                            row()
+                                .w_full()
+                                .justify_between()
+                                .child(
+                                    row()
+                                        .rounded(px(12.))
+                                        .size(px(38.))
+                                        .justify_center()
+                                        .bg(rgba((color << 8) | 30))
+                                        .child(
+                                            glyph(code).text_size(px(21.)).text_color(rgb(color)),
+                                        ),
+                                )
+                                .when(i == 3, |r| {
+                                    let value = usize::try_from(status.copy.unwrap_or_default())
+                                        .unwrap_or_default()
+                                        .min(100);
+                                    r.child(div().relative().size(px(56.)).child(
+                                        crate::art::source_ring(
+                                            [value, 100 - value, 0],
+                                            [color, LINE, DIM],
+                                        ),
+                                    ))
+                                })
+                                .when(i == 2, |r| {
+                                    r.child(div().relative().size(px(56.)).child(
+                                        crate::art::source_ring(
+                                            [
+                                                status.connected,
+                                                status.ble.unwrap_or(0),
+                                                usize::from(
+                                                    status.connected == 0
+                                                        && status.ble.unwrap_or(0) == 0,
+                                                ),
+                                            ],
+                                            [color, 0x86efd2, LINE],
+                                        ),
+                                    ))
+                                })
+                                .when(i < 2, |r| {
+                                    r.child(div().rounded_full().size(px(10.)).bg(rgb(
+                                        if [status.mic, status.camera][i] == Some(true) {
+                                            color
+                                        } else {
+                                            DIM
+                                        },
+                                    )))
+                                }),
+                        )
                         .child(bold(self.tr(title), 13., TEXT).truncate())
                         .child(label(data, 13., color).truncate())
                         .when(link.is_empty(), |r| r.cursor_default())
