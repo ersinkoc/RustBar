@@ -304,9 +304,35 @@ impl Bar {
         })
         .detach()
     }
+    pub fn review_installed_wasm(&mut self, id: &str) {
+        if self.workspace.store.busy || !plugins::valid_id(id) {
+            return;
+        }
+        let Some(dir) = boards::folder() else { return };
+        let name = format!("{id}.wasm");
+        self.workspace.store.confirm_restore = None;
+        match local(&dir.join(&name)) {
+            Ok(mut review) => {
+                review.existing = true;
+                if self.prefs.store_receipts.get(&name) == Some(&extensions::digest(&review.data)) {
+                    review.source = publisher::OFFICIAL.into();
+                }
+                self.workspace.store.review = Some(review);
+            }
+            Err(e) => self.workspace.gallery_status = Some(e),
+        }
+    }
     pub fn approve_widget(&mut self) -> Result<()> {
         let r = self.workspace.store.review.take().ok_or("Invalid plugin")?;
         let dir = boards::folder().ok_or("Install failed")?;
+        if r.existing
+            && !publisher::matches_file(
+                &dir.join(format!("{}.wasm", r.id)),
+                &extensions::digest(&r.data),
+            )
+        {
+            return Err("Local changes preserved");
+        }
         if !r.existing {
             plugins::save_file(&dir, &r.id, if r.wasm { "wasm" } else { "json" }, &r.data)?;
             let filename = format!("{}.{}", r.id, if r.wasm { "wasm" } else { "json" });

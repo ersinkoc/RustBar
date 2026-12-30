@@ -146,6 +146,21 @@ impl Bar {
             .take(capacity)
             .count()
     }
+    // Pointer and spring updates share one pending request per window.
+    // Always consume the newest target when the compositor is ready.
+    fn request_motion(&mut self, window: &Window, cx: &mut Context<Self>) {
+        if self.tools.motion_pending {
+            return;
+        }
+        self.tools.motion_pending = true;
+        let bar = cx.weak_entity();
+        window.on_next_frame(move |_, cx| {
+            let _ = bar.update(cx, |bar, cx| {
+                bar.tools.motion_pending = false;
+                cx.notify()
+            });
+        });
+    }
     fn lens_button(
         &self,
         item: Stateful<Div>,
@@ -244,16 +259,16 @@ impl Bar {
                     .top(px(lift * zoom))
                     .child(picture),
             )
-            .on_mouse_move(cx.listener(move |s, event: &MouseMoveEvent, _, cx| {
+            .on_mouse_move(cx.listener(move |s, event: &MouseMoveEvent, window, cx| {
                 if s.prefs.motion
                     && s.tools
                         .lens
                         .point(slot, (f32::from(event.position.x) - center.get()) / 46.)
                 {
-                    cx.notify()
+                    s.request_motion(window, cx)
                 }
             }))
-            .on_hover(cx.listener(move |s, over: &bool, _, cx| {
+            .on_hover(cx.listener(move |s, over: &bool, window, cx| {
                 if *over
                     && s.prefs.hover_peek
                     && !s.expanded
@@ -266,7 +281,7 @@ impl Bar {
                         s.tools.hover = None
                     }
                     s.tools.lens.leave(slot);
-                    cx.notify()
+                    s.request_motion(window, cx)
                 }
             }))
     }
@@ -1553,7 +1568,7 @@ impl Render for Bar {
         let moving = self.tools.lens.tick(now, enabled) || light;
 
         if moving {
-            window.request_animation_frame()
+            self.request_motion(window, cx)
         }
 
         let visible = if self.expanded
@@ -1616,12 +1631,12 @@ impl Render for Bar {
         };
         let mut root = col()
             .id("shell-root")
-            .on_mouse_move(cx.listener(move |s, e: &MouseMoveEvent, _, cx| {
+            .on_mouse_move(cx.listener(move |s, e: &MouseMoveEvent, window, cx| {
                 if s.prefs.motion && (!s.expanded || s.tab == 5) {
                     let x = f32::from(e.position.x) - width / 2.;
                     if (s.tools.light.target - x).abs() > 3. {
                         s.tools.light.target = x;
-                        cx.notify()
+                        s.request_motion(window, cx)
                     }
                 }
             }))

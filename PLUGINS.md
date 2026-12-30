@@ -16,9 +16,11 @@ The eight bundled presets work offline. **Refresh themes** fetches the signed of
 
 ## Version history
 
+![Version history and update controls](docs/screenshots/versions.png)
+
 Choose **Plugins → Versions** or launch with `--versions`. Successful verified store updates preserve up to five earlier builds of each managed widget. RustBar records local backup times and identifies builds by SHA-256. **Roll back** requires a second click. Restore verifies both the selected backup and the current installation before replacing the file. Modified installations stay untouched. The replaced build is available for a return to the newer version.
 
-Rollback pauses automatic updates for that widget without reducing the catalog revision floor. Choose **Resume updates** and enable global **Auto-update** to follow signed releases again. Restored WebAssembly builds require fresh approval. Manual imports, SDK builds and installations from unsigned repositories have no automatic version history. Missing backups cannot be reconstructed. Backups are stored under the local plugin directory in `.versions`.
+Rollback pauses automatic updates for that widget without reducing the catalog revision floor. Choose **Resume updates** and enable global **Auto-update** to follow signed releases again. Restored WebAssembly builds require fresh approval. Select **Review permissions** on the Versions page to review the restored build before granting access. Manual imports, SDK builds and installations from unsigned repositories have no automatic version history. Missing backups cannot be reconstructed. Backups are stored under the local plugin directory in `.versions`.
 
 ## Online store
 

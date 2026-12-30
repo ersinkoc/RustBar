@@ -53,6 +53,12 @@ impl Bar {
             };
             let file = name.clone();
             let held = self.prefs.held_widgets.contains(name);
+            let approval = name
+                .strip_suffix(".wasm")
+                .filter(|id| {
+                    self.prefs.wasm_grants.get(&crate::extensions::key(id)) != Some(digest)
+                })
+                .map(str::to_owned);
             let mut item = card()
                 .relative()
                 .overflow_hidden()
@@ -84,12 +90,33 @@ impl Bar {
                             12.,
                             b,
                         ))
+                        .when_some(approval, |r, id| {
+                            r.child(
+                                button(("review-installed", i))
+                                    .px(px(12.))
+                                    .h(px(30.))
+                                    .rounded_full()
+                                    .gap(px(7.))
+                                    .bg(rgb(a))
+                                    .child(glyph("\u{e72e}").text_color(rgb(BG)))
+                                    .child(bold(self.tr("Review permissions"), 12., BG))
+                                    .on_click(cx.listener(move |bar, _, _, cx| {
+                                        bar.review_installed_wasm(&id);
+                                        cx.notify()
+                                    })),
+                            )
+                        })
                         .child(
                             button(("hold", i))
                                 .px(px(12.))
                                 .h(px(30.))
                                 .rounded_full()
-                                .bg(rgba(0xffffff16))
+                                .gap(px(6.))
+                                .bg(rgba(if held { 0xffb87431 } else { 0xffffff16 }))
+                                .child(
+                                    glyph(if held { "\u{e768}" } else { "\u{e769}" })
+                                        .text_color(rgb(if held { 0xffca91 } else { b })),
+                                )
                                 .child(label(
                                     self.tr(if held {
                                         "Resume updates"
@@ -138,7 +165,9 @@ impl Bar {
                             .gap(px(12.))
                             .h(px(50.))
                             .rounded(px(12.))
-                            .bg(rgba(0x070b1a69))
+                            .border_1()
+                            .border_color(rgba(if pending { 0xffb482ad } else { 0xffffff0f }))
+                            .bg(rgba(if pending { 0x71382870 } else { 0x070b1a86 }))
                             .px(px(13.))
                             .child(
                                 row()

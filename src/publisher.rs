@@ -314,6 +314,64 @@ mod tests {
     use super::*;
     const CATALOG: &[u8] = include_bytes!("../examples/catalog.json");
     #[test]
+    #[ignore = "Creates seven local widget builds in a new disposable profile for the packaged UI"]
+    fn history_fixture() {
+        let dir = crate::boards::folder().unwrap();
+        let marker =
+            std::env::var("RUSTBAR_HISTORY_FIXTURE").expect("Use scripts/test-history.ps1");
+        assert_eq!(dir, Path::new(&marker).join("RustBar/plugins"));
+        assert!(
+            Path::new(&marker)
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with("RustBar-History-")
+        );
+        assert!(!dir.exists());
+        std::fs::create_dir_all(&dir).unwrap();
+        let name = "headroom.wasm";
+        let key = extensions::key("headroom");
+        let mut prefs = crate::settings::Settings {
+            motion: false,
+            ..Default::default()
+        };
+        let mut hashes = Vec::new();
+        for revision in 0..=6u8 {
+            let mut data = include_bytes!("../examples/plugins/headroom.wasm").to_vec();
+            // The custom section changes the digest without changing any guest instructions.
+            data.extend([0, 3, 1, b'v', revision]);
+            let digest = extensions::digest(&data);
+            hashes.push(digest.clone());
+            if revision == 0 {
+                std::fs::write(dir.join(name), &data).unwrap();
+                prefs.store_receipts.insert(name.into(), digest.clone());
+            } else {
+                let index = Index {
+                    publisher: OFFICIAL.into(),
+                    revision: revision.into(),
+                    files: Receipts::from([(name.into(), digest.clone())]),
+                };
+                let updates = apply(&dir, &index, &prefs.store_receipts, |_| Ok(data.clone()));
+                assert_eq!(updates.installed.get(name), Some(&digest));
+                prefs.record_widget(Some(&dir), name.into(), digest.clone());
+                assert!(!prefs.wasm_grants.contains_key(&key));
+            }
+            prefs.disabled_plugins.retain(|v| v != &key);
+            prefs.wasm_grants.insert(key.clone(), digest);
+            prefs.save().unwrap();
+        }
+        assert_eq!(
+            prefs.versions[name],
+            hashes[1..6].iter().rev().cloned().collect::<Vec<_>>()
+        );
+        assert!(!archive_path(&dir, name, &hashes[0]).unwrap().exists());
+        std::fs::write(
+            Path::new(&marker).join("fixture.json"),
+            serde_json::to_vec(&hashes).unwrap(),
+        )
+        .unwrap();
+    }
+    #[test]
     fn rejects_tampering_and_rollback() {
         let index = verify(CATALOG, 0).unwrap();
         assert!(verify(CATALOG, index.revision + 1).is_err());

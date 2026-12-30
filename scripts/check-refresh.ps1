@@ -1,0 +1,107 @@
+# This probe does not change Windows settings.
+param([string]$Binary='target/rustbar-visual.exe')
+$ErrorActionPreference='Stop'
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -TypeDefinition @"
+using System;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+public static class NativeRate {
+ [StructLayout(LayoutKind.Explicit,Size=220)]
+ public struct Mode {
+    [FieldOffset(68)] public ushort size;
+    [FieldOffset(72)] public uint fields;
+    [FieldOffset(76)] public int x;
+    [FieldOffset(80)] public int y;
+    [FieldOffset(168)] public int bits;
+    [FieldOffset(172)] public int width;
+    [FieldOffset(176)] public int height;
+    [FieldOffset(180)] public int flags;
+    [FieldOffset(184)] public int hz;
+ }
+ [StructLayout(LayoutKind.Sequential)] struct Rect {public int left,top,right,bottom;}
+ [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)]
+ struct Adapter {
+    [MarshalAs(UnmanagedType.ByValTStr,SizeConst=32)] public string name;
+    public uint handle,low,high,source;
+ }
+ [StructLayout(LayoutKind.Sequential)] struct Blank {public uint adapter,device,source;}
+ [DllImport("gdi32.dll")] static extern int D3DKMTOpenAdapterFromGdiDisplayName(ref Adapter a);
+ [DllImport("gdi32.dll")] static extern int D3DKMTWaitForVerticalBlankEvent(ref Blank wait);
+ [DllImport("gdi32.dll")] static extern int D3DKMTCloseAdapter(ref uint h);
+ [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h,out Rect r);
+ [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern bool EnumDisplaySettingsExW(string device,int mode,ref Mode m,uint flags);
+
+ public static Mode Read(string name){
+    Mode m=new Mode{size=220};
+    if(!EnumDisplaySettingsExW(name,-1,ref m,0))throw new Exception("No display");
+    return m;
+ }
+ public static bool OnDisplay(IntPtr h,Mode m){
+    IntPtr old=SetThreadDpiAwarenessContext(new IntPtr(-4));
+    try{Rect r; return GetWindowRect(h,out r)&&r.left>=m.x&&r.right<=m.x+m.width&&r.top>=m.y&&r.bottom<=m.y+m.height;}
+    finally{SetThreadDpiAwarenessContext(old);}
+ }
+ public static double[] Sample(string name){
+    var a=new Adapter{name=name};
+    if(D3DKMTOpenAdapterFromGdiDisplayName(ref a)!=0)throw new Exception("No monitor adapter");
+    try {
+      var wait=new Blank{adapter=a.handle,source=a.source};
+      var t=Stopwatch.StartNew(); double last=0;
+      var ms=new double[120];
+      for(int i=-1;i<ms.Length;i++){
+        if(D3DKMTWaitForVerticalBlankEvent(ref wait)!=0)throw new Exception("VBlank unavailable");
+        double now=t.Elapsed.TotalMilliseconds;
+        if(i>=0) ms[i]=now-last;
+        last=now;
+      }
+      return ms;
+    }finally{D3DKMTCloseAdapter(ref a.handle);}
+ }
+}
+"@
+$screens=[Windows.Forms.Screen]::AllScreens
+if($screens.Count -ne 2){throw 'Use two displays with the secondary set to 120 Hz'}
+$screen=$screens|Where-Object {!$_.Primary}
+$name=$screen.DeviceName
+$before=[NativeRate]::Read($name)
+if($before.hz -ne 120){throw 'This read-only test needs a 120 Hz secondary display'}
+$exe=(Resolve-Path $Binary).Path
+if(Get-Process rustbar,([IO.Path]::GetFileNameWithoutExtension($exe)) -ErrorAction SilentlyContinue){throw 'Close the existing dock before this test'}
+$dir=Join-Path $PWD ('target/native-'+[Guid]::NewGuid().ToString('N'))
+$previousProfile=$env:LOCALAPPDATA
+$previousTrace=$env:RUSTBAR_TRACE
+$child=$null
+try{
+$env:LOCALAPPDATA="$dir/profile"
+$env:RUSTBAR_TRACE=$dir
+New-Item -ItemType Directory -Force "$env:LOCALAPPDATA/RustBar"|Out-Null
+$pins=@('explorer.exe','System32/cmd.exe','System32/notepad.exe','System32/Taskmgr.exe','System32/mstsc.exe','System32/charmap.exe')|ForEach-Object {(Get-Item (Join-Path $env:SystemRoot $_)).FullName}
+@{language=0;screen=1;motion=$true;pins=$pins}|ConvertTo-Json|Set-Content "$env:LOCALAPPDATA/RustBar/settings.json"
+    $child=Start-Process $exe -ArgumentList '--standalone','--no-downloads','--no-audio','--bottom','--show-dock','--bench-native' -WindowStyle Hidden -PassThru -RedirectStandardError "$dir/error.log"
+    for($i=0;$i -lt 35;$i++){
+        Start-Sleep -Milliseconds 50
+        $child.Refresh()
+        if($child.MainWindowHandle -and [NativeRate]::OnDisplay($child.MainWindowHandle,$before)){break}
+    }
+    if(![NativeRate]::OnDisplay($child.MainWindowHandle,$before)){throw 'Window outside approved display'}
+
+    Start-Sleep -Milliseconds 650
+    $during=[NativeRate]::Read($name)
+    if($during.hz -ne 120 -or $during.width -ne $before.width -or $during.height -ne $before.height){throw 'Unsupported live configuration'}
+    "Confirmed $($during.width)x$($during.height) at $($during.hz) Hz"
+    $samples=[NativeRate]::Sample($name)
+    $samples|ConvertTo-Json|Set-Content "$dir/blank.json"
+    if(![NativeRate]::OnDisplay($child.MainWindowHandle,$during)){throw 'Window relocated'}
+    if(!$child.WaitForExit(22000) -or $child.ExitCode){throw 'Native callback run failed'}
+}finally{
+    $env:LOCALAPPDATA=$previousProfile
+    $env:RUSTBAR_TRACE=$previousTrace
+    if($child -and !$child.HasExited){
+        [void]$child.CloseMainWindow()
+        if(!$child.WaitForExit(4000)){$child.Kill()}
+    }
+}
+if(!(Test-Path "$dir/native.csv")){throw 'Missing callback trace. Use a visual-tests binary'}
+Write-Output "Recorded callback intervals and vertical blank waits in $dir"

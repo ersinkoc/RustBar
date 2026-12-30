@@ -16,7 +16,7 @@ try {
     $dest=Join-Path $root 'target/previews'
     New-Item -ItemType Directory -Force $dest|Out-Null
     $checks=@{}
-    foreach($scene in 'reentry','home','remove','denied','disabled','missing','unsupported','themes','media','commands','wallpaper','strip','island'){
+    foreach($scene in 'reentry','home','remove','denied','disabled','missing','unsupported','themes','versions','media','commands','wallpaper','strip','island'){
         $env:LOCALAPPDATA=Join-Path $env:TEMP ("RustBar-Preview-"+[guid]::NewGuid().ToString("N"))
         $plugins=Join-Path $env:LOCALAPPDATA 'RustBar/plugins'
         New-Item -ItemType Directory -Force $plugins|Out-Null
@@ -28,6 +28,16 @@ try {
             tasks=@('Review the new layout','Check notification filters','Publish local data')
             wasm_grants=@{'plugin/wasm:headroom'=$catalog.'headroom.wasm'}
             versions=@{'headroom.wasm'=@($catalog.'load-meter.wasm',$catalog.'peak-load.wasm')}
+        }
+        if ($scene -eq 'versions'){
+            $hashes=@($catalog.'load-meter.wasm',$catalog.'peak-load.wasm',$catalog.'rustbar-power.json',$catalog.'rustbar-cpu.json',$catalog.'rustbar-memory.json')
+            $prefs.store_receipts=@{'headroom.wasm'=$catalog.'headroom.wasm'}
+            $prefs.versions=@{'headroom.wasm'=$hashes}
+            $prefs.held_widgets=@('headroom.wasm')
+            $prefs.disabled_plugins=@('plugin/wasm:headroom')
+            $prefs.wasm_grants=@{}
+            $prefs.archive_dates=@{}
+            foreach($i in 0..4){$prefs.archive_dates["headroom.wasm/$($hashes[$i])"]="2026-12-$([int](29-$i))  14:15"}
         }
         if ($scene -eq 'wallpaper'){
             $prefs.motion=$false
@@ -41,6 +51,7 @@ try {
         else {
             $options+='--visual-test'
             if($mode -eq 'remove'){$options+=@('--plugins','--remove-preview');$pic='gallery'}
+            elseif($mode -eq 'versions'){$options+='--versions';$pic='gallery'}
             elseif($mode -eq 'themes'){$options+='--themes';$pic='gallery'}
             elseif($mode -eq 'media'){$options+=@('--media','--visual-media');$pic='media'}
             elseif($mode -eq 'commands'){$options+='--commands';$pic='commands'}

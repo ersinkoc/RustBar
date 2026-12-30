@@ -322,11 +322,12 @@ impl Bar {
         let mut body = row().relative().size_full().gap(px(15.));
         if matches!(
             page,
-            Activity::Downloads | Activity::Power | Activity::Agents
+            Activity::Downloads | Activity::Power | Activity::Agents | Activity::Focus
         ) {
             let index = match page {
                 Activity::Downloads => 2,
                 Activity::Power => 3,
+                Activity::Focus => 1,
                 _ => 0,
             };
             body = body
@@ -471,7 +472,22 @@ impl Bar {
                     .child(
                         col()
                             .flex_1()
-                            .child(bold(self.timer(), 36., TEXT).font_family("Cascadia Mono"))
+                            .gap(px(5.))
+                            .child(bold(self.timer(), 39., TEXT).font_family("Cascadia Mono"))
+                            .child(
+                                div()
+                                    .w(px(150.))
+                                    .h(px(3.))
+                                    .rounded_full()
+                                    .bg(rgba(0xffffff29))
+                                    .child(
+                                        div()
+                                            .h_full()
+                                            .rounded_full()
+                                            .w(relative(progress.clamp(0., 1.)))
+                                            .bg(gradient(ink, 0xff89ac)),
+                                    ),
+                            )
                             .child(label(
                                 format!(
                                     "{} min   ·   {}",
@@ -491,7 +507,7 @@ impl Bar {
                         button("island-focus-reset")
                             .size(px(36.))
                             .rounded_full()
-                            .bg(rgba(0xffffff10))
+                            .bg(rgba(0x0b1021ca))
                             .child(glyph("\u{e777}"))
                             .on_click(cx.listener(|s, _, _, cx| {
                                 s.focus = Focus::Ready;

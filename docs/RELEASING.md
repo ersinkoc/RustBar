@@ -34,6 +34,10 @@ After packaging, `python scripts/measure-isolated.py --mode transparency` checks
 
 ### Timing and recovery checks
 
+Run `python scripts/measure-isolated.py --mode history` after packaging. This opens Versions on a private desktop, exercises six local managed updates and checks the five-backup limit, rollback, update controls and fresh approval after restart.
+
+Run `./scripts/compare-island.ps1 -Pacing -Before <0.3.6.exe> -After <0.3.7.exe>` with visual builds to reproduce the [forced workload](PACING.md). For [native callbacks](NATIVE.md), use a two-monitor setup with the secondary already running at 120 Hz. Close the dock and run `./scripts/check-refresh.ps1 -Binary target/rustbar-visual.exe`. The probe leaves display settings unchanged and writes samples under the printed output directory. Hosted CI only replays recorded measurements.
+
 Use `./scripts/compare-island.ps1 -Timing -Before <0.3.5.exe> -After <0.3.6.exe>` with two **visual-tests** builds. Keep other docks closed. This runs the paired six-pin test plus a separate 60 Hz check. See [frame timing](TIMING.md) for what the counters measure. A scheduled draw is not evidence that a display presented it.
 
 The following Windows checks use disposable fixtures. The meeting test launches two local forms and never opens a conferencing service. The layout test uses hidden windows for the same executable and supplies the monitor inventory directly.

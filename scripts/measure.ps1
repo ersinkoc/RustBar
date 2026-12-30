@@ -31,6 +31,7 @@ try {
         $info|ConvertTo-Json -Depth 4|Set-Content "$env:RUSTBAR_TRACE/machine.json"
         $options=@('--standalone','--no-downloads','--no-audio','--bottom','--orbit')
         if ($case -eq 'motion') {$options+='--bench-motion'} else {$options+='--bench-idle'}
+        if ($case -eq 'motion' -and $env:RUSTBAR_POOL_CLOCK -eq '1') {$options+='--pool-clock'}
         if ($case -eq 'motion' -and $env:RUSTBAR_HZ -eq '60') {$options+='--bench-60'}
         if ($case -eq 'hidden') {$options+='--auto-hide'} else {$options+='--show-dock'}
         $output=if ($case -eq 'motion') {'motion.csv'} else {'idle.csv'}

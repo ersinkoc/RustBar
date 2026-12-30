@@ -1984,6 +1984,10 @@ fn main() {
                 window_background: prefs.appearance(),
                 kind: WindowKind::PopUp,
                 focus: false,
+                // A dock intentionally leaves focus on the foreground app.
+                // Let its requested frames follow the compositor while retaining
+                // GPUI's low-power and thermal limits. Idle windows stay demand-driven.
+                inactive_frame_interval: None,
                 is_resizable: false,
                 is_movable: false,
                 ..Default::default()

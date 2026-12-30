@@ -65,26 +65,20 @@ pub fn dial(progress: f32, accent: u32) -> impl IntoElement {
         |_, _, _| (),
         move |bounds, _, window, _| {
             let center = bounds.center();
+            let progress = progress.clamp(0., 1.);
+            let mut ticks = [2.6, 1.4, 2.6, 1.4].map(|size| PathBuilder::stroke(px(size)));
             for n in 0..60 {
-                let theta = (n as f32 / 60. - 0.25) * std::f32::consts::TAU;
-                let position = |r: f32| center + point(px(theta.cos() * r), px(theta.sin() * r));
-                let mut tick = PathBuilder::stroke(px(if n % 5 == 0 { 2.6 } else { 1.4 }));
-                tick.move_to(position(if n % 5 == 0 { 33. } else { 37. }));
-                tick.line_to(position(41.));
+                let (sin, cos) = (n as f32 * std::f32::consts::TAU / 60.).sin_cos();
+                let at = |r| center + point(px(sin * r), px(-cos * r));
+                let major = n % 5 == 0;
+                let tick =
+                    &mut ticks[usize::from(!major) + 2 * usize::from(n as f32 >= progress * 60.)];
+                tick.move_to(at(if major { 33. } else { 37. }));
+                tick.line_to(at(41.));
+            }
+            for (tick, alpha) in ticks.into_iter().zip([255, 235, 160, 70]) {
                 if let Ok(path) = tick.build() {
-                    window.paint_path(
-                        path,
-                        rgba(
-                            (accent << 8)
-                                | if n as f32 <= progress * 60. {
-                                    255
-                                } else if n % 5 == 0 {
-                                    160
-                                } else {
-                                    70
-                                },
-                        ),
-                    )
+                    window.paint_path(path, rgba((accent << 8) | alpha))
                 }
             }
             let mut ring = PathBuilder::stroke(px(2.5));

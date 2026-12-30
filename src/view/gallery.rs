@@ -348,26 +348,7 @@ impl Bar {
                                 .on_click(cx.listener(move |s, _, _, cx| {
                                     if let Some(id) = toggle.strip_prefix("plugin/wasm:") {
                                         if off {
-                                            if let Some(dir) = boards::folder() {
-                                                match crate::store::local(
-                                                    &dir.join(format!("{id}.wasm")),
-                                                ) {
-                                                    Ok(mut r) => {
-                                                        r.existing = true;
-                                                        let name = format!("{id}.wasm");
-                                                        if s.prefs.store_receipts.get(&name)
-                                                            == Some(&crate::extensions::digest(
-                                                                &r.data,
-                                                            ))
-                                                        {
-                                                            r.source =
-                                                                crate::publisher::OFFICIAL.into();
-                                                        }
-                                                        s.workspace.store.review = Some(r)
-                                                    }
-                                                    Err(e) => s.workspace.gallery_status = Some(e),
-                                                }
-                                            }
+                                            s.review_installed_wasm(id);
                                             cx.notify();
                                             return;
                                         }

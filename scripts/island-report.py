@@ -7,7 +7,8 @@ import math
 import statistics
 import sys
 
-timing = "--timing" in sys.argv
+pacing = "--pacing" in sys.argv
+timing = "--timing" in sys.argv or pacing
 dock = "--dock" in sys.argv or timing
 project = Path(__file__).resolve().parents[1]
 folder = project / "docs" / "benchmarks" / ("dock-0.3.5" if dock else "island-0.3.4")
@@ -16,6 +17,10 @@ versions = ("0.3.4", "0.3.5") if dock else ("0.3.3", "0.3.4")
 if timing:
     folder = folder.parent / "timing-0.3.6"
     versions = ("0.3.5", "0.3.6")
+if pacing:
+    folder = folder.parent / "pacing-0.3.7"
+    versions = ("0.3.6", "0.3.7")
+prefix = "pacing-" if pacing else "timing-" if timing else "dock-" if dock else ""
 scenes = ("Dock magnification", "Island expansion", "Island page changes")
 
 
@@ -24,7 +29,7 @@ def collect():
     machine = None
     for label, version in zip(labels, versions):
         for run in range(1, 4):
-            path = project / "target" / (("timing-" if timing else "dock-" if dock else "") + f"{label}-{run}")
+            path = project / "target" / (prefix + f"{label}-{run}")
             meta = json.loads(path.with_suffix(".json").read_text(encoding="utf-8-sig"))
             started = meta.pop("time")
             build = meta.pop("build")
@@ -42,12 +47,19 @@ def collect():
                 sessions[-1]["wake"] = [int(row["wake_ns"]) for row in rows]
     data = dict(machine=machine, sessions=sessions)
     if timing:
-        meta = json.loads((project / "target/timing-60.json").read_text(encoding="utf-8-sig"))
+        meta = json.loads((project / f"target/{prefix}60.json").read_text(encoding="utf-8-sig"))
         if meta["build"] != sessions[-1]["build"] or meta["pins"] != 6:
             raise ValueError("The 60 Hz control must use the same release candidate")
-        with (project / "target/timing-60.csv").open(encoding="utf-8-sig") as file:
+        with (project / f"target/{prefix}60.csv").open(encoding="utf-8-sig") as file:
             data["control"] = [[int(row[k]) for k in ("phase", "slot", "start_ns", "draw_ns", "wake_ns")]
                                for row in csv.DictReader(file)]
+    if pacing:
+        meta = json.loads((project / "target/pacing-pool.json").read_text(encoding="utf-8-sig"))
+        if meta["build"] != sessions[-1]["build"] or meta["pins"] != 6:
+            raise ValueError("Pool control binary or fixture mismatch")
+        with (project / "target/pacing-pool.csv").open(encoding="utf-8-sig") as file:
+            data["pool"] = [[int(row[k]) for k in ("phase", "slot", "start_ns", "draw_ns", "wake_ns")]
+                            for row in csv.DictReader(file)]
     return data
 
 
@@ -71,7 +83,7 @@ record = "--record" in sys.argv
 archive = folder / "traces.json.gz"
 data = collect() if record else json.loads(gzip.decompress(archive.read_bytes()))
 machine = data["machine"]
-print("# Frame timing · 0.3.6\n" if timing else "# Dock magnification · 0.3.5\n" if dock else "# Activity Island performance · 0.3.4\n")
+print("# Frame pacing · 0.3.7\n" if pacing else "# Frame timing · 0.3.6\n" if timing else "# Dock magnification · 0.3.5\n" if dock else "# Activity Island performance · 0.3.4\n")
 if dock:
     print("Both versions used the same six Windows app pins. No pinned app was launched.\n")
 print(f"Windows {machine['os']} · {machine['cpu'].strip()} · {machine['gpu']['Name']} · "
@@ -113,10 +125,10 @@ counts draws that consumed over 8.33 ms on their own.
             print(f"| {name} | {version} | {p95:.3f} | {p99:.3f} | "
                   f"{sum(x >= 1000 / 120 for x in delays)} | {sum(d > 1000 / 120 for _, d in samples)} |")
     if "control" in data:
-        print("""
+        print(f"""
 ## Worker wake and foreground dispatch
 
-Only 0.3.6 records the instant the background wait returns. The first column
+{"The 0.3.7 measurements record when the dedicated clock woke." if pacing else "Only 0.3.6 records the instant the background wait returns."} The first column
 includes time spent waiting for a worker or for a previous slot to finish.
 The second captures the delay between that timestamp and the UI callback.
 Both show the 99th percentile at 120 Hz. The final column is a separate
@@ -149,15 +161,39 @@ deadline. The control is excluded from all 120 Hz totals.
         print(f"""
 ## Interpretation
 
-At the 120 Hz target, 0.3.5 missed {totals[0]} deadlines and 0.3.6 missed
-{totals[1]} out of 4,320. Of the late draws on 0.3.6, the worker returned after
+At the 120 Hz target, {versions[0]} missed {totals[0]} deadlines and {versions[1]} missed
+{totals[1]} out of 4,320. Of the late draws on {versions[1]}, the worker returned after
 the deadline in {sum(w for w, _ in missed)} cases. In {sum(u and not w for w, u in missed)}
 more cases the deadline passed before the UI callback started. A late start
 does not identify the cause of the delay. Host load, Windows scheduling and
 the synthetic benchmark itself can contribute. Repeat on an idle machine
 with a native 120 Hz display before drawing conclusions about presentation.
 """)
-    print("""
+    if pacing:
+        print("""
+## Clock control
+
+The shipping app uses GPUI display callbacks. The forced workload in the
+visual build used a pool task per slot on 0.3.6 and a dedicated deadline
+worker on 0.3.7. The change in missed deadlines includes both application
+and measurement changes. A separate 0.3.7 run restores the earlier pool
+timer on the same binary. It is excluded from all paired totals.
+
+| Original pool clock on 0.3.7 | Median ms | p95 ms | Misses / 480 |
+| --- | ---: | ---: | ---: |""")
+        for phase,name in enumerate(scenes):
+            mid, p95, skip, late = summarize([dict(frames=[row[:4] for row in data["pool"]])], phase)
+            print(f"| {name} | {mid:.3f} | {p95:.3f} | {skip+late} |")
+        print("""
+## Reproduction
+
+Run `python scripts/island-report.py --pacing` to replay the [raw trace](benchmarks/pacing-0.3.7/traces.json.gz).
+To replace it, build both versions with `cargo build --release --locked --features visual-tests`
+and run `./scripts/compare-island.ps1 -Pacing -Before <0.3.6.exe> -After <0.3.7.exe>`.
+This is a CPU scheduling test. It does not record physical scanout or GPU presentation.
+""")
+    else:
+        print("""
 ## Reproduction
 
 Run `python scripts/island-report.py --timing` to replay the [raw trace](benchmarks/timing-0.3.6/traces.json.gz).

@@ -71,9 +71,11 @@ On displays with at least 850 logical pixels of dock space, RustBar uses three r
 
 ![Focus countdown with two transfers and two sample agent sessions](docs/screenshots/island-focus.png)
 
-[Watch the transparent Island animation](docs/screenshots/island-motion.webp) · [Frame timing](docs/TIMING.md) · [Earlier dock comparison](docs/DOCK.md)
+[Watch the transparent Island animation](docs/screenshots/island-motion.webp) · [Native 120 Hz results](docs/NATIVE.md) · [Scheduling traces](docs/PACING.md) · [Earlier dock comparison](docs/DOCK.md)
 
 In floating mode, Windows clips the area outside the Island and the gaps between the three dock sections. Clicks in those gaps reach the desktop or window behind RustBar. The panel and controls keep their own colors. The English PNG previews and animated WebP preserve the transparent areas, so a viewer's background can show through.
+
+RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. We measured 17 intervals longer than 12.5 ms in 12 seconds. These measurements track callbacks, not GPU presentation.
 
 The compact view and expanded deck share a window surface. Only the visible panel and dock receive clicks. Drag the grip to resize. Power and download progress use segmented meters, with an independent animation for charging. Turn off **Motion** to keep the readouts without the moving highlights. See the [0.3.4 timing comparison](docs/ISLAND.md).
 

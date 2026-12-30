@@ -1,33 +1,33 @@
 # RustBar roadmap
 
-This checklist tracks the Windows 11 desktop experience in the shared working tree. The baseline is **0.3.6**. See [release automation](docs/RELEASING.md) and the [English screenshots](README.md). Publication of a catalog does not establish that the matching application build has shipped.
+This checklist tracks the Windows 11 desktop experience in the shared working tree. The baseline is **0.3.7**. See [release automation](docs/RELEASING.md) and the [English screenshots](README.md). Publication of a catalog does not establish that the matching application build has shipped.
 
 ## Progress
 
 <!-- progress:start -->
-**77 completed · 34 open · 111 tracked**
+**79 completed · 33 open · 112 tracked**
 
 | Area | Done | Next | Verify | Blocked | Later | Research | Open |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| [Dock and motion](#dock-and-motion) | 11 | 1 | 0 | 0 | 1 | 0 | 2 |
+| [Dock and motion](#dock-and-motion) | 12 | 1 | 0 | 0 | 1 | 0 | 2 |
 | [Windows and virtual desktops](#windows-and-virtual-desktops) | 10 | 0 | 2 | 1 | 1 | 0 | 4 |
 | [System tray](#system-tray) | 7 | 0 | 2 | 0 | 1 | 1 | 4 |
 | [Activity Island and devices](#activity-island-and-devices) | 8 | 0 | 1 | 2 | 1 | 0 | 4 |
 | [Meetings](#meetings) | 6 | 0 | 0 | 3 | 0 | 0 | 3 |
 | [Notification center](#notification-center) | 7 | 0 | 0 | 3 | 0 | 0 | 3 |
 | [Boards and daily tools](#boards-and-daily-tools) | 6 | 0 | 0 | 0 | 1 | 0 | 1 |
-| [Extensions and themes](#extensions-and-themes) | 10 | 0 | 1 | 0 | 1 | 1 | 3 |
+| [Extensions and themes](#extensions-and-themes) | 11 | 0 | 0 | 0 | 1 | 1 | 2 |
 | [Developer tools and agents](#developer-tools-and-agents) | 3 | 0 | 1 | 0 | 4 | 1 | 6 |
 | [Reliability and distribution](#reliability-and-distribution) | 9 | 0 | 0 | 1 | 3 | 0 | 4 |
-| **Total** | 77 | 1 | 7 | 10 | 13 | 3 | 34 |
+| **Total** | 79 | 1 | 6 | 10 | 13 | 3 | 33 |
 <!-- progress:end -->
 
 The table counts individual outcomes. A hardware check and a new installer each count once, so the totals measure scope rather than hours or release readiness. The proposed order below carries no deadline or version commitment.
 
 ## What to do next
 
-1. **Track timing outliers.** Inspect [frame start delays](docs/TIMING.md) and repeat the six-pin workload on an idle native 120 Hz machine.
-2. **Verify extension history.** Exercise EXT-10 on a disposable profile with six consecutive managed updates and a rollback.
+1. **Investigate delayed frames.** Compare [native callback intervals](docs/NATIVE.md) with GPU presentation events. Repeat the [forced workload](docs/PACING.md) under controlled load.
+2. **Check narrow dashboards.** Verify search, editing and close controls at the three scales listed in VIS-09.
 3. **Verify monitor behavior.** Use WIN-09 to confirm the tested display mapping with real disconnects and changing primary displays.
 4. **Resume live notification checks.** Start NTF-07 on a profile with notifications enabled before testing private chats. Keep live calls, personal messages and physical devices out of unattended tests.
 
@@ -54,7 +54,8 @@ The table counts individual outcomes. A hardware check and a new installer each 
 - [x] **VIS-10** Reuse the native Island surface during expansion, batch decorative paths and verify the click-through area at five DPI scales. See the [before/after trace](docs/ISLAND.md) and `desktop::island_region`.
 - [x] **VIS-11** Preserve transparent gaps in Island screenshots and recordings. The [English animation](docs/screenshots/island-motion.webp) passed pixel checks on 192 frames. The native region and PNG probes cover the exterior and dock gaps.
 - [x] **VIS-12** Separate worker wake delay, foreground dispatch and draw time. Move display enumeration to the background, reuse tray counts and share Island textures. The [60 Hz control](docs/TIMING.md) completed 1,440 scheduled draws with no misses.
-- [ ] **VIS-13** @Next Reduce 120 Hz deadline misses and verify presentation on a native high-refresh display. In the 0.3.6 six-pin comparison, 15 of 4,320 slots missed their deadlines versus 9 in 0.3.5. No individual draw exceeded 8.33 ms. The timer resolution experiment was reverted.
+- [ ] **VIS-13** @Next Reduce late frames and verify GPU presentation. The [six-pin comparison](docs/PACING.md) recorded 25 missed deadlines in 4,320 forced slots on 0.3.7 versus 20 on 0.3.6. The native run had 17 callback intervals above 12.5 ms. Correlate with presentation events before closing this item.
+- [x] **VIS-14** Remove the inactive window cap and measure dock and Island callbacks on a [4K 120 Hz secondary display](docs/NATIVE.md). The callback rate rose from 29.75 to 119.25 per second. Vertical blank waits had a median interval of 8.333 ms. The display returned to 60 Hz.
 - [ ] **VIS-09** @Later Add responsive controls for dashboard widths below 1100 logical pixels. Verify that search, edit and close actions remain reachable at 100%, 150% and 200% scaling.
 
 ### Windows and virtual desktops
@@ -123,7 +124,7 @@ The table counts individual outcomes. A hardware check and a new installer each 
 - [x] **NTF-04** Verify four real local Windows alerts, refuse a stale dismissal, remove only the selected alert and confirm three remained.
 - [x] **NTF-05** Match a direct reply to a current Windows snapshot and a unique visible card. Reject replacements, duplicates and mismatched recipients in `direct_reply_rejects_replaced_or_ambiguous_alerts`.
 - [x] **NTF-06** Provide separate WhatsApp and Telegram self-chat checks with an exact marker, a timeout and a review step. Discovery never sends a message.
-- [ ] **NTF-07** @Blocked Repeat the final direct-reply flow with Windows notifications enabled. Run `packaging/test-toast.ps1` with the panel initially closed and with `-KeepCenterOpen`. Require the local callback in both cases. Earlier runs passed before the last refactor. The final run returned `DisabledForUser`. The 0.3.6 preflight still reported `ToastEnabled=0`.
+- [ ] **NTF-07** @Blocked Repeat the final direct-reply flow with Windows notifications enabled. Run `packaging/test-toast.ps1` with the panel initially closed and with `-KeepCenterOpen`. Require the local callback in both cases. Earlier runs passed before the last refactor. The final run returned `DisabledForUser`. The 0.3.7 preflight still reported `ToastEnabled=0`.
 - [ ] **NTF-08** @Blocked Verify a unique WhatsApp self-chat notification containing `RustBar test`. Confirm the recipient, send only the approved test reply and verify receipt in that chat.
 - [ ] **NTF-09** @Blocked Repeat the recipient and delivery check for Telegram Saved Messages. The last live checks for both messengers found zero matching Windows cards.
 - [x] **NTF-10** Show a distinct in-product explanation for denied listener access, disabled Windows notifications, an absent card and an unsupported reply field. Verify each failure path without changing Windows settings. `distinct_notification_diagnostics` plus four isolated GPUI previews. No account or system settings changed.
@@ -149,7 +150,7 @@ The table counts individual outcomes. A hardware check and a new installer each 
 - [x] **EXT-07** Publish the [signed theme catalog](https://github.com/ersinkoc/RustBar/commit/815dc0b) with eight presets. Verify the online signature, tamper rejection and revision floor.
 - [x] **EXT-08** Preview, favorite, search, apply and undo themes. Test restoration after a settings round trip, including the previous wallpaper path.
 - [x] **EXT-09** Recover from interruption between writing a backup, replacing a widget and saving its receipt. Inject failures at each step and verify a consistent restart. `restart_at_widget_commit_boundaries` covers backup, journal, replacement, receipt and subsequent local edits.
-- [ ] **EXT-10** @Verify Exercise rollback through the packaged UI across six successive updates. Check pruning, pause and resume, restart persistence and fresh WebAssembly approval.
+- [x] **EXT-10** Verified the packaged Versions screen with `python scripts/measure-isolated.py --mode history`. Six managed updates from local test fixtures retained five backups. Confirmed rollback, update pause and resume, grant revocation, fresh WebAssembly approval and persistence across restart.
 - [x] **EXT-11** Add uninstall with a list of affected boards, pins, approvals and backups. Preserve unrelated files and offer a choice about keeping backups. `removal_checks_impact_and_preserves_neighbors` covers both backup choices, changed files and failed preference writes. Checked the GPUI review screen.
 - [ ] **EXT-12** @Later Add store detail pages with screenshots, version notes, compatibility and source links before installation.
 - [ ] **EXT-13** @Research Design independent publisher identities, key rotation and revocation. Test an unknown signer and a revoked publisher before enabling community updates. Custom catalogs currently support manual installs only.
@@ -185,7 +186,7 @@ The table counts individual outcomes. A hardware check and a new installer each 
 
 ## Verification notes
 
-The baseline was reviewed against the local code, [README](README.md), [tray guide](TRAY.md), [plugin guide](PLUGINS.md) and available test results. The default application suite passed 77 tests with 44 ignored entries. The isolated crash test also passed separately. The SDK workspace passed two tests. Ignored entries include interactive probes, helpers and a fixture generator. Their count is independent of the open work above.
+The baseline was reviewed against the local code, [README](README.md), [tray guide](TRAY.md), [plugin guide](PLUGINS.md) and available test results. The default application suite passed 77 tests with 45 ignored entries. The isolated crash test also passed separately. The SDK workspace passed two tests. Ignored entries include interactive probes, helpers and a fixture generator. Their count is independent of the open work above.
 
 Run these from the source checkout for a routine update.
 

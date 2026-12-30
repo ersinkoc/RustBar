@@ -4489,8 +4489,9 @@ dependencies = [
 
 [[package]]
 name = "rustbar"
-version = "0.3.6"
+version = "0.3.7"
 dependencies = [
+ "async-channel",
  "gpui",
  "gpui_platform",
  "image",

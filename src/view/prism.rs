@@ -382,16 +382,85 @@ impl Bar {
                 0xffc28c,
             ));
             for (i, (page, n, title, value, color)) in rows.into_iter().enumerate() {
+                let symbol = match page {
+                    Activity::Downloads => "\u{e896}",
+                    Activity::Media => "\u{e8d6}",
+                    Activity::Agents => "\u{e756}",
+                    _ => "\u{e916}",
+                };
+                let ratio = match page {
+                    Activity::Downloads => self.tools.downloads.items[n]
+                        .percent()
+                        .map(|p| p as f32 / 100.),
+                    Activity::Focus => Some(
+                        1. - self
+                            .focus
+                            .remaining(Instant::now(), self.minutes)
+                            .as_secs_f32()
+                            / (self.minutes * 60) as f32,
+                    ),
+                    Activity::Media if self.track.duration > 0 => {
+                        Some(self.track.elapsed as f32 / self.track.duration as f32)
+                    }
+                    _ => None,
+                };
+                let output = (page == Activity::Agents).then(|| self.tools.agents[n].history);
                 list = list.child(
                     button(("live-row", i))
                         .h(px(32.))
                         .flex_shrink_0()
                         .gap(px(10.))
                         .px(px(12.))
-                        .bg(rgba(0xffffff0b))
-                        .child(div().size(px(7.)).rounded_full().bg(rgb(color)))
+                        .rounded(px(11.))
+                        .border_1()
+                        .border_color(rgba((color << 8) | 36))
+                        .bg(gradient(super::motion::blend(BG, color, 0.12), 0x111526))
+                        .hover(move |d| d.border_color(rgb(color)))
+                        .child(glyph(symbol).text_size(px(14.)).text_color(rgb(color)))
                         .child(bold(title, 13., TEXT).flex_1().truncate())
-                        .child(label(value, 13., color))
+                        .when(ratio.is_some() || output.is_some(), |d| {
+                            d.child(
+                                canvas(
+                                    |_, _, _| (),
+                                    move |bounds, _, window, _| {
+                                        let pitch = bounds.size.width / 24.;
+                                        for k in 0..24 {
+                                            let v = output
+                                                .map_or(0.0, |data| data[k].min(100) as f32 / 100.);
+                                            let alpha = ratio.map_or(80 + k as u32 * 7, |r| {
+                                                if (k as f32) < r * 24. { 228 } else { 38 }
+                                            });
+                                            let h = px(if output.is_some() {
+                                                2. + v * 13.
+                                            } else {
+                                                5.
+                                            });
+                                            window.paint_quad(
+                                                fill(
+                                                    Bounds::new(
+                                                        point(
+                                                            bounds.origin.x + pitch * k as f32,
+                                                            bounds.center().y - h * 0.5,
+                                                        ),
+                                                        size(pitch - px(1.7), h),
+                                                    ),
+                                                    rgba((color << 8) | alpha),
+                                                )
+                                                .corner_radii(px(1.5)),
+                                            );
+                                        }
+                                    },
+                                )
+                                .w(px(108.))
+                                .h(px(18.)),
+                            )
+                        })
+                        .child(
+                            label(value, 13., color)
+                                .font_family("Cascadia Mono")
+                                .w(px(66.))
+                                .text_right(),
+                        )
                         .child(glyph("\u{e76c}").text_size(px(11.)))
                         .on_click(cx.listener(move |s, _, _, cx| {
                             s.select_live_activity(page);
