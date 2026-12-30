@@ -15,6 +15,7 @@ mod motion;
 mod overview;
 mod pocket;
 mod prism;
+mod remove;
 mod store;
 mod studio;
 mod surfaces;
@@ -179,6 +180,27 @@ impl Bar {
                                     )
                                     .corner_radii(px(h / 2.)),
                                 );
+                            }
+                            // Twin highlights follow the spring without an extra timer.
+                            for (offset, color) in [(0., a), (std::f32::consts::PI, b)] {
+                                let mut arc = PathBuilder::stroke(px(1.3));
+                                for step in 0..=24 {
+                                    let angle = offset + zoom * 1.1 + step as f32 * 0.08;
+                                    let p = bounds.center()
+                                        + point(
+                                            px(angle.cos() * (16. + 9. * zoom)),
+                                            px(angle.sin() * (13. + 9. * zoom)),
+                                        );
+                                    if step == 0 {
+                                        arc.move_to(p)
+                                    } else {
+                                        arc.line_to(p)
+                                    }
+                                }
+                                if let Ok(path) = arc.build() {
+                                    window
+                                        .paint_path(path, rgba((color << 8) | (zoom * 172.) as u32))
+                                }
                             }
                             let mut streak = PathBuilder::stroke(px(2.));
                             let y = bounds.center().y + px(25. * zoom);
@@ -1318,7 +1340,8 @@ impl Bar {
                             if s.takeover.is_some() {
                                 s.change_mode()
                             }
-                            s.prefs.screen = (s.prefs.screen + 1) % s.screens.len();
+                            s.prefs
+                                .select_display((s.prefs.screen + 1) % s.screens.len());
                             s.place();
                             s.save();
                             cx.notify()
@@ -1514,6 +1537,8 @@ fn card() -> Div {
 }
 impl Render for Bar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(feature = "visual-tests")]
+        let started = Instant::now();
         let width = f32::from(window.viewport_size().width);
         let enabled = self.prefs.motion && !self.tools.tucked && !matches!(self.tab, 11 | 12);
         let moving = self.tools.light.tick(Instant::now(), enabled);
@@ -1704,6 +1729,8 @@ impl Render for Bar {
                     .child(self.notice_banner(cx)),
             )
         }
+        #[cfg(feature = "visual-tests")]
+        crate::perf::frame(started, self.tools.tucked);
         root
     }
 }

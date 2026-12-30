@@ -1,0 +1,30 @@
+# Verify every entry against the staged tree, then test the packaged SDK and host.
+$ErrorActionPreference='Stop'
+Push-Location (Split-Path $PSScriptRoot -Parent)
+try {
+    $meta=cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json
+    if ($LASTEXITCODE) {throw 'Cannot determine archive version'}
+    $version=($meta.packages | Where-Object name -eq 'rustbar').version
+    $dir=Join-Path $meta.target_directory "RustBar-$version-windows-x64"
+    $zip=[IO.Compression.ZipFile]::OpenRead("$dir.zip")
+    try {
+        $required=@('rustbar.exe','README.md','ROADMAP.md','docs/PERFORMANCE.md','scripts/report.py','docs/benchmarks/motion/motion.csv','scripts/roadmap.ps1','examples/catalog.json','examples/themes.json','examples/publisher.hex','sdk/Cargo.lock','sdk/Cargo.toml','sdk/src/lib.rs','sdk/starter/src/lib.rs','sdk/starter/Cargo.toml','sdk/pulse.wasm','sdk/build.ps1')
+        $catalog=(Get-Content examples/catalog.json -Raw|ConvertFrom-Json).payload|ConvertFrom-Json
+        foreach ($name in $catalog.files.psobject.Properties.Name) {$required+="examples/plugins/$name"}
+        foreach ($name in $required) {if (!$zip.GetEntry($name)){throw "Missing $name"}}
+        $seen=@{}
+        foreach ($entry in $zip.Entries) {
+            $name=$entry.FullName
+            if ($name -match '(^/|\\|:|(^|/)\.\.?(/|$))' -or $seen.ContainsKey($name) -or $entry.Length -eq 0) {throw "Invalid entry $name"}
+            $seen[$name]=$true
+            $stream=$entry.Open()
+            try {
+                if ((Get-FileHash -InputStream $stream).Hash -ne (Get-FileHash -LiteralPath (Join-Path $dir $name)).Hash){throw "Mismatch in $name"}
+            } finally {$stream.Dispose()}
+        }
+        Write-Output "Verified $($seen.Count) portable files"
+    } finally {$zip.Dispose()}
+    & ./sdk/build.ps1 -HostPath "$dir/rustbar.exe"
+    $starter=Start-Process -FilePath "$dir/rustbar.exe" -WindowStyle Hidden -ArgumentList @('--check-widget',('"{0}"' -f "$dir/sdk/pulse.wasm")) -PassThru -Wait
+    if ($starter.ExitCode) {throw 'Packaged starter failed host validation'}
+} finally {Pop-Location}

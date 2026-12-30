@@ -2,7 +2,7 @@
 
 RustBar is a floating Windows 11 dock and desktop dashboard built with Rust, GPUI and Win32. One executable hosts a native notification area and automatically includes icons from Explorer when available. No service or startup changes are required.
 
-[Roadmap and open work](ROADMAP.md) · [Tray guide](TRAY.md) · [Plugin guide](PLUGINS.md)
+[Roadmap and open work](ROADMAP.md) · [Performance measurements](docs/PERFORMANCE.md) · [Tray guide](TRAY.md) · [Plugin guide](PLUGINS.md)
 
 ## Run
 
@@ -264,6 +264,10 @@ Open **Customize** to choose Violet, Lagoon, Ember, Metro, Beacon or Orbit, swit
 
 English is the default. Turkish is available in **Customize → Language**. Preferences, pins, locally hidden tray labels, board definitions, checklist text, project and wallpaper paths, shelf references and layout paths and rectangles are stored in `%LOCALAPPDATA%\RustBar\settings.json`. Activity, window titles, previews and focus sessions are not persisted by RustBar. Close the app before editing the file.
 
+RustBar stores a hash of the Windows monitor interface for each display. On first launch with older settings, attach the displays in their original order so RustBar can associate the existing per-screen preferences. If an interface is missing or ambiguous, the dock falls back to the primary display and retains known assignments for reconnection. A driver or port change that supplies a new interface can require reassignment.
+
+A valid previous configuration is kept in `settings.good.json` next to the main file. A damaged main file is copied byte for byte to `settings.damaged-*` before repair. If a valid backup is unavailable, RustBar checks for a complete staged write before using defaults. Keep these copies private because they can contain the same local paths and task text as the original settings.
+
 ## Build and test
 
 Use Windows x64 with Visual Studio C++ Build Tools, a Windows SDK and rustup. The repository pins Rust 1.101.0. Cargo.lock records the resolved dependencies.
@@ -375,3 +379,16 @@ To add a locale, copy `locales/en.json`, translate the values, register the cata
 ## Current limits
 
 The dock stays above other windows and can overlap full-screen apps. The dashboard is designed for at least 1100 × 680 logical pixels. Narrower displays use an icon rail and may clip controls. Windows may block activation, resizing or previews of protected, minimized or elevated windows. Some packaged apps expose a shared executable and may not reopen correctly from an executable pin. The tray icon controls RustBar only. Visual effects depend on Windows composition and transparency settings. The portable executable is unsigned.
+
+### Isolated crash recovery
+
+Build the release executable first. The following test creates a private, noninteractive Win32 desktop and a substitute taskbar window. It launches a separate RustBar instance with temporary profile directories, checks its taskbar bounds, forcibly stops only that child and tests visibility repair. The test never switches the input desktop or terminates Explorer.
+
+```powershell
+cargo build --release --locked
+cargo test --release --locked native_tray::tests::isolated_taskbar_crash -- --ignored --exact --nocapture
+```
+
+The Windows workflow runs the default suite and the SDK and package checks. Run account, hardware and desktop tests individually when their prerequisites are available.
+
+For a combined settings and widget recovery check, run `./scripts/test-recovery.ps1` in PowerShell 7 after building. It uses two starts and a new temporary profile. For sample GPUI screens in English and Turkish, run `./scripts/preview.ps1`. It checks deferred delivery during an overlapping UI callback, then saves PNGs in `target/previews`. The visual suite and idle benchmark each require their own dock instance.

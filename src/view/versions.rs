@@ -11,20 +11,24 @@ impl Bar {
             .min_h_0()
             .gap(px(10.))
             .child(
-                self.landscape().h(px(103.)).flex_shrink_0().child(
-                    col()
-                        .relative()
-                        .size_full()
-                        .justify_center()
-                        .px(px(20.))
-                        .gap(px(6.))
-                        .child(bold(self.tr("Version history"), 24., TEXT))
-                        .child(label(
-                            self.tr("Restoring a build pauses its automatic updates"),
-                            13.,
-                            TEXT,
-                        )),
-                ),
+                self.landscape()
+                    .h(px(103.))
+                    .flex_shrink_0()
+                    .child(crate::art::filaments(a, b))
+                    .child(
+                        col()
+                            .relative()
+                            .size_full()
+                            .justify_center()
+                            .px(px(20.))
+                            .gap(px(6.))
+                            .child(bold(self.tr("Version history"), 24., TEXT))
+                            .child(label(
+                                self.tr("Restoring a build pauses its automatic updates"),
+                                13.,
+                                TEXT,
+                            )),
+                    ),
             )
             .when_some(self.workspace.gallery_status, |r, msg| {
                 r.child(label(self.tr(msg), 12., b))

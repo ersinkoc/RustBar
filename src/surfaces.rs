@@ -673,6 +673,13 @@ fn select(api: &IUIAutomation, card: &Card) -> Result<Selection> {
     Err(missing())
 }
 fn resolve(api: &IUIAutomation, card: &Card) -> Result<Target> {
+    resolve_issue(api, card).map_err(|_| missing())
+}
+fn resolve_issue(
+    api: &IUIAutomation,
+    card: &Card,
+) -> std::result::Result<Target, crate::center::Issue> {
+    use crate::center::Issue;
     let mut selection = select(api, card)?;
     if let Some(toggle) = &selection.expand {
         unsafe {
@@ -691,7 +698,7 @@ fn resolve(api: &IUIAutomation, card: &Card) -> Result<Target> {
                 continue;
             };
             if current.host != selection.host {
-                return Err(missing());
+                return Err(Issue::Missing);
             }
             selection = current;
         }
@@ -701,7 +708,20 @@ fn resolve(api: &IUIAutomation, card: &Card) -> Result<Target> {
     }
     #[cfg(test)]
     eprintln!("The matched card has no usable reply control");
-    Err(missing())
+    let present = unique_card(api, card)?.is_some_and(|entry| entry.host == selection.host);
+    Err(no_field(present))
+}
+fn no_field(present: bool) -> crate::center::Issue {
+    if present {
+        crate::center::Issue::Unsupported
+    } else {
+        crate::center::Issue::Missing
+    }
+}
+#[test]
+fn recheck_card_before_reporting_unsupported() {
+    assert_eq!(no_field(false), crate::center::Issue::Missing);
+    assert_eq!(no_field(true), crate::center::Issue::Unsupported);
 }
 fn reply_control(api: &IUIAutomation, selection: &Selection, card: &Card) -> Result<Target> {
     unsafe {
@@ -822,14 +842,20 @@ fn direct_reply_rejects_replaced_or_ambiguous_alerts() {
 
 /// Retain the same native panel from discovery through validation. Only
 /// discovery may retry. A duplicate never advances to the reply editor.
-pub fn prepare_notice(notice: &crate::integrations::Notice) -> Result<(Target, Target)> {
+pub fn prepare_notice(
+    notice: &crate::integrations::Notice,
+) -> std::result::Result<(Target, Target), crate::center::Issue> {
+    use crate::center::Issue;
+    if Issue::disabled() {
+        return Err(Issue::Disabled);
+    }
     if notice.app.trim().is_empty() || notice.message.trim().is_empty() || notice.app_id.is_empty()
     {
-        return Err(missing());
+        return Err(Issue::Missing);
     }
     let snapshot = crate::integrations::notices(None)?;
     if !validate_snapshot(notice, &snapshot) {
-        return Err(missing());
+        return Err(Issue::Missing);
     }
     let _apt = Apartment::enter()?;
     let api = automation()?;
@@ -845,12 +871,12 @@ pub fn prepare_notice(notice: &crate::integrations::Notice) -> Result<(Target, T
             continue;
         };
         if matches.next().is_some() {
-            return Err(missing());
+            return Err(Issue::Missing);
         }
         let field = id(&entry.list_item, entry.host).ok_or_else(missing)?;
         let mut lines = vec![entry.card.header.clone()];
         lines.extend(entry.card.text.iter().cloned());
-        let target = resolve(&api, &entry.card)?;
+        let target = resolve_issue(&api, &entry.card)?;
         let candidate = Target {
             card: Some(entry.card),
             field: field.clone(),
@@ -859,7 +885,7 @@ pub fn prepare_notice(notice: &crate::integrations::Notice) -> Result<(Target, T
         };
         return Ok((candidate, target));
     }
-    Err(missing())
+    Err(Issue::Missing)
 }
 pub fn prepare(candidate: &Target) -> Result<Target> {
     let _apt = Apartment::enter()?;
@@ -1128,7 +1154,7 @@ mod tests {
                 .iter()
                 .find(|n| n.app_id == name && n.message.contains(&marker))
                 .ok_or_else(missing)?;
-            let (_, confirmed) = prepare_notice(exact)?;
+            let (_, confirmed) = prepare_notice(exact).map_err(|_| missing())?;
             eprintln!("Matched test notification and Windows snapshot");
             eprintln!("Confirmed reply field");
             std::thread::sleep(std::time::Duration::from_millis(800));

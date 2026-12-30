@@ -11,6 +11,12 @@ try {
     New-Item -ItemType Directory -Force $dir | Out-Null
     $files = @('ROADMAP.md','scripts/roadmap.ps1','rustbar.exe','README.md','PLUGINS.md','TRAY.md','client/registration.rs','examples/handoff.rs','examples/handoff.exe','examples/direct_client.rs','examples/direct_client.exe','examples/system-drive.ps1','examples/load-meter.wat','examples/catalog.json','examples/publisher.hex','examples/headroom.wat','examples/peak-load.wat','examples/services/github-status.json','examples/services/rust.json')
     $files += @('examples/themes.json','sdk/Cargo.toml','sdk/Cargo.lock','sdk/src/lib.rs','sdk/starter/Cargo.toml','sdk/starter/src/lib.rs','sdk/README.md','sdk/build.ps1','sdk/new.ps1','sdk/pulse.wasm')
+    $files += @('docs/PERFORMANCE.md','scripts/report.py')
+    foreach ($case in 'visible','hidden','motion') {
+        $files += "docs/benchmarks/$case/machine.json"
+        if ($case -eq 'motion') {$files += "docs/benchmarks/$case/motion.csv"}
+        else {$files += @("docs/benchmarks/$case/frames.csv.gz","docs/benchmarks/$case/idle.csv")}
+    }
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $files += @(Get-ChildItem -LiteralPath 'examples/plugins' -File | Where-Object Extension -In '.json','.wasm' | ForEach-Object { "examples/plugins/$($_.Name)" })
     $catalog = (Get-Content -Raw examples/catalog.json | ConvertFrom-Json).payload | ConvertFrom-Json

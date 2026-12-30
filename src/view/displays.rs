@@ -64,7 +64,12 @@ impl Bar {
                 screen,
                 index,
                 owner: owner.clone(),
-                top: self.prefs.strip_edges.get(&index).copied().unwrap_or(top),
+                top: self
+                    .prefs
+                    .strip_edges
+                    .get(&self.prefs.slot(index))
+                    .copied()
+                    .unwrap_or(top),
                 accent: self.colors().0,
                 page: 0,
                 unavailable: false,
@@ -247,7 +252,8 @@ impl Render for Strip {
                     )
                     .on_click(cx.listener(|strip, _, _, cx| {
                         let _ = strip.owner.update(cx, |bar, cx| {
-                            bar.prefs.strip_edges.insert(strip.index, !strip.top);
+                            let slot = bar.prefs.slot(strip.index);
+                            bar.prefs.strip_edges.insert(slot, !strip.top);
                             bar.save();
                             bar.sync_displays(cx);
                             cx.notify()
@@ -308,6 +314,7 @@ mod tests {
     #[test]
     fn independent_displays_exclude_current_and_track_work_area() {
         let left = Screen {
+            identity: None,
             work: RECT {
                 left: -1920,
                 top: -120,
@@ -318,6 +325,7 @@ mod tests {
             primary: false,
         };
         let right = Screen {
+            identity: None,
             work: RECT {
                 left: 0,
                 top: 0,

@@ -14,8 +14,11 @@ mod meeting;
 mod meter;
 mod model;
 mod overflow;
+#[cfg(feature = "visual-tests")]
+mod perf;
 mod plugins;
 mod publisher;
+mod removal;
 mod settings;
 mod shell;
 mod signals;
@@ -35,6 +38,39 @@ use model::Focus;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use std::time::{Duration, Instant};
 
+// Windows can pump foreground tasks while GPUI is still dispatching input.
+// AsyncApp::with_window uses a fallible borrow. Keep each event until it can
+// run exactly once, including media changes and completed inventory scans.
+trait BarTick {
+    async fn apply_tick<R>(
+        &self,
+        cx: &mut gpui::AsyncApp,
+        update: impl FnOnce(&mut Bar, &mut gpui::Context<Bar>) -> R,
+    ) -> Result<R, ()>;
+}
+impl BarTick for gpui::WeakEntity<Bar> {
+    async fn apply_tick<R>(
+        &self,
+        cx: &mut gpui::AsyncApp,
+        update: impl FnOnce(&mut Bar, &mut gpui::Context<Bar>) -> R,
+    ) -> Result<R, ()> {
+        let mut pending = Some(update);
+        while self.upgrade().is_some() {
+            if let Ok(value) = self.update_in(cx, |bar, _, cx| {
+                pending.take().expect("single dispatch")(bar, cx)
+            }) {
+                return Ok(value);
+            }
+            if pending.is_none() {
+                break;
+            }
+            cx.background_executor()
+                .timer(Duration::from_millis(16))
+                .await;
+        }
+        Err(())
+    }
+}
 struct Bar {
     tools: workbench::Tools,
     id: isize,
@@ -84,11 +120,13 @@ impl Bar {
                 .background_executor()
                 .spawn(async { launcher::scan() })
                 .await;
-            let _ = this.update(cx, |bar, cx| {
-                bar.apps = apps;
-                bar.launcher_icons(cx);
-                cx.notify()
-            });
+            let _ = this
+                .apply_tick(cx, |bar, cx| {
+                    bar.apps = apps;
+                    bar.launcher_icons(cx);
+                    cx.notify()
+                })
+                .await;
         })
         .detach();
         let wallpaper = prefs.wallpaper.clone();
@@ -99,13 +137,15 @@ impl Bar {
                 .background_executor()
                 .spawn(async move { workbench::landscape(wallpaper.as_deref(), scene) })
                 .await;
-            let _ = this.update(cx, |bar, cx| {
-                if bar.prefs.wallpaper == initial_path && bar.prefs.scene() == scene {
-                    bar.tools.hero = hero
-                }
-                bar.refresh_services(cx);
-                cx.notify()
-            });
+            let _ = this
+                .apply_tick(cx, |bar, cx| {
+                    if bar.prefs.wallpaper == initial_path && bar.prefs.scene() == scene {
+                        bar.tools.hero = hero
+                    }
+                    bar.refresh_services(cx);
+                    cx.notify()
+                })
+                .await;
         })
         .detach();
         signals::watch(cx);
@@ -119,58 +159,63 @@ impl Bar {
                 let event = shell::event();
                 let update = updates.try_recv().ok();
                 if event == 0 && update.is_none() {
-                    let _ = this.update(cx, |s, cx| {
-                        if s.auto_tray
-                            && s.external_tray()
-                            && !s.tools.inspecting
-                            && !s.tools.opening_menu
-                            && s.tools.catalog.metadata_changed(Instant::now())
-                        {
-                            s.read_tray(None, cx);
-                        }
-                        if s.tools
-                            .island
-                            .transient
-                            .is_some_and(|end| Instant::now() >= end)
-                        {
-                            s.close_island();
-                            cx.notify()
-                        }
-                        if let Some((key, start)) = &s.tools.hover
-                            && start.elapsed().as_millis() >= 480
-                        {
-                            let key = key.clone();
-                            s.tools.hover = None;
-                            if !s.expanded
-                                && !s.tools.tucked
-                                && s.prefs.hover_peek
-                                && (s.tools.island.page.is_none()
-                                    || s.tools.island.transient.is_some()
-                                        && s.tools.island.group.as_ref() != Some(&key))
-                                && s.tools.groups.members.contains_key(&key)
+                    let _ = this
+                        .apply_tick(cx, |s, cx| {
+                            if s.auto_tray
+                                && s.external_tray()
+                                && !s.tools.inspecting
+                                && !s.tools.opening_menu
+                                && s.tools.catalog.metadata_changed(Instant::now())
                             {
-                                s.peek_group(key, cx);
-                                s.tools.island.transient =
-                                    Some(Instant::now() + Duration::from_secs(5))
+                                s.read_tray(None, cx);
                             }
-                        }
-                        s.poll_meeting(cx);
-                        s.update_visibility(cx);
-                        animate = !s.tools.tucked && s.animate_levels();
-                        if let Some(meter) = &s.levels {
-                            meter.enable(animate);
-                        }
-                        if animate || (s.expanded && s.tab == 8 && !s.tools.sessions.is_empty()) {
-                            cx.notify()
-                        }
-                    });
+                            if s.tools
+                                .island
+                                .transient
+                                .is_some_and(|end| Instant::now() >= end)
+                            {
+                                s.close_island();
+                                cx.notify()
+                            }
+                            if let Some((key, start)) = &s.tools.hover
+                                && start.elapsed().as_millis() >= 480
+                            {
+                                let key = key.clone();
+                                s.tools.hover = None;
+                                if !s.expanded
+                                    && !s.tools.tucked
+                                    && s.prefs.hover_peek
+                                    && (s.tools.island.page.is_none()
+                                        || s.tools.island.transient.is_some()
+                                            && s.tools.island.group.as_ref() != Some(&key))
+                                    && s.tools.groups.members.contains_key(&key)
+                                {
+                                    s.peek_group(key, cx);
+                                    s.tools.island.transient =
+                                        Some(Instant::now() + Duration::from_secs(5))
+                                }
+                            }
+                            s.poll_meeting(cx);
+                            s.update_visibility(cx);
+                            animate = !s.tools.tucked && s.animate_levels();
+                            if let Some(meter) = &s.levels {
+                                meter.enable(animate);
+                            }
+                            if animate || (s.expanded && s.tab == 8 && !s.tools.sessions.is_empty())
+                            {
+                                cx.notify()
+                            }
+                        })
+                        .await;
                     if this.upgrade().is_none() {
                         break;
                     }
                     continue;
                 }
                 if this
-                    .update(cx, |bar, cx| {
+                    .apply_tick(cx, |bar, cx| {
+                        // Media changes can fill every tick. Still service the auto-hide timer.
+                        bar.update_visibility(cx);
                         if event == 3 {
                             if bar.takeover.is_some() {
                                 bar.change_mode()
@@ -209,6 +254,7 @@ impl Bar {
                         }
                         cx.notify()
                     })
+                    .await
                     .is_err()
                 {
                     break;
@@ -227,7 +273,10 @@ impl Bar {
             let mut refresh = true;
             let executor = cx.background_executor().clone();
             loop {
-                let Ok(grants) = this.read_with(cx, |bar, _| bar.prefs.wasm_grants.clone()) else {
+                let Ok(grants) = this
+                    .apply_tick(cx, |bar, _| bar.prefs.wasm_grants.clone())
+                    .await
+                else {
                     break;
                 };
                 let (next, snapshot, plugins) = executor
@@ -246,7 +295,7 @@ impl Bar {
                 monitor = next;
                 refresh = !refresh;
                 if this
-                    .update(cx, |bar, cx| {
+                    .apply_tick(cx, |bar, cx| {
                         let changed = bar
                             .host
                             .as_mut()
@@ -322,7 +371,11 @@ impl Bar {
                             bar.state.tasks = groups::samples();
                         }
                         bar.tools.groups.refresh(&bar.state.tasks);
-                        if let Some(order) = bar.prefs.group_orders.get(&bar.dock_screen()) {
+                        if let Some(order) = bar
+                            .prefs
+                            .group_orders
+                            .get(&bar.prefs.slot(bar.dock_screen()))
+                        {
                             bar.tools.groups.restore(order)
                         }
                         if bar
@@ -368,7 +421,9 @@ impl Bar {
                         let resized = bar.screens != screens;
                         if resized {
                             bar.screens = screens;
-                            bar.prefs.screen %= bar.screens.len();
+                            if bar.prefs.bind_displays(&bar.screens) {
+                                bar.save()
+                            }
                         }
                         bar.sync_displays(cx);
                         let refresh_layout = bar
@@ -389,6 +444,7 @@ impl Bar {
                         }
                         cx.notify();
                     })
+                    .await
                     .is_err()
                 {
                     break;
@@ -402,10 +458,12 @@ impl Bar {
                 cx.background_executor()
                     .timer(Duration::from_millis(500))
                     .await;
-                let _ = this.update(cx, |bar, cx| {
-                    bar.change_mode();
-                    cx.notify()
-                });
+                let _ = this
+                    .apply_tick(cx, |bar, cx| {
+                        bar.change_mode();
+                        cx.notify()
+                    })
+                    .await;
             })
             .detach();
         }
@@ -414,21 +472,23 @@ impl Bar {
                 cx.background_executor()
                     .timer(Duration::from_millis(1100))
                     .await;
-                let _ = this.update(cx, |bar, cx| {
-                    if bar.expanded
-                        && bar.tab == 1
-                        && std::env::args().any(|a| a == "--test-chats")
-                        && !bar.tools.test_chats
-                        && bar.tools.reply.is_none()
-                    {
-                        bar.read_replies(true, cx)
-                    } else if bar.expanded
-                        && bar.tab == 9
-                        && std::env::args().any(|a| a == "--verify-tray")
-                    {
-                        bar.inspect_hidden(cx)
-                    }
-                });
+                let _ = this
+                    .apply_tick(cx, |bar, cx| {
+                        if bar.expanded
+                            && bar.tab == 1
+                            && std::env::args().any(|a| a == "--test-chats")
+                            && !bar.tools.test_chats
+                            && bar.tools.reply.is_none()
+                        {
+                            bar.read_replies(true, cx)
+                        } else if bar.expanded
+                            && bar.tab == 9
+                            && std::env::args().any(|a| a == "--verify-tray")
+                        {
+                            bar.inspect_hidden(cx)
+                        }
+                    })
+                    .await;
             })
             .detach();
         }
@@ -437,12 +497,15 @@ impl Bar {
         }) {
             cx.spawn(async move |this, cx| {
                 loop {
-                    let Ok((visible, open)) = this.update(cx, |s, _| {
-                        (
-                            (!s.expanded || matches!(s.tab, 4 | 14)) && !s.tools.tucked,
-                            s.tools.island.page.is_some(),
-                        )
-                    }) else {
+                    let Ok((visible, open)) = this
+                        .apply_tick(cx, |s, _| {
+                            (
+                                (!s.expanded || matches!(s.tab, 4 | 14)) && !s.tools.tucked,
+                                s.tools.island.page.is_some(),
+                            )
+                        })
+                        .await
+                    else {
                         break;
                     };
                     if visible {
@@ -451,7 +514,7 @@ impl Bar {
                             .spawn(async { downloads::Inventory::sample() })
                             .await;
                         if this
-                            .update(cx, |s, cx| {
+                            .apply_tick(cx, |s, cx| {
                                 let previous = s
                                     .tools
                                     .downloads
@@ -470,6 +533,7 @@ impl Bar {
                                     .unwrap_or_default();
                                 cx.notify();
                             })
+                            .await
                             .is_err()
                         {
                             break;
@@ -482,6 +546,8 @@ impl Bar {
             })
             .detach();
         }
+        #[cfg(feature = "visual-tests")]
+        perf::start(window, cx);
         let initial_activity = std::env::args().find_map(|arg| match arg.as_str() {
             "--island-downloads" => Some(dynamics::Activity::Downloads),
             "--island-agents" => Some(dynamics::Activity::Agents),
@@ -494,21 +560,23 @@ impl Bar {
                 cx.background_executor()
                     .timer(Duration::from_millis(850))
                     .await;
-                let _ = this.update(cx, |s, cx| {
-                    if !s.expanded && s.tools.island.page.is_none() {
-                        s.toggle_island();
-                        if let Some(page) = initial_activity {
-                            s.select_live_activity(page);
-                            if std::env::args().any(|a| a == "--meeting") {
-                                s.tools.island.pane = 3;
-                                s.size_island(true)
-                            } else if std::env::args().any(|a| a == "--island-wide") {
-                                s.size_island(true)
+                let _ = this
+                    .apply_tick(cx, |s, cx| {
+                        if !s.expanded && s.tools.island.page.is_none() {
+                            s.toggle_island();
+                            if let Some(page) = initial_activity {
+                                s.select_live_activity(page);
+                                if std::env::args().any(|a| a == "--meeting") {
+                                    s.tools.island.pane = 3;
+                                    s.size_island(true)
+                                } else if std::env::args().any(|a| a == "--island-wide") {
+                                    s.size_island(true)
+                                }
                             }
+                            cx.notify()
                         }
-                        cx.notify()
-                    }
-                });
+                    })
+                    .await;
             })
             .detach();
         }
@@ -592,6 +660,12 @@ impl Bar {
                         s.tools.center.open = Some(s.tools.notices[0].identity());
                         cx.notify()
                     });
+                } else if std::env::args().any(|a| a == "--remove-preview") {
+                    let _ = this.update_in(cx, |s, _, cx| {
+                        s.workspace.gallery_filter = 1;
+                        s.review_removal("plugin/wasm:headroom");
+                        cx.notify()
+                    });
                 } else if std::env::args().any(|a| a == "--sample-center") {
                     let _ = this.update_in(cx, |s, _, cx| {
                         s.tools.notices = [
@@ -621,6 +695,14 @@ impl Bar {
                         })
                         .collect();
                         s.tools.status = s.tr("Sample notifications").into();
+                        use crate::center::Issue::*;
+                        s.tools.center.issue = std::env::args().find_map(|v| match v.as_str() {
+                            "--preview-denied" => Some(Denied),
+                            "--preview-disabled" => Some(Disabled),
+                            "--preview-missing" => Some(Missing),
+                            "--preview-unsupported" => Some(Unsupported),
+                            _ => None,
+                        });
                         s.prefs.priority_sources.insert("sample-Atlas".into());
                         s.tools.center.read.insert(s.tools.notices[1].identity());
                         if std::env::args().any(|a| a == "--timeline-preview") {
@@ -1580,6 +1662,7 @@ impl Bar {
         self.tools.notices.clear();
         self.tools.center.leave();
         self.workspace.store.confirm_restore = None;
+        self.workspace.store.removal = None;
         self.workspace.store.review = None;
         self.tools.clip_epoch += 1;
         let resize = matches!(self.tab, 11 | 12) != matches!(index, 11 | 12);
@@ -1622,6 +1705,7 @@ impl Bar {
         self.tools.notices.clear();
         self.tools.center.leave();
         self.workspace.store.confirm_restore = None;
+        self.workspace.store.removal = None;
         self.workspace.store.review = None;
         self.tools.clip_epoch += 1;
         self.tools.arranging = false;
@@ -1692,6 +1776,10 @@ impl Bar {
         self.place()
     }
     fn update_visibility(&mut self, cx: &mut gpui::Context<Self>) {
+        #[cfg(feature = "visual-tests")]
+        if crate::perf::fixed_hidden() {
+            return;
+        }
         let enabled = self.prefs.hide_mode != 0
             && self.takeover.is_none()
             && !self.expanded
@@ -1845,6 +1933,10 @@ fn main() {
                 || matches!(a.as_str(), "--tray" | "--verify-tray" | "--arrange-tray")
         });
     let mut prefs = Settings::load();
+    let screens = desktop::screens();
+    if prefs.bind_displays(&screens) {
+        let _ = prefs.save();
+    }
     if std::env::args().any(|a| a == "--all-displays") {
         prefs.all_displays = true
     }
@@ -1872,8 +1964,6 @@ fn main() {
     if std::env::args().any(|a| a == "--bottom") {
         prefs.top = false
     }
-    let screens = desktop::screens();
-    prefs.screen %= screens.len();
     let screen = screens[prefs.screen];
     let top = prefs.top;
     gpui_platform::application().run(move |cx: &mut App| {
@@ -1908,7 +1998,13 @@ fn main() {
                 };
                 let id = handle.hwnd.get();
                 desktop::place(id, expanded, top, screen);
-                cx.new(|cx| Bar::new(window, id, expanded, prefs, cx))
+                cx.new(|cx| {
+                    let mut bar = Bar::new(window, id, expanded, prefs, cx);
+                    if let Some(key) = bar.prefs.recovery {
+                        bar.note(bar.tr(key).into())
+                    }
+                    bar
+                })
             },
         )
         .detach_and_log_err(cx);

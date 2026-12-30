@@ -280,21 +280,49 @@ pub fn select(task: &Task) -> bool {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Screen {
+    pub identity: Option<[u8; 32]>,
     pub work: RECT,
     pub scale: f32,
     pub primary: bool,
 }
 unsafe extern "system" fn screen(h: HMONITOR, _: HDC, _: *mut RECT, data: LPARAM) -> BOOL {
-    let mut info = MONITORINFO {
-        cbSize: size_of::<MONITORINFO>() as u32,
-        ..Default::default()
-    };
+    let mut extended = MONITORINFOEXW::default();
+    extended.monitorInfo.cbSize = size_of::<MONITORINFOEXW>() as u32;
     unsafe {
-        if GetMonitorInfoW(h, &mut info).as_bool() {
+        if GetMonitorInfoW(h, &mut extended.monitorInfo).as_bool() {
+            use sha2::{Digest, Sha256};
+            let info = extended.monitorInfo;
+            let mut device = DISPLAY_DEVICEW {
+                cb: size_of::<DISPLAY_DEVICEW>() as u32,
+                ..Default::default()
+            };
+            // EDD_GET_DEVICE_INTERFACE_NAME returns the monitor interface, independent of DISPLAYn.
+            let identity =
+                if EnumDisplayDevicesW(PCWSTR(extended.szDevice.as_ptr()), 0, &mut device, 1)
+                    .as_bool()
+                    && device.DeviceID[0] != 0
+                {
+                    let end = device
+                        .DeviceID
+                        .iter()
+                        .position(|&x| x == 0)
+                        .unwrap_or(device.DeviceID.len());
+                    Some(
+                        Sha256::digest(
+                            String::from_utf16_lossy(&device.DeviceID[..end])
+                                .to_uppercase()
+                                .as_bytes(),
+                        )
+                        .into(),
+                    )
+                } else {
+                    None
+                };
             let (mut x, mut y) = (96, 96);
             let _ = GetDpiForMonitor(h, MDT_EFFECTIVE_DPI, &mut x, &mut y);
             let screens = &mut *(data.0 as *mut Vec<Screen>);
             screens.push(Screen {
+                identity,
                 work: info.rcWork,
                 scale: x.max(1) as f32 / 96.,
                 primary: info.dwFlags & 1 != 0,
@@ -309,6 +337,7 @@ pub fn screens() -> Vec<Screen> {
         let _ = EnumDisplayMonitors(None, None, Some(screen), LPARAM((&raw mut out) as isize));
         if out.is_empty() {
             out.push(Screen {
+                identity: None,
                 work: RECT {
                     left: 0,
                     top: 0,
@@ -628,6 +657,8 @@ pub fn place(id: isize, expanded: bool, top: bool, screen: Screen) {
 
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
 pub struct Seat {
+    #[serde(default)]
+    display: Option<[u8; 32]>,
     path: String,
     monitor: usize,
     rect: [f32; 4],
@@ -659,6 +690,7 @@ pub fn capture(tasks: &[Task], screens: &[Screen]) -> Vec<Seat> {
                     })?
                     .0;
                 Some(Seat {
+                    display: screens[monitor].identity,
                     monitor,
                     path: task.path.clone(),
                     rect: proportional(r, screens[monitor].work),
@@ -683,7 +715,12 @@ pub fn restore_layout(seats: &[Seat], tasks: &[Task], screens: &[Screen]) -> usi
         if owner(h) != t.pid {
             continue;
         }
-        let area = screens.get(seat.monitor).unwrap_or(&screens[0]).work;
+        let area = seat
+            .display
+            .and_then(|id| screens.iter().find(|s| s.identity == Some(id)))
+            .or_else(|| screens.get(seat.monitor))
+            .unwrap_or(&screens[0])
+            .work;
         let [l, t, r, b] = seat.rect.map(|v| v.clamp(0., 1.));
         let width = (area.right - area.left) as f32;
         let height = (area.bottom - area.top) as f32;
@@ -739,6 +776,7 @@ mod tests {
     #[test]
     fn aligns_to_negative_origin_monitor_with_scaling() {
         let screen = Screen {
+            identity: None,
             work: RECT {
                 left: -2560,
                 right: 0,
@@ -756,6 +794,7 @@ mod tests {
     #[test]
     fn stays_in_small_work_area() {
         let screen = Screen {
+            identity: None,
             work: RECT {
                 left: 100,
                 right: 900,

@@ -2,6 +2,9 @@ use super::*;
 use crate::{boards, plugins};
 impl Bar {
     pub(super) fn gallery(&self, width: f32, cx: &mut Context<Self>) -> Div {
+        if let Some(plan) = &self.workspace.store.removal {
+            return self.removal_panel(plan, cx);
+        }
         let (a, b, tint) = self.colors();
         let catalog = &self.workspace.catalog;
         let filter = self.workspace.gallery_filter;
@@ -10,65 +13,71 @@ impl Bar {
         } else {
             "Plugin library"
         });
-        let top = self.landscape().h(px(113.)).flex_shrink_0().child(
-            row()
-                .relative()
-                .size_full()
-                .px(px(20.))
-                .gap(px(12.))
-                .child(
-                    col()
-                        .flex_1()
-                        .gap(px(6.))
-                        .child(bold(title, 26., TEXT))
-                        .child(label(
-                            self.tr(if filter == 3 {
-                                "Find new widgets for your desktop"
-                            } else {
-                                "Drop a JSON or WebAssembly widget here"
-                            }),
-                            13.,
-                            TEXT,
-                        )),
-                )
-                .child(
-                    button("plugin-dir")
-                        .rounded_full()
-                        .px(px(14.))
-                        .gap(px(8.))
-                        .h(px(37.))
-                        .bg(rgba(0x0c1024db))
-                        .child(glyph("\u{e8b7}"))
-                        .child(bold(self.tr("Open plugins folder"), 12., TEXT))
-                        .on_click(cx.listener(|s, _, _, cx| {
-                            if !boards::folder().is_some_and(|p| {
-                                std::fs::create_dir_all(&p).is_ok() && crate::integrations::open(&p)
-                            }) {
-                                s.workspace.gallery_status = Some("Could not launch this app");
-                                cx.notify()
-                            }
-                        })),
-                )
-                .child(
-                    button("gallery-board")
-                        .h(px(37.))
-                        .rounded_full()
-                        .px(px(15.))
-                        .gap(px(7.))
-                        .bg(rgb(a))
-                        .child(glyph("\u{e80a}").text_color(rgb(BG)))
-                        .child(
-                            bold(
-                                self.prefs.boards[self.workspace.index].name.clone(),
+        let top = self
+            .landscape()
+            .h(px(113.))
+            .flex_shrink_0()
+            .child(crate::art::filaments(a, b))
+            .child(
+                row()
+                    .relative()
+                    .size_full()
+                    .px(px(20.))
+                    .gap(px(12.))
+                    .child(
+                        col()
+                            .flex_1()
+                            .gap(px(6.))
+                            .child(bold(title, 26., TEXT))
+                            .child(label(
+                                self.tr(if filter == 3 {
+                                    "Find new widgets for your desktop"
+                                } else {
+                                    "Drop a JSON or WebAssembly widget here"
+                                }),
                                 13.,
-                                BG,
+                                TEXT,
+                            )),
+                    )
+                    .child(
+                        button("plugin-dir")
+                            .rounded_full()
+                            .px(px(14.))
+                            .gap(px(8.))
+                            .h(px(37.))
+                            .bg(rgba(0x0c1024db))
+                            .child(glyph("\u{e8b7}"))
+                            .child(bold(self.tr("Open plugins folder"), 12., TEXT))
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                if !boards::folder().is_some_and(|p| {
+                                    std::fs::create_dir_all(&p).is_ok()
+                                        && crate::integrations::open(&p)
+                                }) {
+                                    s.workspace.gallery_status = Some("Could not launch this app");
+                                    cx.notify()
+                                }
+                            })),
+                    )
+                    .child(
+                        button("gallery-board")
+                            .h(px(37.))
+                            .rounded_full()
+                            .px(px(15.))
+                            .gap(px(7.))
+                            .bg(rgb(a))
+                            .child(glyph("\u{e80a}").text_color(rgb(BG)))
+                            .child(
+                                bold(
+                                    self.prefs.boards[self.workspace.index].name.clone(),
+                                    13.,
+                                    BG,
+                                )
+                                .max_w(px(116.))
+                                .truncate(),
                             )
-                            .max_w(px(116.))
-                            .truncate(),
-                        )
-                        .on_click(cx.listener(|s, _, _, cx| s.navigate(4, cx))),
-                ),
-        );
+                            .on_click(cx.listener(|s, _, _, cx| s.navigate(4, cx))),
+                    ),
+            );
         if let Some(r) = &self.workspace.store.review {
             return col()
                 .size_full()
@@ -266,6 +275,7 @@ impl Bar {
                 let off = self.prefs.disabled_plugins.contains(key)
                     || wasm.is_some_and(|h| self.prefs.wasm_grants.get(key) != Some(h));
                 let spotlight = self.prefs.spotlight.as_ref() == Some(key);
+                let remove = key.clone();
                 let mut buttons = row().gap(px(6.)).h(px(30.)).flex_shrink_0();
                 if let Some(idx) = *install {
                     buttons = buttons.child(
@@ -422,7 +432,22 @@ impl Bar {
                                     },
                                     11.,
                                     ink,
-                                )),
+                                ))
+                                .when(filter == 1 && !self.workspace.store.busy, |r| {
+                                    r.child(
+                                        button(("remove-widget", i))
+                                            .size(px(28.))
+                                            .justify_center()
+                                            .rounded_full()
+                                            .bg(rgba(0xffffff0e))
+                                            .hover(|d| d.bg(rgba(0xff957642)))
+                                            .child(glyph("\u{e74d}").text_color(rgb(0xffb49e)))
+                                            .on_click(cx.listener(move |s, _, _, cx| {
+                                                s.review_removal(&remove);
+                                                cx.notify()
+                                            })),
+                                    )
+                                }),
                         )
                         .child(
                             row()

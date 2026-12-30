@@ -205,12 +205,23 @@ impl Bar {
         manual: bool,
         cx: &mut Context<Self>,
     ) {
+        use crate::center::Issue;
         use windows::UI::Notifications::Management::{
             UserNotificationListener as Listener, UserNotificationListenerAccessStatus as Access,
         };
+        self.tools.center.epoch = self.tools.center.epoch.wrapping_add(1);
+        self.tools.center.refreshing = false;
+        self.tools.center.issue = Issue::listener(false, Issue::disabled());
+        if let Some(issue) = self.tools.center.issue {
+            self.tools.center.live = false;
+            self.tools.status = self.tr(issue.copy().0).into();
+            cx.notify();
+            return;
+        }
         let Ok(listener) = Listener::Current() else {
             self.tools.center.live = false;
-            self.tools.status = self.tr("Requires notification access").into();
+            self.tools.center.issue = Issue::listener(true, false);
+            self.tools.status = self.tr(Issue::Denied.copy().0).into();
             cx.notify();
             return;
         };
@@ -220,7 +231,8 @@ impl Bar {
             listener.RequestAccessAsync().ok()
         } else {
             self.tools.center.live = false;
-            self.tools.status = self.tr("Requires notification access").into();
+            self.tools.center.issue = Issue::listener(true, false);
+            self.tools.status = self.tr(Issue::Denied.copy().0).into();
             cx.notify();
             return;
         };
@@ -228,9 +240,8 @@ impl Bar {
         if manual {
             self.tools.status = self.tr("Loading").into();
         }
-        self.tools.center.epoch = self.tools.center.epoch.wrapping_add(1);
         let epoch = self.tools.center.epoch;
-        let removing = dismiss.is_some();
+
         cx.spawn(async move |this, cx| {
             let list = cx
                 .background_executor()
@@ -250,10 +261,9 @@ impl Bar {
                     if list.is_err() {
                         s.tools.center.live = false
                     }
-                    s.tools.status = if list.is_err() && removing {
-                        s.tr("Target changed or unavailable").into()
-                    } else if list.is_err() {
-                        s.tr("Requires notification access").into()
+                    s.tools.center.issue = list.as_ref().err().cloned().map(Issue::from);
+                    s.tools.status = if let Some(issue) = s.tools.center.issue {
+                        s.tr(issue.copy().0).into()
                     } else {
                         format!(
                             "{} · {}",
@@ -645,14 +655,14 @@ impl Bar {
         cx.spawn(async move |this, cx| {
             let matched = cx
                 .background_executor()
-                .spawn(async move { crate::surfaces::prepare_notice(&notice).ok() })
+                .spawn(async move { crate::surfaces::prepare_notice(&notice) })
                 .await;
             let _ = this.update(cx, |bar, cx| {
                 bar.tools.scanning = false;
                 if epoch != bar.tools.clip_epoch || bar.tab != 1 || !bar.expanded {
                     return;
                 }
-                if let Some((candidate, target)) = matched {
+                if let Ok((candidate, target)) = matched {
                     bar.tools.targets = vec![candidate];
                     bar.tools.reply = Some(Reply {
                         target,
@@ -661,7 +671,9 @@ impl Bar {
                     bar.tools.status = bar.tr("Ready to reply").into();
                     cx.notify()
                 } else {
-                    bar.tools.status = bar.tr("No unique reply control").into();
+                    let issue = matched.err().unwrap();
+                    bar.tools.center.issue = Some(issue);
+                    bar.tools.status = bar.tr(issue.copy().0).into();
                     cx.notify()
                 }
             });
@@ -699,7 +711,7 @@ impl Bar {
                     });
                     s.tools.status = s.tr("Ready to reply").into()
                 } else {
-                    s.tools.status = s.tr("No open reply fields").into()
+                    s.tools.status = s.tr(crate::center::Issue::Unsupported.copy().0).into()
                 }
                 cx.notify()
             });
@@ -763,7 +775,13 @@ impl Bar {
                     s.tr("Check the recipient before sending the test reply")
                         .into()
                 } else if targets.is_empty() {
-                    s.tr("No open reply fields").into()
+                    let issue = if crate::center::Issue::disabled() {
+                        crate::center::Issue::Disabled
+                    } else {
+                        crate::center::Issue::Missing
+                    };
+                    s.tools.center.issue = Some(issue);
+                    s.tr(issue.copy().0).into()
                 } else {
                     s.tr("Select a notification to check reply support").into()
                 };

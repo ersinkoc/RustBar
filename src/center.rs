@@ -12,6 +12,106 @@ pub struct NoticeKey {
     pub created: i64,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Issue {
+    Denied,
+    Disabled,
+    Missing,
+    Unsupported,
+}
+impl Issue {
+    pub fn copy(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Denied => (
+                "Notification access denied",
+                "Allow notification access for RustBar in Windows privacy settings.",
+            ),
+            Self::Disabled => (
+                "Windows notifications are off",
+                "Turn on notifications in Windows System settings, then refresh.",
+            ),
+            Self::Missing => (
+                "Card no longer available",
+                "Refresh to find a current, unique notification.",
+            ),
+            Self::Unsupported => (
+                "Inline reply unavailable",
+                "This card has no usable reply field. Open the app to respond.",
+            ),
+        }
+    }
+    pub fn disabled() -> bool {
+        use windows::UI::Notifications::ToastNotificationManager;
+        use windows_sys::{Win32::System::Registry::*, core::w};
+        let setting = ToastNotificationManager::CreateToastNotifierWithId(
+            &windows::core::HSTRING::from("RustBar"),
+        )
+        .and_then(|notifier| notifier.Setting())
+        .ok();
+        if Self::system_disabled(setting) {
+            return true;
+        }
+        crate::signals::Key::open(
+            HKEY_CURRENT_USER,
+            w!("Software\\Microsoft\\Windows\\CurrentVersion\\PushNotifications"),
+        )
+        .and_then(|k| k.value(w!("ToastEnabled"), RRF_RT_REG_DWORD, 4))
+        .is_some_and(|v| v == [0; 4])
+    }
+    fn system_disabled(setting: Option<windows::UI::Notifications::NotificationSetting>) -> bool {
+        use windows::UI::Notifications::NotificationSetting as Setting;
+        matches!(
+            setting,
+            Some(Setting::DisabledForUser | Setting::DisabledByGroupPolicy)
+        )
+    }
+    pub fn listener(denied: bool, disabled: bool) -> Option<Self> {
+        if disabled {
+            Some(Self::Disabled)
+        } else if denied {
+            Some(Self::Denied)
+        } else {
+            None
+        }
+    }
+}
+impl From<windows::core::Error> for Issue {
+    fn from(e: windows::core::Error) -> Self {
+        if e.code() == windows::Win32::Foundation::E_ACCESSDENIED {
+            Self::Denied
+        } else {
+            Self::Missing
+        }
+    }
+}
+#[test]
+fn distinct_notification_diagnostics() {
+    use Issue::*;
+    use windows::UI::Notifications::NotificationSetting as Setting;
+    assert!(Issue::system_disabled(Some(Setting::DisabledForUser)));
+    assert!(Issue::system_disabled(Some(Setting::DisabledByGroupPolicy)));
+    assert!(!Issue::system_disabled(Some(
+        Setting::DisabledForApplication
+    )));
+    assert!(!Issue::system_disabled(None));
+    assert_eq!(Issue::listener(true, false), Some(Denied));
+    assert_eq!(Issue::listener(false, true), Some(Disabled));
+    assert_eq!(Issue::listener(false, false), None);
+    assert_eq!(
+        Issue::from(windows::core::Error::from(
+            windows::Win32::Foundation::E_FAIL
+        )),
+        Missing
+    );
+    assert_eq!(
+        [Denied, Disabled, Missing, Unsupported]
+            .map(|i| i.copy().1)
+            .into_iter()
+            .collect::<HashSet<_>>()
+            .len(),
+        4
+    );
+}
 impl Notice {
     pub fn identity(&self) -> NoticeKey {
         NoticeKey {
@@ -30,6 +130,7 @@ impl Notice {
 }
 #[derive(Default)]
 pub struct Center {
+    pub issue: Option<Issue>,
     pub history: Vec<Notice>,
     pub remember: bool,
     pub timeline: bool,
@@ -76,6 +177,7 @@ impl Center {
         self.quiet_until.is_some_and(|t| t > Instant::now())
     }
     pub fn leave(&mut self) {
+        self.issue = None;
         self.timeline = false;
         self.unread_only = false;
         self.live = false;

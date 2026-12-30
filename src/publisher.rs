@@ -80,7 +80,7 @@ pub fn download(floor: u64) -> Result<Index> {
         floor,
     )
 }
-fn matches_file(path: &Path, expected: &str) -> bool {
+pub(crate) fn matches_file(path: &Path, expected: &str) -> bool {
     let mut bytes = Vec::new();
     path.symlink_metadata()
         .is_ok_and(|m| m.is_file() && m.len() <= extensions::LIMIT as u64)
@@ -115,7 +115,18 @@ fn archive_path(dir: &Path, name: &str, hash: &str) -> Result<std::path::PathBuf
     if store::split(name).is_none() || decode::<32>(hash).is_err() {
         return Err(INVALID);
     }
-    Ok(dir.join(".versions").join(name).join(hash))
+    let root = dir.join(".versions");
+    let archive = root.join(name);
+    if [dir, root.as_path(), archive.as_path()]
+        .into_iter()
+        .any(|p| {
+            p.symlink_metadata()
+                .is_ok_and(|m| !m.is_dir() || m.is_symlink())
+        })
+    {
+        return Err(INVALID);
+    }
+    Ok(archive.join(hash))
 }
 fn save_snapshot(dir: &Path, name: &str, hash: &str) -> Result<()> {
     let path = archive_path(dir, name, hash)?;
@@ -131,17 +142,30 @@ fn save_snapshot(dir: &Path, name: &str, hash: &str) -> Result<()> {
     }
     let folder = path.parent().ok_or(INVALID)?;
     std::fs::create_dir_all(folder).map_err(|_| "Install failed")?;
-    let mut f = std::fs::OpenOptions::new()
-        .write(true)
+    publish_new(&path, &bytes)
+}
+// Write a complete file off to the side. MoveFileW never replaces a competing file.
+fn publish_new(path: &Path, bytes: &[u8]) -> Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::MoveFileW;
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let tmp = path.with_extension(format!("{}-{stamp}.tmp", std::process::id()));
+    let mut file = std::fs::OpenOptions::new()
         .create_new(true)
-        .open(&path)
+        .write(true)
+        .open(&tmp)
         .map_err(|_| "Snapshot unavailable")?;
-    if f.write_all(&bytes).and_then(|_| f.sync_all()).is_err() {
-        drop(f);
-        let _ = std::fs::remove_file(&path);
-        return Err("Install failed");
+    let result = file.write_all(bytes).and_then(|_| file.sync_all());
+    drop(file);
+    let wide = |p: &Path| p.as_os_str().encode_wide().chain([0]).collect::<Vec<_>>();
+    if result.is_ok() && unsafe { MoveFileW(wide(&tmp).as_ptr(), wide(path).as_ptr()) } != 0 {
+        return Ok(());
     }
-    Ok(())
+    let _ = std::fs::remove_file(tmp);
+    Err("Snapshot unavailable")
 }
 pub fn restore(dir: &Path, name: &str, current: &str, wanted: &str) -> Result<()> {
     let source = archive_path(dir, name, wanted)?;
@@ -160,8 +184,7 @@ pub fn restore(dir: &Path, name: &str, current: &str, wanted: &str) -> Result<()
         return Err(INVALID);
     }
     store::inspect(name, bytes.clone(), OFFICIAL.into())?;
-    save_snapshot(dir, name, current)?;
-    replace(&path, current, &bytes)
+    install(dir, name, current, &bytes, true)
 }
 pub fn discard(dir: &Path, name: &str, hash: &str) {
     if let Ok(path) = archive_path(dir, name, hash)
@@ -169,6 +192,84 @@ pub fn discard(dir: &Path, name: &str, hash: &str) {
     {
         let _ = std::fs::remove_file(path);
     }
+}
+
+#[derive(serde::Serialize, Deserialize)]
+struct Pending {
+    old: String,
+    new: String,
+    rollback: bool,
+}
+fn journal(dir: &Path, name: &str, hash: &str) -> Result<std::path::PathBuf> {
+    Ok(archive_path(dir, name, hash)?.with_file_name("pending.json"))
+}
+fn begin(dir: &Path, name: &str, old: &str, new: &str, rollback: bool) -> Result<()> {
+    let path = journal(dir, name, old)?;
+    if !matches!(path.try_exists(), Ok(false)) {
+        return Err("Snapshot unavailable");
+    }
+    let bytes = serde_json::to_vec(&Pending {
+        old: old.into(),
+        new: new.into(),
+        rollback,
+    })
+    .map_err(|_| INVALID)?;
+    publish_new(&path, &bytes)
+}
+fn install(dir: &Path, name: &str, old: &str, bytes: &[u8], rollback: bool) -> Result<()> {
+    save_snapshot(dir, name, old)?;
+    begin(dir, name, old, &extensions::digest(bytes), rollback)?;
+    let result = replace(&dir.join(name), old, bytes);
+    if result.is_err()
+        && matches_file(&dir.join(name), old)
+        && let Ok(path) = journal(dir, name, old)
+    {
+        let _ = std::fs::remove_file(path);
+    }
+    result
+}
+fn pending(dir: &Path, name: &str, receipt: &str) -> Option<(std::path::PathBuf, Pending)> {
+    let path = journal(dir, name, receipt).ok()?;
+    let meta = path.symlink_metadata().ok()?;
+    if !meta.is_file() || meta.len() > 512 {
+        return None;
+    }
+    let tx: Pending = serde_json::from_slice(&std::fs::read(&path).ok()?).ok()?;
+    decode::<32>(&tx.old).ok()?;
+    decode::<32>(&tx.new).ok()?;
+    Some((path, tx))
+}
+// A settings write may race a background install. Only acknowledge the new receipt.
+pub fn acknowledge(dir: &Path, receipts: &Receipts) {
+    for (name, hash) in receipts {
+        if let Some((path, tx)) = pending(dir, name, hash)
+            && tx.new == *hash
+            && matches_file(&dir.join(name), hash)
+        {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+}
+pub fn recover(dir: &Path, prefs: &mut crate::settings::Settings) -> bool {
+    let mut changed = false;
+    for (name, hash) in prefs.store_receipts.clone() {
+        let Some((path, tx)) = pending(dir, &name, &hash) else {
+            continue;
+        };
+        if hash == tx.old && matches_file(&dir.join(&name), &tx.old) {
+            let _ = std::fs::remove_file(path);
+        } else if hash == tx.old
+            && matches_file(&dir.join(&name), &tx.new)
+            && archive_path(dir, &name, &tx.old).is_ok_and(|p| matches_file(&p, &tx.old))
+        {
+            if tx.rollback {
+                prefs.held_widgets.insert(name.clone());
+            }
+            prefs.record_widget(Some(dir), name, tx.new);
+            changed = true;
+        }
+    }
+    changed
 }
 #[derive(Default)]
 pub struct Updates {
@@ -197,8 +298,7 @@ pub fn apply(
             let bytes = fetch(name)?;
             index.check(name, &bytes)?;
             store::inspect(name, bytes.clone(), OFFICIAL.into())?;
-            save_snapshot(dir, name, old)?;
-            replace(&path, old, &bytes)
+            install(dir, name, old, &bytes, false)
         };
         if update().is_ok() {
             result.installed.insert(name.clone(), hash.clone());
@@ -227,6 +327,59 @@ mod tests {
                 )
                 .is_err()
         );
+    }
+    #[test]
+    fn restart_at_widget_commit_boundaries() {
+        use crate::settings::Settings;
+        let name = "widget.wasm";
+        let a = b"old";
+        let b = b"replacement";
+        let old = extensions::digest(a);
+        let new = extensions::digest(b);
+        for stage in 0..5 {
+            let dir =
+                std::env::temp_dir().join(format!("rb-restart-{}-{stage}", std::process::id()));
+            std::fs::create_dir(&dir).unwrap();
+            let path = dir.join(name);
+            std::fs::write(&path, a).unwrap();
+            let mut s = Settings::default();
+            s.store_receipts.insert(name.into(), old.clone());
+            s.wasm_grants.insert(extensions::key("widget"), old.clone());
+            save_snapshot(&dir, name, &old).unwrap();
+            let backup = archive_path(&dir, name, &old).unwrap();
+            assert!(publish_new(&backup, b"different").is_err());
+            assert!(matches_file(&backup, &old));
+            if stage >= 1 {
+                begin(&dir, name, &old, &new, true).unwrap()
+            }
+            if stage >= 2 {
+                replace(&path, &old, b).unwrap()
+            }
+            if stage == 3 {
+                s.record_widget(Some(&dir), name.into(), new.clone());
+                s.held_widgets.insert(name.into());
+            }
+            if stage == 4 {
+                std::fs::write(&path, b"user edit").unwrap()
+            }
+            let mut s: Settings = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
+            assert_eq!(recover(&dir, &mut s), stage == 2);
+            acknowledge(&dir, &s.store_receipts);
+            assert!(!recover(&dir, &mut s));
+            if stage == 4 {
+                assert_eq!(std::fs::read(path).unwrap(), b"user edit");
+                assert_eq!(s.store_receipts[name], old)
+            } else {
+                assert!(!journal(&dir, name, &old).unwrap().exists());
+                assert!(matches_file(&path, &s.store_receipts[name]));
+                if stage >= 2 {
+                    assert!(s.held_widgets.contains(name));
+                    assert!(s.wasm_grants.is_empty());
+                    assert_eq!(s.versions[name], vec![old.clone()]);
+                }
+            }
+            std::fs::remove_dir_all(&dir).unwrap()
+        }
     }
     #[test]
     fn updates_only_unchanged_owned_files() {
@@ -260,9 +413,12 @@ mod tests {
         let latest = extensions::digest(new);
         assert!(restore(&dir, "../headroom.wasm", &latest, &older).is_err());
         assert!(restore(&dir, name, &latest, "bad").is_err());
+        acknowledge(&dir, &result.installed);
         restore(&dir, name, &latest, &older).unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), old);
+        acknowledge(&dir, &receipts);
         restore(&dir, name, &older, &latest).unwrap();
+        acknowledge(&dir, &result.installed);
         assert_eq!(std::fs::read(&path).unwrap(), new);
         let archive = archive_path(&dir, name, &older).unwrap();
         std::fs::write(&archive, b"changed").unwrap();

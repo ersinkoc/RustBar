@@ -1,0 +1,62 @@
+# Render sample data in fresh profiles. This command never requests notification access.
+param([switch]$Reuse)
+$ErrorActionPreference='Stop'
+$root=Split-Path $PSScriptRoot -Parent
+$previous=$env:LOCALAPPDATA
+Push-Location $root
+try {
+    if (Get-Process rustbar,rustbar-visual,rustbar-bench -ErrorAction SilentlyContinue) {throw 'Close the running dock first'}
+    $binary=Join-Path $root 'target/rustbar-visual.exe'
+    if (!$Reuse) {
+        cargo build --locked --release --features visual-tests -j 2
+        if ($LASTEXITCODE) {throw 'Visual build failed'}
+        Copy-Item target/release/rustbar.exe $binary -Force
+    }
+    $catalog=((Get-Content examples/catalog.json -Raw|ConvertFrom-Json).payload|ConvertFrom-Json).files
+    $dest=Join-Path $root 'target/previews'
+    New-Item -ItemType Directory -Force $dest|Out-Null
+    $checks=@{}
+    foreach($scene in 'reentry','home','remove','denied','disabled','missing','unsupported','remove-tr','denied-tr'){
+        $env:LOCALAPPDATA=Join-Path $env:TEMP ("RustBar-Preview-"+[guid]::NewGuid().ToString("N"))
+        $plugins=Join-Path $env:LOCALAPPDATA 'RustBar/plugins'
+        New-Item -ItemType Directory -Force $plugins|Out-Null
+        Copy-Item examples/plugins/headroom.wasm $plugins
+        $prefs=@{
+            language=[int]($scene.EndsWith('-tr'))
+            spotlight='plugin/wasm:headroom'
+            boards=@(@{name='Studio';cells=@('Time','plugin/wasm:headroom')},@{name='Focus';cells=@('plugin/wasm:headroom')})
+            tasks=@('Review the new layout','Check notification filters','Publish local data')
+            wasm_grants=@{'plugin/wasm:headroom'=$catalog.'headroom.wasm'}
+            versions=@{'headroom.wasm'=@($catalog.'load-meter.wasm',$catalog.'peak-load.wasm')}
+        }
+        $prefs|ConvertTo-Json -Depth 6|Set-Content "$env:LOCALAPPDATA/RustBar/settings.json"
+        $options=@('--standalone','--no-downloads','--no-audio','--orbit')
+        $mode=$scene -replace '-tr$',''
+        if($mode -eq 'reentry'){$options+='--bench-reentry'}
+        else {
+            $options+='--visual-test'
+            if($mode -eq 'remove'){$options+=@('--plugins','--remove-preview');$pic='gallery'}
+            elseif($mode -eq 'home'){$options+='--panel';$pic='home'}
+            else{$options+=@('--activity','--sample-center',"--preview-$mode");$pic='center'}
+        }
+        $since=[DateTime]::UtcNow
+        $log=Join-Path $dest "$scene.log"
+        $child=Start-Process $binary -ArgumentList $options -WindowStyle Hidden -PassThru -RedirectStandardError $log
+        if(!$child.WaitForExit(48000)){[void]$child.CloseMainWindow();throw "$scene timed out"}
+        if($child.ExitCode){Get-Content $log -First 10;throw "$scene failed"}
+        if($mode -eq 'reentry'){
+            if(!(Select-String 'Deferred GPUI tick delivered exactly once' $log -Quiet)){throw 'Missing dispatch check'}
+        }else{
+            $source=Get-Item "target/$pic-preview.png"
+            if($source.LastWriteTimeUtc -lt $since){throw "Stale image for $scene"}
+            Copy-Item $source.FullName "$dest/$scene.png" -Force
+            $hash=(Get-FileHash $source.FullName).Hash
+            if ($checks.ContainsKey($hash)){throw "$scene repeated another frame"}
+            $checks[$hash]=$scene
+        }
+        Write-Output "Passed $scene"
+    }
+} finally {
+    $env:LOCALAPPDATA=$previous
+    Pop-Location
+}

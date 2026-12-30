@@ -766,6 +766,159 @@ mod tests {
         }
     }
     #[test]
+    #[ignore = "Requires a local release binary and a private Win32 desktop"]
+    fn isolated_taskbar_crash() {
+        use std::{
+            ptr::null,
+            time::{Duration, Instant},
+        };
+        use windows::Win32::UI::HiDpi::{
+            DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetThreadDpiAwarenessContext,
+        };
+        use windows_sys::Win32::{
+            Foundation::CloseHandle,
+            System::{
+                StationsAndDesktops::*,
+                Threading::{
+                    CREATE_UNICODE_ENVIRONMENT, CreateProcessW, PROCESS_INFORMATION, STARTUPINFOW,
+                    TerminateProcess, WaitForSingleObject,
+                },
+            },
+        };
+        let exe = std::fs::canonicalize("target/release/rustbar.exe").unwrap();
+        let name = format!("RustBar.Crash.{}\0", std::process::id());
+        let mut wide = name.encode_utf16().collect::<Vec<_>>();
+        let desk = unsafe { CreateDesktopW(wide.as_ptr(), null(), null(), 0, 0x01ff, null()) };
+        assert!(!desk.is_null());
+        let raw = desk as usize;
+        let result = std::thread::spawn(move || unsafe {
+            assert_ne!(SetThreadDesktop(raw as _), 0);
+            let _ = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+            assert!(crate::taskbar::native().is_none());
+            let tray = Host::endpoint(SHELL).unwrap();
+            let screen = crate::desktop::screens()[0];
+            let work = screen.work;
+            SetWindowPos(
+                tray,
+                None,
+                work.left,
+                work.bottom,
+                work.right - work.left,
+                (48. * screen.scale).round() as i32,
+                SWP_NOACTIVATE | SWP_SHOWWINDOW,
+            )
+            .unwrap();
+            let expected = crate::taskbar::Lease::acquire()
+                .expect("Test taskbar")
+                .bounds;
+            let root = std::env::temp_dir().join(format!("rb-crash-{}", std::process::id()));
+            std::fs::create_dir(&root).unwrap();
+            let mut env = std::collections::BTreeMap::new();
+            for key in ["SystemRoot", "PATH", "WINDIR", "SystemDrive", "ComSpec"] {
+                if let Ok(value) = std::env::var(key) {
+                    env.insert(key, value);
+                }
+            }
+            for key in ["APPDATA", "LOCALAPPDATA", "TEMP", "TMP", "USERPROFILE"] {
+                env.insert(key, root.display().to_string());
+            }
+            let mut block = env
+                .into_iter()
+                .map(|(k, v)| format!("{k}={v}\0"))
+                .collect::<String>()
+                .encode_utf16()
+                .collect::<Vec<_>>();
+            block.push(0);
+            let mut command = format!(
+                "\"{}\" --taskbar --auto --no-downloads --no-audio\0",
+                exe.display()
+            )
+            .encode_utf16()
+            .collect::<Vec<_>>();
+            let startup = STARTUPINFOW {
+                cb: std::mem::size_of::<STARTUPINFOW>() as u32,
+                lpDesktop: wide.as_mut_ptr(),
+                ..Default::default()
+            };
+            let mut child = PROCESS_INFORMATION::default();
+            assert_ne!(
+                CreateProcessW(
+                    null(),
+                    command.as_mut_ptr(),
+                    null(),
+                    null(),
+                    0,
+                    CREATE_UNICODE_ENVIRONMENT,
+                    block.as_ptr().cast(),
+                    null(),
+                    &startup,
+                    &mut child
+                ),
+                0
+            );
+            CloseHandle(child.hThread);
+            let start = Instant::now();
+            let mut seen = None;
+            let mut last = RECT::default();
+            while start.elapsed() < Duration::from_secs(20)
+                && WaitForSingleObject(child.hProcess, 30) == 258
+            {
+                let mut msg = MSG::default();
+                while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
+                    DispatchMessageW(&msg);
+                }
+                if let Ok(h) = FindWindowW(None, w!("RustBar")) {
+                    let mut pid = 0;
+                    GetWindowThreadProcessId(h, Some(&mut pid));
+                    if pid == child.dwProcessId
+                        && IsWindowVisible(h).as_bool()
+                        && GetWindowRect(h, &mut last).is_ok()
+                        && (last.top - expected.top).abs() <= 3
+                        && last.left <= expected.left + 3
+                        && last.right >= expected.right - 3
+                    {
+                        seen = Some(h);
+                        break;
+                    }
+                }
+            }
+            let killed = TerminateProcess(child.hProcess, 91);
+            let waited = WaitForSingleObject(child.hProcess, 5000);
+            CloseHandle(child.hProcess);
+            eprintln!("Taskbar {expected:?}, child {last:?}, forced termination {killed}");
+            assert!(seen.is_some());
+            assert_ne!(killed, 0);
+            assert_eq!(waited, 0);
+            assert!(!IsWindow(seen).as_bool());
+            assert_eq!(crate::taskbar::native(), Some(tray));
+            assert!(IsWindowVisible(tray).as_bool());
+            assert_eq!(crate::desktop::screens()[0].work, work);
+            // Exercise the visibility repair branch only against this fixture.
+            let _ = ShowWindow(tray, SW_HIDE);
+            crate::taskbar::restore();
+            for _ in 0..50 {
+                let mut msg = MSG::default();
+                while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
+                    DispatchMessageW(&msg);
+                }
+                if IsWindowVisible(tray).as_bool() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(10))
+            }
+            assert!(IsWindowVisible(tray).as_bool());
+            assert_eq!(crate::desktop::screens()[0].work, work);
+            assert_eq!(crate::taskbar::Lease::acquire().unwrap().bounds, expected);
+            DestroyWindow(tray).unwrap();
+            std::fs::remove_dir_all(root).unwrap();
+        })
+        .join();
+        unsafe {
+            CloseDesktop(desk);
+        }
+        result.unwrap()
+    }
+    #[test]
     #[ignore = "Uses a disposable desktop and one ordinary icon on the interactive desktop"]
     fn parallel_tray_desktops() {
         use windows_sys::Win32::System::StationsAndDesktops::*;

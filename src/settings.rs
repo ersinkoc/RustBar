@@ -4,6 +4,8 @@ use std::{fs, io, path::PathBuf};
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(default)]
 pub struct Settings {
+    #[serde(skip)]
+    pub recovery: Option<&'static str>,
     pub top: bool,
     pub aurora: bool,
     #[serde(default)]
@@ -36,6 +38,10 @@ pub struct Settings {
     pub priority_sources: std::collections::BTreeSet<String>,
     pub language: usize,
     pub screen: usize,
+    pub(crate) display_ids: std::collections::BTreeMap<usize, [u8; 32]>,
+    pub(crate) preferred_slot: Option<usize>,
+    #[serde(skip)]
+    pub(crate) slots: Vec<usize>,
     pub material: usize,
     pub theme: usize,
     pub pack: Option<crate::themes::Theme>,
@@ -60,6 +66,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            recovery: None,
             wallpaper: None,
             project: None,
             shelf: vec![],
@@ -88,6 +95,9 @@ impl Default for Settings {
             favorites: vec![],
             hidden_from_dock: vec![],
             screen: 0,
+            display_ids: Default::default(),
+            preferred_slot: None,
+            slots: vec![],
             material: 0,
             theme: 5,
             pack: None,
@@ -110,11 +120,91 @@ impl Default for Settings {
         }
     }
 }
+fn read_optional(path: &std::path::Path) -> io::Result<Option<Vec<u8>>> {
+    match fs::read(path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+fn unique(path: &std::path::Path, kind: &str) -> PathBuf {
+    let t = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    path.with_extension(format!("{kind}-{}-{t}", std::process::id()))
+}
+fn write_new(path: &std::path::Path, bytes: &[u8]) -> io::Result<()> {
+    use std::io::Write;
+    let mut f = fs::OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .open(path)?;
+    f.write_all(bytes)?;
+    f.sync_all()
+}
+fn preserve(path: &std::path::Path, bytes: &[u8]) -> io::Result<()> {
+    write_new(&unique(path, "damaged"), bytes)
+}
+fn atomic_write(path: &std::path::Path, bytes: &[u8]) -> io::Result<()> {
+    let tmp = unique(path, "writing");
+    write_new(&tmp, bytes)?;
+    fs::rename(tmp, path)
+}
 fn file() -> io::Result<PathBuf> {
     let home = std::env::var_os("LOCALAPPDATA").ok_or(io::ErrorKind::NotFound)?;
     Ok(PathBuf::from(home).join("RustBar").join("settings.json"))
 }
 impl Settings {
+    pub fn slot(&self, index: usize) -> usize {
+        self.slots.get(index).copied().unwrap_or(index)
+    }
+    pub fn select_display(&mut self, index: usize) {
+        self.screen = index;
+        self.preferred_slot = Some(self.slot(index))
+    }
+    pub fn bind_displays(&mut self, screens: &[crate::desktop::Screen]) -> bool {
+        let ids: Vec<_> = screens.iter().map(|s| s.identity).collect();
+        self.bind_ids(&ids)
+    }
+    fn bind_ids(&mut self, ids: &[Option<[u8; 32]>]) -> bool {
+        self.slots.clear();
+        let mut changed = false;
+        for (index, id) in ids.iter().enumerate() {
+            let Some(id) = id.filter(|v| ids.iter().filter(|x| **x == Some(*v)).count() == 1)
+            else {
+                self.slots.push(if self.display_ids.contains_key(&index) {
+                    usize::MAX - index
+                } else {
+                    index
+                });
+                continue;
+            };
+            let slot = if let Some((&slot, _)) = self.display_ids.iter().find(|(_, v)| **v == id) {
+                slot
+            } else {
+                let slot = if !self.display_ids.contains_key(&index) {
+                    index
+                } else {
+                    (ids.len()..)
+                        .find(|n| {
+                            !self.display_ids.contains_key(n)
+                                && !self.group_orders.contains_key(n)
+                                && !self.strip_edges.contains_key(n)
+                                && Some(*n) != self.preferred_slot
+                        })
+                        .unwrap()
+                };
+                self.display_ids.insert(slot, id);
+                changed = true;
+                slot
+            };
+            self.slots.push(slot)
+        }
+        let preferred = *self.preferred_slot.get_or_insert(self.screen);
+        self.screen = self.slots.iter().position(|n| *n == preferred).unwrap_or(0);
+        changed
+    }
     pub fn set_dock_hidden(&mut self, label: &str, hidden: bool) {
         self.hidden_from_dock.retain(|v| v != label);
         if hidden {
@@ -157,12 +247,67 @@ impl Settings {
         self.accent = None;
         self.wallpaper = None
     }
-    pub fn load() -> Self {
-        let mut s: Self = file()
-            .ok()
-            .and_then(|path| fs::read(path).ok())
-            .and_then(|data| serde_json::from_slice(&data).ok())
+    fn load_from(path: &std::path::Path) -> io::Result<Self> {
+        let current = read_optional(path)?;
+        if let Some(bytes) = &current
+            && let Ok(s) = serde_json::from_slice(bytes)
+        {
+            return Ok(s);
+        }
+        let backup = path.with_extension("good.json");
+        let pending = path.with_extension("pending");
+        let good = read_optional(&backup)?.and_then(|b| serde_json::from_slice::<Self>(&b).ok());
+        let staged = read_optional(&pending)?;
+        if current.is_none() && good.is_none() && staged.is_none() {
+            return Ok(Self::default());
+        }
+        let mut s = good
+            .or_else(|| staged.as_ref().and_then(|b| serde_json::from_slice(b).ok()))
             .unwrap_or_default();
+        if current.is_none()
+            && let Some(data) = &staged
+        {
+            preserve(path, data)?;
+        }
+        s.save_to(path)?;
+        s.recovery = Some(if current.is_some() || staged.is_some() {
+            "Settings recovered. A diagnostic copy was saved."
+        } else {
+            "Settings restored from backup."
+        });
+        Ok(s)
+    }
+    fn save_to(&self, path: &std::path::Path) -> io::Result<()> {
+        fs::create_dir_all(path.parent().unwrap())?;
+        let data = serde_json::to_vec_pretty(self)?;
+        let backup = path.with_extension("good.json");
+        if let Some(previous) = read_optional(path)? {
+            if serde_json::from_slice::<Self>(&previous).is_ok() {
+                atomic_write(&backup, &previous)?;
+            } else {
+                preserve(path, &previous)?;
+            }
+        } else if !backup.try_exists()? {
+            atomic_write(&backup, &data)?
+        }
+        let pending = path.with_extension("pending");
+        atomic_write(&pending, &data)?;
+        fs::rename(pending, path)
+    }
+    pub fn load() -> Self {
+        let mut s = file()
+            .and_then(|path| Self::load_from(&path))
+            .unwrap_or_else(|_| Self {
+                recovery: Some("Settings could not be read. The original file was left intact."),
+                ..Default::default()
+            });
+        if let Some(dir) = crate::boards::folder() {
+            if crate::publisher::recover(&dir, &mut s) {
+                let _ = s.save();
+            } else {
+                crate::publisher::acknowledge(&dir, &s.store_receipts)
+            }
+        }
         s.language %= 2;
         s.hide_mode %= 3;
         s.theme %= 6;
@@ -183,10 +328,11 @@ impl Settings {
     }
     pub fn save(&self) -> io::Result<()> {
         let path = file()?;
-        fs::create_dir_all(path.parent().unwrap())?;
-        let temp = path.with_extension(format!("{}.tmp", std::process::id()));
-        fs::write(&temp, serde_json::to_vec_pretty(self)?)?;
-        fs::rename(temp, path)
+        self.save_to(&path)?;
+        if let Some(dir) = crate::boards::folder() {
+            crate::publisher::acknowledge(&dir, &self.store_receipts)
+        }
+        Ok(())
     }
     pub fn appearance(&self) -> gpui::WindowBackgroundAppearance {
         use gpui::WindowBackgroundAppearance::*;
@@ -196,6 +342,66 @@ impl Settings {
             _ => Opaque,
         }
     }
+}
+#[test]
+fn recover_settings_after_truncation_and_interrupted_writes() {
+    let root = std::env::temp_dir().join(format!("rb-prefs-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let path = root.join("settings.json");
+    let pending = path.with_extension("pending");
+    let mut settings = Settings {
+        language: 1,
+        tasks: vec!["saved".into()],
+        ..Default::default()
+    };
+    settings.save_to(&path).unwrap();
+    settings.tasks.push("newer".into());
+    settings.save_to(&path).unwrap();
+    fs::write(&pending, b"{").unwrap();
+    assert_eq!(Settings::load_from(&path).unwrap().tasks.len(), 2);
+    let broken = br#"{"language":1,"tasks":["cut"#;
+    fs::write(&path, broken).unwrap();
+    let recovered = Settings::load_from(&path).unwrap();
+    assert_eq!(recovered.language, 1);
+    assert_eq!(recovered.tasks, ["saved"]);
+    assert!(recovered.recovery.is_some());
+    assert!(Settings::load_from(&path).unwrap().recovery.is_none());
+    assert!(
+        root.read_dir().unwrap().flatten().any(|e| e
+            .file_name()
+            .to_string_lossy()
+            .contains("damaged")
+            && fs::read(e.path()).unwrap() == broken)
+    );
+    fs::remove_file(&path).unwrap();
+    fs::remove_file(path.with_extension("good.json")).unwrap();
+    fs::write(&pending, serde_json::to_vec(&settings).unwrap()).unwrap();
+    assert_eq!(Settings::load_from(&path).unwrap().tasks.len(), 2);
+    fs::remove_dir_all(&root).unwrap()
+}
+#[test]
+fn legacy_display_slots_survive_reordering_and_disconnect() {
+    let mut s: Settings = serde_json::from_str(
+        r#"{"screen":1,"strip_edges":{"1":true},"group_orders":{"0":["File"]}}"#,
+    )
+    .unwrap();
+    let (a, b, c) = (Some([1; 32]), Some([2; 32]), Some([3; 32]));
+    assert!(s.bind_ids(&[a, b]));
+    let mut s: Settings = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
+    s.bind_ids(&[b, a]);
+    assert_eq!(s.screen, 0);
+    assert!(s.strip_edges[&s.slot(0)]);
+    assert_eq!(s.group_orders[&s.slot(1)], ["File"]);
+    s.bind_ids(&[c]);
+    assert_eq!(s.screen, 0);
+    assert!(!s.strip_edges.contains_key(&s.slot(0)));
+    s.bind_ids(&[None, None]);
+    assert_eq!(s.display_ids.len(), 3);
+    s.bind_ids(&[a, c, b]);
+    assert_eq!(s.screen, 2);
+    s.select_display(1);
+    s.bind_ids(&[c, b, a]);
+    assert_eq!(s.screen, 0);
 }
 #[test]
 fn older_settings_keep_defaults() {

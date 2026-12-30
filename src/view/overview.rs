@@ -116,7 +116,8 @@ impl Bar {
                 .on_drop(cx.listener(move |s, g: &GroupDrag, _, cx| {
                     s.tools.groups.move_to(&g.0, &drop_key);
                     let monitor = s.dock_screen();
-                    let order = s.prefs.group_orders.entry(monitor).or_default();
+                    let slot = s.prefs.slot(monitor);
+                    let order = s.prefs.group_orders.entry(slot).or_default();
                     *order = s.tools.groups.remember(order);
                     s.save();
                     cx.notify()

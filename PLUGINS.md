@@ -30,6 +30,13 @@ Choose **Plugins → Store → Auto-update** to opt in. RustBar checks the offic
 
 Data widgets refresh on the next scan. A changed WebAssembly file is installed with execution disabled. Choose **Installed → Enable** to review and authorize the new bytes. The local settings file contains installation digests, the highest accepted catalog revision and the update preference. A catalog older than that revision is rejected.
 
+### Recovery and uninstall
+
+Before an update or rollback, RustBar saves the current bytes and a pending record under `.versions/<filename>/`. On restart RustBar compares the active file with the old and new digests. It finishes a matching replacement, revokes prior WebAssembly permission and keeps restored builds paused. A different local edit is left untouched. The record is cleared after the new receipt is saved or the original installation is confirmed.
+
+In **Plugins → Installed**, select the trash icon on a widget to review the affected boards, Spotlight pin, WebAssembly approval and backup list. Cancel leaves the installation unchanged. **Keep backups** starts enabled. Turn it off to remove verified snapshots for this widget. Confirm with **Uninstall**. Kept snapshots become available under **Versions** after reinstalling the same managed widget from the signed catalog. Replacing the widget on disk while the review is open cancels removal.
+
+
 ### Publisher workflow
 
 The official catalog is `examples/catalog.json`. Its envelope contains a UTF-8 payload string and a hexadecimal P1363 ECDSA P-256 signature over the exact payload bytes with SHA-256. The payload binds the repository, increasing revision and filenames to SHA-256 digests. The public key from `examples/publisher.hex` is compiled into the application. The network cannot replace this trust anchor. Verification authenticates the signing key, not the behavior of a widget.

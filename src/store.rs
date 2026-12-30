@@ -5,6 +5,7 @@ use std::{io::Read, os::windows::process::CommandExt, path::Path, process::Comma
 type Result<T> = std::result::Result<T, &'static str>;
 #[derive(Default)]
 pub struct Store {
+    pub removal: Option<crate::removal::Removal>,
     pub confirm_restore: Option<(String, String)>,
     pub index: Option<publisher::Index>,
     pub next: Option<std::time::Instant>,
@@ -169,6 +170,7 @@ impl Bar {
             && !self.prefs.store_receipts.is_empty()
             && repo() == publisher::OFFICIAL
             && !self.workspace.store.busy
+            && self.workspace.store.removal.is_none()
             && self.workspace.store.review.is_none()
             && self
                 .workspace
@@ -180,7 +182,7 @@ impl Bar {
         }
     }
     pub fn browse_store(&mut self, name: Option<String>, cx: &mut Context<Self>) {
-        if self.workspace.store.busy {
+        if self.workspace.store.busy || self.workspace.store.removal.is_some() {
             return;
         }
         let floor = self.prefs.catalog_revision;
@@ -250,36 +252,11 @@ impl Bar {
         }
     }
     fn register_change(&mut self, name: String, hash: String) {
-        if let Some(id) = name.strip_suffix(".wasm") {
-            let key = extensions::key(id);
-            self.prefs.wasm_grants.remove(&key);
-            if !self.prefs.disabled_plugins.contains(&key) {
-                self.prefs.disabled_plugins.push(key)
-            }
+        if name.ends_with(".wasm") {
             self.workspace.gallery_status = Some("Updated WebAssembly · review to run");
         }
-        if let Some(old) = self.prefs.store_receipts.insert(name.clone(), hash.clone()) {
-            let versions = self.prefs.versions.entry(name.clone()).or_default();
-            versions.retain(|h| h != &hash && h != &old);
-            let time = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
-            self.prefs.archive_dates.remove(&format!("{name}/{hash}"));
-            self.prefs.archive_dates.insert(
-                format!("{name}/{old}"),
-                format!(
-                    "{:04}-{:02}-{:02}  {:02}:{:02}",
-                    time.wYear, time.wMonth, time.wDay, time.wHour, time.wMinute
-                ),
-            );
-            versions.insert(0, old);
-            if let Some(dir) = boards::folder() {
-                for expired in versions.drain(versions.len().min(5)..) {
-                    self.prefs
-                        .archive_dates
-                        .remove(&format!("{name}/{expired}"));
-                    publisher::discard(&dir, &name, &expired)
-                }
-            }
-        }
+        self.prefs
+            .record_widget(boards::folder().as_deref(), name, hash);
         self.workspace.store.confirm_restore = None;
     }
     pub fn restore_widget(&mut self, name: &str, wanted: &str, cx: &mut Context<Self>) {
@@ -333,13 +310,12 @@ impl Bar {
         if !r.existing {
             plugins::save_file(&dir, &r.id, if r.wasm { "wasm" } else { "json" }, &r.data)?;
             let filename = format!("{}.{}", r.id, if r.wasm { "wasm" } else { "json" });
-            if let Some(old) = self.prefs.versions.remove(&filename) {
-                for digest in old {
-                    self.prefs
-                        .archive_dates
-                        .remove(&format!("{filename}/{digest}"));
-                    publisher::discard(&dir, &filename, &digest)
-                }
+            if let Some(history) = self.prefs.versions.get_mut(&filename) {
+                let hash = extensions::digest(&r.data);
+                history.retain(|v| v != &hash);
+                self.prefs
+                    .archive_dates
+                    .remove(&format!("{filename}/{hash}"));
             }
             self.prefs.held_widgets.remove(&filename);
             if r.source == publisher::OFFICIAL {
@@ -363,6 +339,38 @@ impl Bar {
         Ok(())
     }
 }
+impl crate::settings::Settings {
+    pub(crate) fn record_widget(&mut self, dir: Option<&Path>, name: String, hash: String) {
+        if let Some(id) = name.strip_suffix(".wasm") {
+            let key = extensions::key(id);
+            self.wasm_grants.remove(&key);
+            if !self.disabled_plugins.contains(&key) {
+                self.disabled_plugins.push(key)
+            }
+        }
+        if let Some(old) = self.store_receipts.insert(name.clone(), hash.clone()) {
+            let versions = self.versions.entry(name.clone()).or_default();
+            versions.retain(|h| h != &hash && h != &old);
+            let time = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+            self.archive_dates.remove(&format!("{name}/{hash}"));
+            self.archive_dates.insert(
+                format!("{name}/{old}"),
+                format!(
+                    "{:04}-{:02}-{:02}  {:02}:{:02}",
+                    time.wYear, time.wMonth, time.wDay, time.wHour, time.wMinute
+                ),
+            );
+            versions.insert(0, old);
+            if let Some(dir) = dir {
+                for expired in versions.drain(versions.len().min(5)..) {
+                    self.archive_dates.remove(&format!("{name}/{expired}"));
+                    publisher::discard(dir, &name, &expired)
+                }
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

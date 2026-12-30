@@ -5,31 +5,31 @@ This checklist tracks the Windows 11 desktop experience in the shared working tr
 ## Progress
 
 <!-- progress:start -->
-**58 completed · 46 open · 104 tracked**
+**67 completed · 37 open · 104 tracked**
 
 | Area | Done | Next | Verify | Blocked | Later | Research | Open |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| [Dock and motion](#dock-and-motion) | 5 | 2 | 1 | 0 | 1 | 0 | 4 |
-| [Windows and virtual desktops](#windows-and-virtual-desktops) | 7 | 1 | 3 | 0 | 1 | 0 | 5 |
+| [Dock and motion](#dock-and-motion) | 7 | 0 | 1 | 0 | 1 | 0 | 2 |
+| [Windows and virtual desktops](#windows-and-virtual-desktops) | 8 | 0 | 3 | 0 | 1 | 0 | 4 |
 | [System tray](#system-tray) | 7 | 0 | 2 | 0 | 1 | 1 | 4 |
 | [Activity Island and devices](#activity-island-and-devices) | 8 | 0 | 1 | 2 | 1 | 0 | 4 |
 | [Meetings](#meetings) | 5 | 0 | 1 | 3 | 0 | 0 | 4 |
-| [Notification center](#notification-center) | 6 | 1 | 0 | 3 | 0 | 0 | 4 |
+| [Notification center](#notification-center) | 7 | 0 | 0 | 3 | 0 | 0 | 3 |
 | [Boards and daily tools](#boards-and-daily-tools) | 5 | 0 | 1 | 0 | 1 | 0 | 2 |
-| [Extensions and themes](#extensions-and-themes) | 8 | 2 | 1 | 0 | 1 | 1 | 5 |
+| [Extensions and themes](#extensions-and-themes) | 10 | 0 | 1 | 0 | 1 | 1 | 3 |
 | [Developer tools and agents](#developer-tools-and-agents) | 3 | 0 | 1 | 0 | 4 | 1 | 6 |
-| [Reliability and distribution](#reliability-and-distribution) | 4 | 3 | 1 | 1 | 3 | 0 | 8 |
-| **Total** | 58 | 9 | 12 | 9 | 13 | 3 | 46 |
+| [Reliability and distribution](#reliability-and-distribution) | 7 | 0 | 1 | 1 | 3 | 0 | 5 |
+| **Total** | 67 | 0 | 12 | 9 | 13 | 3 | 37 |
 <!-- progress:end -->
 
 The table counts individual outcomes. A hardware check and a new installer each count once, so the totals measure scope rather than hours or release readiness. The proposed order below carries no deadline or version commitment.
 
 ## What to do next
 
-1. **Finish the notification reply path.** Start with NTF-07 on a Windows profile that already permits notifications. Use the local test recipient before trying the two private chat checks.
-2. **Close the recovery gaps.** Prioritize EXT-09 and REL-06. An interrupted update or corrupt preferences file should leave a usable installation and a recoverable configuration.
-3. **Measure performance and layout.** Run VIS-06 and VIS-07 before adding more effects. Use the same hardware and scenes to compare builds.
-4. **Automate repeatable checks.** Start with REL-05. Keep live calls, personal messages and physical devices out of unattended tests.
+1. **Check the new visuals.** Start with VIS-08 across both languages and mixed display scaling. Repeat [the motion trace](docs/PERFORMANCE.md) on a native 120 Hz display and investigate late Island expansion frames.
+2. **Verify the package.** Exercise REL-08 from a clean profile. Check the first hosted Windows workflow run on the next push.
+3. **Verify monitor behavior.** Use WIN-09 to confirm the tested display mapping with real disconnects and changing primary displays.
+4. **Resume live notification checks.** Start NTF-07 on a profile with notifications enabled before testing private chats. Keep live calls, personal messages and physical devices out of unattended tests.
 
 ## How to maintain this file
 
@@ -48,8 +48,8 @@ The table counts individual outcomes. A hardware check and a new installer each 
 - [x] **VIS-03** Drive pointer lighting, scene parallax and panel transitions from motion settings. `light_settles_and_reduced_motion_resets` checks the rest state.
 - [x] **VIS-04** Offer Mica, Acrylic and solid surfaces, accent colors, spacing controls, six landscapes and local wallpaper import. See [Personalization](README.md#personalization).
 - [x] **VIS-05** Derive media colors from cover art and show output peaks in Vinyl, Halo and Island views. Covered by palette and meter tests.
-- [ ] **VIS-06** @Next Establish a repeatable CPU, memory, GPU and frame-time baseline. Record the machine, refresh rate, build, warm-up and five-minute idle samples with the dock visible and hidden. Evaluate the proposed idle CPU target below 0.5%.
-- [ ] **VIS-07** @Next Capture a 120 Hz trace for dock magnification, Island expansion and page changes. Report median and p95 frame time and missed frames against an 8.33 ms frame budget.
+- [x] **VIS-06** Establish a repeatable CPU, memory, GPU and frame-time baseline. Record the machine, refresh rate, build, warm-up and five-minute idle samples with the dock visible and hidden. Evaluate the proposed idle CPU target below 0.5%. [Five-minute samples](docs/PERFORMANCE.md#idle) passed at 0.064% visible on an isolated desktop and 0.066% hidden on the interactive desktop. Replayed both from the archived counters.
+- [x] **VIS-07** Capture a 120 Hz trace for dock magnification, Island expansion and page changes. Report median and p95 frame time and missed frames against an 8.33 ms frame budget. The [120 Hz scheduling trace](docs/PERFORMANCE.md#120-hz-scheduling-trace) recorded 1, 14 and 3 deadline misses respectively. Display refresh was 60 Hz. Native 120 Hz presentation is unverified.
 - [ ] **VIS-08** @Verify Check contrast, focus indicators, reduced motion and effects with Windows transparency disabled. Cover both languages and a custom wallpaper.
 - [ ] **VIS-09** @Later Add responsive controls for dashboard widths below 1100 logical pixels. Verify that search, edit and close actions remain reachable at 100%, 150% and 200% scaling.
 
@@ -64,7 +64,7 @@ The table counts individual outcomes. A hardware check and a new installer each 
 - [x] **WIN-07** Switch desktops by name or keyboard, reject stale desktop IDs and offer native Task View when enumeration fails. See [Virtual desktops](README.md#virtual-desktops).
 - [ ] **WIN-08** @Verify Exercise switching, pinning RustBar itself and moving a preview from the packaged UI. Check focus, window placement and return to the original desktop.
 - [ ] **WIN-09** @Verify Test a physical monitor disconnect, reconnect and primary-display change at mixed DPI. Verify that no strip is duplicated or left off-screen.
-- [ ] **WIN-10** @Next Keep monitor preferences attached to the same physical display after Windows changes display indices. Preserve older settings during migration.
+- [x] **WIN-10** Keep monitor preferences attached to the same physical display after Windows changes display indices. Preserve older settings during migration. Covered by `legacy_display_slots_survive_reordering_and_disconnect`. Uses a hashed monitor interface ID with index fallback when unavailable.
 - [ ] **WIN-11** @Verify Run the desktop lifecycle tests on the minimum supported Windows build and a second current build. Check the fallback when the shell interface is unavailable.
 - [ ] **WIN-12** @Later Improve packaged-app identity and relaunch behavior. Two apps sharing a host executable should remain independently selectable.
 
@@ -120,7 +120,7 @@ The table counts individual outcomes. A hardware check and a new installer each 
 - [ ] **NTF-07** @Blocked Repeat the final direct-reply flow with Windows notifications enabled. Run `packaging/test-toast.ps1` with the panel initially closed and with `-KeepCenterOpen`. Require the local callback in both cases. Earlier runs passed before the last refactor. The final run returned `DisabledForUser`.
 - [ ] **NTF-08** @Blocked Verify a unique WhatsApp self-chat notification containing `RustBar test`. Confirm the recipient, send only the approved test reply and verify receipt in that chat.
 - [ ] **NTF-09** @Blocked Repeat the recipient and delivery check for Telegram Saved Messages. The last live checks for both messengers found zero matching Windows cards.
-- [ ] **NTF-10** @Next Show a distinct in-product explanation for denied listener access, disabled Windows notifications, an absent card and an unsupported reply field. Verify each failure path without changing Windows settings.
+- [x] **NTF-10** Show a distinct in-product explanation for denied listener access, disabled Windows notifications, an absent card and an unsupported reply field. Verify each failure path without changing Windows settings. `distinct_notification_diagnostics` plus four isolated GPUI previews. No account or system settings changed.
 
 ### Boards and daily tools
 
@@ -142,9 +142,9 @@ The table counts individual outcomes. A hardware check and a new installer each 
 - [x] **EXT-06** Provide the [Rust SDK](sdk/README.md), starter, generator and host validator. The generated widget ran successfully. Invalid and missing inputs returned exit code 2.
 - [x] **EXT-07** Publish the [signed theme catalog](https://github.com/ersinkoc/RustBar/commit/815dc0b) with eight presets. Verify the online signature, tamper rejection and revision floor.
 - [x] **EXT-08** Preview, favorite, search, apply and undo themes. Test restoration after a settings round trip, including the previous wallpaper path.
-- [ ] **EXT-09** @Next Recover from interruption between writing a backup, replacing a widget and saving its receipt. Inject failures at each step and verify a consistent restart.
+- [x] **EXT-09** Recover from interruption between writing a backup, replacing a widget and saving its receipt. Inject failures at each step and verify a consistent restart. `restart_at_widget_commit_boundaries` covers backup, journal, replacement, receipt and subsequent local edits.
 - [ ] **EXT-10** @Verify Exercise rollback through the packaged UI across six successive updates. Check pruning, pause and resume, restart persistence and fresh WebAssembly approval.
-- [ ] **EXT-11** @Next Add uninstall with a list of affected boards, pins, approvals and backups. Preserve unrelated files and offer a choice about keeping backups.
+- [x] **EXT-11** Add uninstall with a list of affected boards, pins, approvals and backups. Preserve unrelated files and offer a choice about keeping backups. `removal_checks_impact_and_preserves_neighbors` covers both backup choices, changed files and failed preference writes. Checked the GPUI review screen.
 - [ ] **EXT-12** @Later Add store detail pages with screenshots, version notes, compatibility and source links before installation.
 - [ ] **EXT-13** @Research Design independent publisher identities, key rotation and revocation. Test an unknown signer and a revoked publisher before enabling community updates. Custom catalogs currently support manual installs only.
 
@@ -166,9 +166,9 @@ The table counts individual outcomes. A hardware check and a new installer each 
 - [x] **REL-02** Preserve defaults for older settings and save through a temporary file. Covered by `settings::older_settings_keep_defaults`.
 - [x] **REL-03** Build one portable Windows x64 ZIP containing the application, examples, documentation and SDK. The local baseline passed package integrity and startup checks.
 - [x] **REL-04** Provide an optional MSIX manifest and packaging script. The executable and MSIX are currently unsigned.
-- [ ] **REL-05** @Next Add Windows CI for formatting, Clippy, locked tests, the SDK starter, signature checks and portable archive contents. Run hardware and account tests separately.
-- [ ] **REL-06** @Next Recover a damaged settings file without silently overwriting it. Preserve a diagnostic copy, restore a known-good configuration and test truncated JSON and interrupted writes.
-- [ ] **REL-07** @Next Test crash recovery in taskbar mode. Force termination on an isolated test desktop, run the recovery path and verify taskbar visibility and work area.
+- [x] **REL-05** Add Windows CI for formatting, Clippy, locked tests, the SDK starter, signature checks and portable archive contents. Run hardware and account tests separately. `.github/workflows/windows.yml` separates opt-in probes. Local Clippy, locked tests, SDK validation and archive checks passed. Hosted run pending.
+- [x] **REL-06** Recover a damaged settings file without silently overwriting it. Preserve a diagnostic copy, restore a known-good configuration and test truncated JSON and interrupted writes. `recover_settings_after_truncation_and_interrupted_writes` verifies the diagnostic bytes, previous good settings, staged data and restart. The two-start application test in `scripts/test-recovery.ps1` also passed.
+- [x] **REL-07** Test crash recovery in taskbar mode. Force termination on an isolated test desktop, run the recovery path and verify taskbar visibility and work area. `native_tray::tests::isolated_taskbar_crash` passed with a real RustBar process and a synthetic taskbar on a private Win32 desktop. Visibility, lease bounds and work area survived termination and repair.
 - [ ] **REL-08** @Verify Run the portable archive from a clean user profile and a path containing spaces and non-ASCII characters. Verify startup, settings, tray fallback, SDK validation and clean exit.
 - [ ] **REL-09** @Blocked Obtain a release signing identity and test executable and MSIX trust on a clean Windows machine. Widget catalog signatures cover a separate trust boundary.
 - [ ] **REL-10** @Later Build an installer with update, repair and uninstall paths. Test preservation of user settings and removal of application-owned files.
@@ -177,7 +177,7 @@ The table counts individual outcomes. A hardware check and a new installer each 
 
 ## Verification notes
 
-The baseline was reviewed against the local code, [README](README.md), [tray guide](TRAY.md), [plugin guide](PLUGINS.md) and available test results. The default application suite passed 69 tests with 41 ignored entries. The SDK workspace passed two tests. Ignored entries include interactive probes, helpers and a fixture generator. Their count is independent of the open work above.
+The baseline was reviewed against the local code, [README](README.md), [tray guide](TRAY.md), [plugin guide](PLUGINS.md) and available test results. The default application suite passed 75 tests with 42 ignored entries. The isolated crash test also passed separately. The SDK workspace passed two tests. Ignored entries include interactive probes, helpers and a fixture generator. Their count is independent of the open work above.
 
 Run these from the source checkout for a routine update.
 

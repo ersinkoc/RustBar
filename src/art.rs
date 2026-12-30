@@ -588,6 +588,42 @@ pub fn orbital_signal() -> impl IntoElement {
                         let point_at = |x: f32, y: f32| {
                             bounds.center() + point(px((x - 1086.) * scale), px((y - 362.) * scale))
                         };
+                        // Trace two satellites on the same clock as the antenna pulse.
+                        for (offset, ink) in [(0., 0xffd5a5u32), (0.5, 0xa7ddff)] {
+                            let progress = (t + offset).fract();
+                            let fade = (progress * std::f32::consts::PI).sin().powi(2);
+                            let at = |q: f32| {
+                                point_at(
+                                    700. + q * 830.,
+                                    260. - q * 180. - 90. * (q * 3.4).sin() + offset * 118.,
+                                )
+                            };
+                            for step in 0..14 {
+                                let u = step as f32 / 14.;
+                                let mut trail = PathBuilder::stroke(px(0.55 + u));
+                                trail.move_to(at(progress - 0.155 * (1. - u)));
+                                trail.line_to(at(progress - 0.155 * (1. - u - 1. / 14.)));
+                                if let Ok(path) = trail.build() {
+                                    window.paint_path(
+                                        path,
+                                        rgba((ink << 8) | (180. * fade * u * u) as u32),
+                                    );
+                                }
+                            }
+                            for (r, opacity) in [(9., 13.), (5., 32.), (2., 240.)] {
+                                let r = px(r);
+                                window.paint_quad(
+                                    fill(
+                                        Bounds::new(
+                                            at(progress) - point(r, r),
+                                            size(r * 2., r * 2.),
+                                        ),
+                                        rgba((ink << 8) | (opacity * fade) as u32),
+                                    )
+                                    .corner_radii(r),
+                                );
+                            }
+                        }
                         for i in 0..3 {
                             let phase = (t * 2. + i as f32 / 3.).fract();
                             let radius = 24. + phase * 280.;
@@ -636,6 +672,43 @@ pub fn orbital_signal() -> impl IntoElement {
     )
 }
 /// Fine contour lines are decorative and never encode monitoring values.
+/// A folded ribbon drawn in device pixels. No continuous animation timer.
+pub fn filaments(a: u32, b: u32) -> impl IntoElement {
+    canvas(
+        |_, _, _| (),
+        move |bounds, _, window, _| {
+            for i in 0..42 {
+                let u = i as f32 / 41.;
+                let mut line = PathBuilder::stroke(px(if i % 7 == 0 { 1.6 } else { 0.85 }));
+                for j in 0..=96 {
+                    let t = j as f32 / 96.;
+                    let x = 0.36 + t * 0.68;
+                    let y = 0.64
+                        + 0.38 * (7.6 * t + 1.6 * u).sin()
+                        + 0.26 * (10. * t - 3.1 * u).cos()
+                        + 0.28 * u
+                        - 0.18 * t
+                        + 0.65 * (1. - t * 5.).max(0.).powi(2);
+                    let p = point(
+                        bounds.origin.x + bounds.size.width * x,
+                        bounds.origin.y + bounds.size.height * y,
+                    );
+                    if j == 0 {
+                        line.move_to(p)
+                    } else {
+                        line.line_to(p)
+                    }
+                }
+                if let Ok(path) = line.build() {
+                    let color = if i < 22 { a } else { b };
+                    window.paint_path(path, rgba((color << 8) | if i % 7 == 0 { 142 } else { 65 }))
+                }
+            }
+        },
+    )
+    .absolute()
+    .inset_0()
+}
 pub fn contours(color: u32, index: usize) -> impl IntoElement {
     canvas(
         |_, _, _| (),

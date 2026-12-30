@@ -49,143 +49,148 @@ impl Bar {
             )
         });
         let dim = state.quiet();
-        let top = self.landscape().h(px(88.)).flex_shrink_0().child(
-            row()
-                .relative()
-                .size_full()
-                .gap(px(14.))
-                .px(px(20.))
-                .child(
-                    col()
-                        .flex_1()
-                        .min_w_0()
-                        .gap(px(5.))
-                        .child(
-                            bold(
-                                self.tr(if state.timeline {
-                                    "Timeline"
-                                } else {
-                                    "Notification center"
-                                }),
-                                23.,
-                                TEXT,
+        let top = self
+            .landscape()
+            .h(px(88.))
+            .flex_shrink_0()
+            .child(crate::art::filaments(a, b))
+            .child(
+                row()
+                    .relative()
+                    .size_full()
+                    .gap(px(14.))
+                    .px(px(20.))
+                    .child(
+                        col()
+                            .flex_1()
+                            .min_w_0()
+                            .gap(px(5.))
+                            .child(
+                                bold(
+                                    self.tr(if state.timeline {
+                                        "Timeline"
+                                    } else {
+                                        "Notification center"
+                                    }),
+                                    23.,
+                                    TEXT,
+                                )
+                                .truncate(),
                             )
-                            .truncate(),
-                        )
-                        .child(
-                            label(
-                                if self.tools.status.is_empty() {
-                                    self.tr("Read notifications to include Windows alerts")
-                                        .to_owned()
+                            .child(
+                                label(
+                                    if self.tools.status.is_empty() {
+                                        self.tr("Read notifications to include Windows alerts")
+                                            .to_owned()
+                                    } else {
+                                        self.tools.status.clone()
+                                    },
+                                    12.,
+                                    TEXT,
+                                )
+                                .truncate(),
+                            ),
+                    )
+                    .child(
+                        button("quiet-hour")
+                            .h(px(38.))
+                            .rounded_full()
+                            .px(px(12.))
+                            .gap(px(6.))
+                            .bg(rgba(if dim { 0x54396aec } else { 0x0b1021ee }))
+                            .child(glyph("\u{e708}").text_color(rgb(IRIS)))
+                            .child(bold(
+                                if dim {
+                                    format!(
+                                        "{} · {} {}",
+                                        self.tr("Quiet"),
+                                        state
+                                            .quiet_until
+                                            .unwrap()
+                                            .saturating_duration_since(Instant::now())
+                                            .as_secs()
+                                            .div_ceil(60),
+                                        self.tr("min")
+                                    )
                                 } else {
-                                    self.tools.status.clone()
+                                    self.tr("Quiet for 1 hour").into()
                                 },
                                 12.,
                                 TEXT,
-                            )
-                            .truncate(),
-                        ),
-                )
-                .child(
-                    button("quiet-hour")
-                        .h(px(38.))
-                        .rounded_full()
-                        .px(px(12.))
-                        .gap(px(6.))
-                        .bg(rgba(if dim { 0x54396aec } else { 0x0b1021ee }))
-                        .child(glyph("\u{e708}").text_color(rgb(IRIS)))
-                        .child(bold(
-                            if dim {
-                                format!(
-                                    "{} · {} {}",
-                                    self.tr("Quiet"),
-                                    state
-                                        .quiet_until
-                                        .unwrap()
-                                        .saturating_duration_since(Instant::now())
-                                        .as_secs()
-                                        .div_ceil(60),
-                                    self.tr("min")
-                                )
+                            ))
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                s.tools.center.quiet_until = (!s.tools.center.quiet())
+                                    .then(|| Instant::now() + std::time::Duration::from_secs(3600));
+                                s.last_notice = None;
+                                s.unread = false;
+                                cx.notify()
+                            })),
+                    )
+                    .child(
+                        button("center-live")
+                            .h(px(38.))
+                            .gap(px(7.))
+                            .px(px(13.))
+                            .rounded_full()
+                            .bg(rgba(0x0b1021ee))
+                            .child(div().rounded_full().size(px(7.)).bg(rgb(if state.live {
+                                0x73efc1
                             } else {
-                                self.tr("Quiet for 1 hour").into()
-                            },
-                            12.,
-                            TEXT,
-                        ))
-                        .on_click(cx.listener(|s, _, _, cx| {
-                            s.tools.center.quiet_until = (!s.tools.center.quiet())
-                                .then(|| Instant::now() + std::time::Duration::from_secs(3600));
-                            s.last_notice = None;
-                            s.unread = false;
-                            cx.notify()
-                        })),
-                )
-                .child(
-                    button("center-live")
-                        .h(px(38.))
-                        .gap(px(7.))
-                        .px(px(13.))
-                        .rounded_full()
-                        .bg(rgba(0x0b1021ee))
-                        .child(div().rounded_full().size(px(7.)).bg(rgb(if state.live {
-                            0x73efc1
-                        } else {
-                            DIM
-                        })))
-                        .child(bold(
-                            self.tr("Live"),
-                            12.,
-                            if state.live { 0x73efc1 } else { TEXT },
-                        ))
-                        .on_click(cx.listener(|s, _, _, cx| {
-                            s.tools.center.live = !s.tools.center.live;
-                            if s.tools.center.live {
-                                s.sync_notices(None, cx)
-                            } else {
-                                s.tools.center.epoch = s.tools.center.epoch.wrapping_add(1);
-                                s.tools.center.refreshing = false;
-                            }
-                            cx.notify()
-                        })),
-                )
-                .child(
-                    row()
-                        .w(relative(0.31))
-                        .h(px(42.))
-                        .px(px(14.))
-                        .gap(px(9.))
-                        .rounded(px(14.))
-                        .bg(rgba(0x090d20e9))
-                        .border_1()
-                        .border_color(rgba(0xffffff3c))
-                        .child(glyph("\u{e721}").text_color(rgb(a)))
-                        .child(
-                            label(
-                                if self.query.is_empty() {
-                                    self.tr("Search notifications").to_owned()
+                                DIM
+                            })))
+                            .child(bold(
+                                self.tr("Live"),
+                                12.,
+                                if state.live { 0x73efc1 } else { TEXT },
+                            ))
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                s.tools.center.live = !s.tools.center.live;
+                                if s.tools.center.live {
+                                    s.sync_notices(None, cx)
                                 } else {
-                                    self.query.clone()
-                                },
-                                13.,
-                                if self.query.is_empty() { DIM } else { TEXT },
+                                    s.tools.center.epoch = s.tools.center.epoch.wrapping_add(1);
+                                    s.tools.center.refreshing = false;
+                                }
+                                cx.notify()
+                            })),
+                    )
+                    .child(
+                        row()
+                            .w(relative(0.31))
+                            .h(px(42.))
+                            .px(px(14.))
+                            .gap(px(9.))
+                            .rounded(px(14.))
+                            .bg(rgba(0x090d20e9))
+                            .border_1()
+                            .border_color(rgba(0xffffff3c))
+                            .child(glyph("\u{e721}").text_color(rgb(a)))
+                            .child(
+                                label(
+                                    if self.query.is_empty() {
+                                        self.tr("Search notifications").to_owned()
+                                    } else {
+                                        self.query.clone()
+                                    },
+                                    13.,
+                                    if self.query.is_empty() { DIM } else { TEXT },
+                                )
+                                .flex_1()
+                                .truncate(),
                             )
-                            .flex_1()
-                            .truncate(),
-                        )
-                        .when(!self.query.is_empty(), |r| {
-                            r.child(
-                                button("clear-notice-search")
-                                    .size(px(25.))
-                                    .child(glyph("\u{e711}"))
-                                    .on_click(cx.listener(|s, _, _, cx| {
-                                        s.query.clear();
-                                        cx.notify()
-                                    })),
-                            )
-                        }),
-                ),
-        );
+                            .when(!self.query.is_empty(), |r| {
+                                r.child(
+                                    button("clear-notice-search")
+                                        .size(px(25.))
+                                        .child(glyph("\u{e711}"))
+                                        .on_click(cx.listener(|s, _, _, cx| {
+                                            s.query.clear();
+                                            cx.notify()
+                                        })),
+                                )
+                            }),
+                    ),
+            );
         let total = count + hidden_count;
         let mut rail = col().w(px(233.)).flex_shrink_0().gap(px(6.)).child(
             card()
@@ -725,6 +730,74 @@ impl Bar {
             .min_h_0()
             .gap(px(13.))
             .child(top)
+            .when_some(state.issue, |panel, issue| {
+                use crate::center::Issue::*;
+                let (color, symbol) = match issue {
+                    Denied => (0xffa58d, "\u{e72e}"),
+                    Disabled => (0xffcd86, "\u{e7ed}"),
+                    Missing => (0x91ceff, "\u{e895}"),
+                    Unsupported => (0xcab2ff, "\u{e97a}"),
+                };
+                let (title, details) = issue.copy();
+                panel.child(
+                    row()
+                        .flex_shrink_0()
+                        .gap(px(14.))
+                        .px(px(18.))
+                        .py(px(12.))
+                        .rounded(px(18.))
+                        .bg(rgba((color << 8) | 0x15))
+                        .border_1()
+                        .border_color(rgba((color << 8) | 0x53))
+                        .child(
+                            row()
+                                .justify_center()
+                                .size(px(38.))
+                                .rounded_full()
+                                .bg(rgba((color << 8) | 0x19))
+                                .child(glyph(symbol).text_color(rgb(color))),
+                        )
+                        .child(
+                            col()
+                                .flex_1()
+                                .gap(px(3.))
+                                .child(bold(self.tr(title), 14., color))
+                                .child(label(self.tr(details), 12., TEXT)),
+                        )
+                        .when(matches!(issue, Denied | Disabled), |r| {
+                            r.child(
+                                button("notification-settings")
+                                    .h(px(32.))
+                                    .gap(px(7.))
+                                    .px(px(12.))
+                                    .rounded_full()
+                                    .bg(rgba((color << 8) | 0x18))
+                                    .child(bold(self.tr("Settings"), 12., color))
+                                    .child(glyph("\u{e8a7}").text_color(rgb(color)))
+                                    .on_click(cx.listener(move |_, _, _, _| {
+                                        let uri = if issue == Denied {
+                                            "ms-settings:privacy-notifications"
+                                        } else {
+                                            "ms-settings:notifications"
+                                        };
+                                        crate::integrations::open(std::path::Path::new(uri));
+                                    })),
+                            )
+                        })
+                        .child(
+                            button("dismiss-hint")
+                                .size(px(32.))
+                                .justify_center()
+                                .rounded_full()
+                                .child(glyph("\u{e711}"))
+                                .on_click(cx.listener(|s, _, _, cx| {
+                                    s.tools.center.issue = None;
+                                    s.tools.status.clear();
+                                    cx.notify()
+                                })),
+                        ),
+                )
+            })
             .child(
                 row()
                     .items_stretch()
