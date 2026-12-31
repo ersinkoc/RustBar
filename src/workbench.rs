@@ -25,6 +25,7 @@ pub struct Tools {
     pub update: crate::update::Status,
     pub backdrop: Option<gpui::WindowBackgroundAppearance>,
     pub center: crate::center::Center,
+    pub feed: crate::feed::Feed,
     pub downloads: crate::downloads::Inventory,
     pub agents: Vec<crate::console::Agent>,
 
@@ -354,6 +355,47 @@ impl Bar {
         })
         .detach();
     }
+    pub fn poll_feed(&mut self, cx: &mut Context<Self>) {
+        let f = &mut self.tools.feed;
+        if !f.enabled {
+            return;
+        }
+        if self.tools.center.quiet() || matches!(self.focus, crate::model::Focus::Running(_)) {
+            f.silence()
+        }
+        if f.busy
+            || self.tools.center.refreshing
+            || f.next.is_some_and(|t| t > std::time::Instant::now())
+        {
+            return;
+        }
+        f.busy = true;
+        let version = f.generation;
+        cx.spawn(async move |this, cx| {
+            let items = cx
+                .background_executor()
+                .spawn(async { integrations::dock_metadata() })
+                .await;
+            let _ = this.update(cx, |s, cx| {
+                if s.tools.feed.generation != version {
+                    return;
+                }
+                if let Ok(rows) = items {
+                    s.tools.feed.update(
+                        &rows,
+                        &s.tools.center,
+                        matches!(s.focus, crate::model::Focus::Running(_)),
+                        std::time::Instant::now(),
+                    );
+                } else {
+                    s.tools.feed.reset(false);
+                    s.tools.status = s.tr("Read notifications to enable the ticker").into();
+                }
+                cx.notify()
+            });
+        })
+        .detach();
+    }
     pub fn sync_notices(
         &mut self,
         dismiss: Option<crate::center::NoticeKey>,
@@ -375,12 +417,14 @@ impl Bar {
         self.tools.center.refreshing = false;
         self.tools.center.issue = Issue::listener(false, Issue::disabled());
         if let Some(issue) = self.tools.center.issue {
+            self.tools.feed.reset(false);
             self.tools.center.live = false;
             self.tools.status = self.tr(issue.copy().0).into();
             cx.notify();
             return;
         }
         let Ok(listener) = Listener::Current() else {
+            self.tools.feed.reset(false);
             self.tools.center.live = false;
             self.tools.center.issue = Issue::listener(true, false);
             self.tools.status = self.tr(Issue::Denied.copy().0).into();
@@ -392,6 +436,7 @@ impl Bar {
         } else if manual {
             listener.RequestAccessAsync().ok()
         } else {
+            self.tools.feed.reset(false);
             self.tools.center.live = false;
             self.tools.center.issue = Issue::listener(true, false);
             self.tools.status = self.tr(Issue::Denied.copy().0).into();
@@ -421,6 +466,7 @@ impl Bar {
                     s.tools.center.next =
                         Some(std::time::Instant::now() + std::time::Duration::from_secs(8));
                     if list.is_err() {
+                        s.tools.feed.reset(false);
                         s.tools.center.live = false
                     }
                     s.tools.center.issue = list.as_ref().err().cloned().map(Issue::from);
@@ -443,6 +489,12 @@ impl Bar {
                             s.tools.center.source = None
                         }
                         s.tools.center.absorb(&items);
+                        s.tools.feed.update(
+                            &items,
+                            &s.tools.center,
+                            matches!(s.focus, crate::model::Focus::Running(_)),
+                            std::time::Instant::now(),
+                        );
                         s.tools.notices = items
                     }
                     cx.notify()

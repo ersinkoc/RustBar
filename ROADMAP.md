@@ -1,11 +1,11 @@
 # RustBar roadmap
 
-This checklist tracks the Windows 11 desktop experience in the shared working tree. The baseline is **0.3.23**. See [release automation](docs/RELEASING.md) and the [English screenshots](README.md). Publication of a catalog does not establish that the matching application build has shipped.
+This checklist tracks the Windows 11 desktop experience in the shared working tree. The baseline is **0.3.24**. See [release automation](docs/RELEASING.md) and the [English screenshots](README.md). Publication of a catalog does not establish that the matching application build has shipped.
 
 ## Progress
 
 <!-- progress:start -->
-**134 completed · 47 open · 181 tracked**
+**135 completed · 46 open · 181 tracked**
 
 | Area | Done | Next | Verify | Blocked | Later | Research | Open |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -19,20 +19,20 @@ This checklist tracks the Windows 11 desktop experience in the shared working tr
 | [Extensions and themes](#extensions-and-themes) | 14 | 0 | 0 | 0 | 0 | 0 | 0 |
 | [Developer tools and agents](#developer-tools-and-agents) | 9 | 0 | 0 | 0 | 0 | 0 | 0 |
 | [Reliability and distribution](#reliability-and-distribution) | 11 | 0 | 0 | 1 | 1 | 0 | 2 |
-| [Launcher and quick access](#launcher-and-quick-access) | 2 | 0 | 1 | 0 | 1 | 0 | 2 |
+| [Launcher and quick access](#launcher-and-quick-access) | 3 | 0 | 1 | 0 | 0 | 0 | 1 |
 | [AI and developer widgets](#ai-and-developer-widgets) | 0 | 0 | 0 | 0 | 5 | 0 | 5 |
 | [Bar customization](#bar-customization) | 0 | 0 | 0 | 0 | 6 | 0 | 6 |
 | [Desktop shortcuts and devices](#desktop-shortcuts-and-devices) | 0 | 0 | 0 | 0 | 6 | 0 | 6 |
 | [Daily widget catalog](#daily-widget-catalog) | 2 | 0 | 0 | 0 | 8 | 0 | 8 |
 | [Interactive website](#interactive-website) | 0 | 0 | 0 | 0 | 4 | 0 | 4 |
-| **Total** | 134 | 1 | 5 | 9 | 31 | 1 | 47 |
+| **Total** | 135 | 1 | 5 | 9 | 30 | 1 | 46 |
 <!-- progress:end -->
 
 The table counts individual outcomes. A hardware check and a new installer each count once, so the totals measure scope rather than hours or release readiness. The proposed order below carries no deadline or version commitment.
 
 ## What to do next
 
-Continue [product expansion](#product-expansion) with LCH-04 and verify LCH-02 in isolated browser profiles. Continue the existing verification queue independently.
+Continue [product expansion](#product-expansion) with AID-01 and verify LCH-02 in isolated browser profiles. Continue the existing verification queue independently.
 
 1. **Trace the remaining Windows stalls.** Repeat the clock and scheduler tests on a different Windows host. Capture a severe interval with the concurrent [wake measurements](docs/WAKE.md) and compare the standard queue against the optional event path under controlled background load.
 2. **Verify shell compatibility.** Repeat WIN-11 on a second Windows build and at the minimum supported version.
@@ -62,7 +62,7 @@ Continue [product expansion](#product-expansion) with LCH-04 and verify LCH-02 i
 - [x] **VIS-10** Reuse the native Island surface during expansion, batch decorative paths and verify the click-through area at five DPI scales. See the [before/after trace](docs/ISLAND.md) and `desktop::island_region`.
 - [x] **VIS-11** Preserve transparent gaps in Island screenshots and recordings. The [English animation](docs/screenshots/island-motion.webp) passed pixel checks on 192 frames. The native region and PNG probes cover the exterior and dock gaps.
 - [x] **VIS-12** Separate worker wake delay, foreground dispatch and draw time. Move display enumeration to the background, reuse tray counts and share Island textures. The [60 Hz control](docs/TIMING.md) completed 1,440 scheduled draws with no misses.
-- [ ] **VIS-13** @Next Verify every frame at 120 Hz. The 0.3.23 queue recorded 8 long intervals in 2,877 callbacks, 7 in the original scheduler band. The separate marked run missed IDs 288, 481, 502 and 1072. All four reached paint. The event option recorded 7 long intervals and 8 unobserved IDs. Keep the queue default and repeat on another host. See [measurements](docs/SHELF-TIMING.md).
+- [ ] **VIS-13** @Next Verify every frame at 120 Hz. The 0.3.24 queue recorded 10 late intervals in 2,874 callbacks, all in the scheduler band. The marked run missed IDs 76, 289, 480, 789, 931 and 1145. The event option recorded 12 late intervals and 12 unseen IDs. Compare on another host. See [measurements and analysis of the previous eight delays and four markers](docs/TICKER-TIMING.md).
 - [x] **VIS-40** Retain a compositor tick arriving before the UI waits. Test stale wakes, queued fallback and 2,048 concurrent ownership races. Compare both clock paths and preserve the original threshold.
 - [x] **VIS-41** Replayed all 35 late intervals and all 11 unobserved IDs from the 0.3.21 shipping comparison. Recorded return, wake, post, dequeue, paint and adjacent desktop timing.
 - [x] **VIS-38** Correlated a 120 Hz native pass with Windows thread scheduling, measured post completion and replaced the benchmark's shared trace lock. Replayed all 40 missing IDs from the final 0.3.20 comparisons against paint and adjacent desktop samples.
@@ -237,7 +237,7 @@ Work in the order below. Versions are planning targets. See [Barkeep](https://us
 - [x] **LCH-01** Implemented on-demand Launcher tab search and selection for Chrome, Edge and Firefox via Windows UI Automation. See `browser_tabs::tests::supported_processes` and `scoped_results_and_identity`. Titles stay in memory.
 - [ ] **LCH-02** @Verify Verify live selection and foreground focus in each browser with duplicate titles, multiple windows, closed tabs and inaccessible controls. The isolated two-page `browser_tabs::tests::fixture_switch` passed in Chrome and Edge. Firefox first-run consent hid the tab strip. Repeat with a provisioned test profile.
 - [x] **LCH-03** Implemented on-demand search, previews, copy, six session pins and local removal. See `clips::tests` and [Shelf](docs/screenshots/shelf.png).
-- [ ] **LCH-04** @Later Offer an opt-in five-second dock notification ticker followed by per-app unread counts. Respect focus mode, hide sensitive previews and clear counts on dismissal.
+- [x] **LCH-04** Added an opt-in five-second [ticker](docs/screenshots/ticker.png) and per-app [unread counts](docs/screenshots/badges.png). Verified expiry, replacement, dismissal, privacy filters and session reset with `feed::tests`. Render all four English layouts with `scripts/preview.ps1 -Feed`.
 
 ### AI and developer widgets
 

@@ -759,8 +759,29 @@ impl Platform for WindowsPlatform {
                 if msg.message == WM_GPUI_TASK_DISPATCHED_ON_MAIN_THREAD
                     && self.raw_window_handles.read().iter().any(|w| w.frame_pending.load(Ordering::Acquire))
                 {
+                    // RustBar: a signal can arrive while a foreground task is
+                    // already queued. Claim that same tick before the batch.
+                    // Never hold the window list across a reentrant dispatch.
+                    let direct = if event_clock {
+                        let windows = self.raw_window_handles.read();
+                        match windows.as_slice() {
+                            [w] if w.clock_wait.as_ref().is_some_and(|wait| wait.take()) => Some(w.as_raw()),
+                            _ => None,
+                        }
+                    } else {
+                        None
+                    };
                     let mut tick = MSG::default();
-                    if PeekMessageW(&mut tick, None, WM_GPUI_CLOCK_TICK, WM_GPUI_CLOCK_TICK, PM_REMOVE).as_bool() {
+                    if let Some(hwnd) = direct {
+                        tick.hwnd = hwnd;
+                        tick.message = WM_GPUI_CLOCK_TICK;
+                        tick.wParam = WPARAM(self.inner.validation_number);
+                        #[cfg(feature = "test-support")]
+                        crate::frame_probe::record("event");
+                        #[cfg(feature = "test-support")]
+                        crate::frame_probe::record("promoted");
+                        DispatchMessageW(&tick);
+                    } else if PeekMessageW(&mut tick, None, WM_GPUI_CLOCK_TICK, WM_GPUI_CLOCK_TICK, PM_REMOVE).as_bool() {
                         if tick.message == WM_QUIT {
                             break;
                         }

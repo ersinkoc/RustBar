@@ -6,6 +6,7 @@ mod clips;
 mod containers;
 mod desks;
 mod displays;
+mod feed;
 mod gallery;
 mod glance;
 mod inspector;
@@ -339,6 +340,24 @@ impl Bar {
         } else {
             488.
         };
+        let feed = self.tools.feed.summary(
+            &self.tools.center,
+            matches!(self.focus, Focus::Running(_)),
+            Instant::now(),
+        );
+        let feed_width = if islands {
+            149.
+        } else if width >= 1200. {
+            218.
+        } else {
+            124.
+        };
+        let reserve = reserve
+            + if !islands && feed.is_some() {
+                feed_width + 8.
+            } else {
+                0.
+            };
         let update = self.tools.update.available.is_some();
         let reserve = reserve + if update { 40. } else { 0. };
         let limit = (((width - reserve - 45. - slots as f32 * 32.) / 46.) as usize).max(1);
@@ -577,22 +596,41 @@ impl Bar {
                         .on_click(cx.listener(|s, _, _, cx| s.navigate(5, cx))),
                 )
                 .child(div().w(px(1.)).h(px(21.)).bg(rgb(LINE)))
-                .child(
-                    action
-                        .child(bold(status, 13., TEXT).flex_1().truncate())
-                        .child(if live > 1 {
-                            row()
+                .map(|r| {
+                    if let Some(data) = feed {
+                        r.child(
+                            button("feed-island")
+                                .size(px(34.))
                                 .rounded_full()
-                                .px(px(8.))
-                                .h(px(23.))
-                                .gap(px(5.))
-                                .bg(rgba(0x84f6d523))
-                                .child(div().rounded_full().size(px(5.)).bg(rgb(0x84f6d5)))
-                                .child(bold(live.to_string(), 12., 0x84f6d5))
-                        } else {
-                            bars
-                        }),
-                );
+                                .child(bars)
+                                .on_scroll(
+                                    cx.listener(|s, e: &ScrollEvent, _, cx| s.dock_scroll(e, cx)),
+                                )
+                                .on_click(cx.listener(|s, _, _, cx| {
+                                    s.toggle_island();
+                                    cx.notify()
+                                })),
+                        )
+                        .child(self.dock_feed(data, feed_width, cx))
+                    } else {
+                        r.child(
+                            action
+                                .child(bold(status, 13., TEXT).flex_1().truncate())
+                                .child(if live > 1 {
+                                    row()
+                                        .rounded_full()
+                                        .px(px(8.))
+                                        .h(px(23.))
+                                        .gap(px(5.))
+                                        .bg(rgba(0x84f6d523))
+                                        .child(div().rounded_full().size(px(5.)).bg(rgb(0x84f6d5)))
+                                        .child(bold(live.to_string(), 12., 0x84f6d5))
+                                } else {
+                                    bars
+                                }),
+                        )
+                    }
+                });
             let center = shell()
                 .h(px(50. + 14. * self.tools.lens.peak()))
                 .border_color(rgba(
@@ -729,6 +767,9 @@ impl Bar {
                     })),
             )
             .when(update, |r| r.child(self.update_badge(cx)))
+            .when_some(feed, |r, data| {
+                r.child(self.dock_feed(data, feed_width, cx))
+            })
             .child(apps)
             .child(self.dock_tray(slots, cx))
             .when(self.takeover.is_some(), |dock| {
@@ -1709,7 +1750,7 @@ impl Render for Bar {
         } else {
             self.tools.motion_priority = None;
         }
-        if moving {
+        if moving || (enabled && self.tools.feed.animating(now)) {
             self.request_motion(window, cx)
         }
 

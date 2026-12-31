@@ -121,8 +121,45 @@ impl Bar {
                             .on_click(cx.listener(|s, _, _, cx| {
                                 s.tools.center.quiet_until = (!s.tools.center.quiet())
                                     .then(|| Instant::now() + std::time::Duration::from_secs(3600));
+                                s.tools.feed.silence();
                                 s.last_notice = None;
                                 s.unread = false;
+                                cx.notify()
+                            })),
+                    )
+                    .child(
+                        button("dock-feed")
+                            .h(px(38.))
+                            .gap(px(6.))
+                            .px(px(12.))
+                            .rounded_full()
+                            .bg(rgba(if self.tools.feed.enabled {
+                                0x78edcf39
+                            } else {
+                                0x0b1021ee
+                            }))
+                            .child(
+                                glyph("\u{e715}").text_color(rgb(if self.tools.feed.enabled {
+                                    0x78edcf
+                                } else {
+                                    DIM
+                                })),
+                            )
+                            .child(bold(
+                                self.tr(if self.tools.feed.enabled {
+                                    "Ticker on"
+                                } else {
+                                    "Dock ticker"
+                                }),
+                                12.,
+                                TEXT,
+                            ))
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                let on = !s.tools.feed.enabled;
+                                s.tools.feed.reset(on);
+                                if on {
+                                    s.poll_feed(cx)
+                                }
                                 cx.notify()
                             })),
                     )

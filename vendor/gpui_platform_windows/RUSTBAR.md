@@ -14,3 +14,5 @@ In 0.3.14 the foreground queue yields after one millisecond between tasks and se
 In 0.3.15 one pending clock message can run before a foreground task batch. The between-task budget is 500 microseconds. The visual build records foreground, input and dequeue boundaries in a bounded trace without writing to disk during motion.
 
 0.3.16 validates update regions on paint events before checking the draw guard. Compositor clock ticks and visibility notifications no longer consume independent paint invalidations.
+
+0.3.24 lets a single-window event signal run before one queued foreground batch under the same conditions as a queued tick. The UI atomically claims ownership against fallback, drops the window list lock before dispatch and ignores a subsequent stale wake. Input and quit keep their normal ordering.

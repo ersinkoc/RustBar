@@ -99,6 +99,12 @@ fn rank_before_limiting_notification_history() {
 }
 
 pub fn notices(dismiss: Option<crate::center::NoticeKey>) -> Result<Vec<Notice>> {
+    snapshot(dismiss, true)
+}
+pub fn dock_metadata() -> Result<Vec<Notice>> {
+    snapshot(None, false)
+}
+fn snapshot(dismiss: Option<crate::center::NoticeKey>, with_text: bool) -> Result<Vec<Notice>> {
     let _apt = Apartment::enter()?;
     let listener = Listener::Current()?;
     if listener.GetAccessStatus()? != Access::Allowed {
@@ -135,28 +141,32 @@ pub fn notices(dismiss: Option<crate::center::NoticeKey>) -> Result<Vec<Notice>>
         .collect();
     newest_first(&mut ranked);
     for (created, n) in ranked {
-        let Some(binding) = n
-            .Notification()
-            .and_then(|v| v.Visual())
-            .and_then(|v| v.GetBinding(&HSTRING::from("ToastGeneric")))
-            .ok()
-        else {
-            continue;
-        };
-        let Ok(elements) = binding.GetTextElements() else {
-            continue;
-        };
         let app = n
             .AppInfo()
             .and_then(|a| a.DisplayInfo())
             .and_then(|d| d.DisplayName())
             .map(|n| n.to_string_lossy())
             .unwrap_or_default();
-        let message = elements
-            .into_iter()
-            .filter_map(|t| t.Text().ok().map(|t| t.to_string_lossy()))
-            .collect::<Vec<_>>()
-            .join("  ·  ");
+        let message = if with_text {
+            let Some(binding) = n
+                .Notification()
+                .and_then(|v| v.Visual())
+                .and_then(|v| v.GetBinding(&HSTRING::from("ToastGeneric")))
+                .ok()
+            else {
+                continue;
+            };
+            let Ok(elements) = binding.GetTextElements() else {
+                continue;
+            };
+            elements
+                .into_iter()
+                .filter_map(|t| t.Text().ok().map(|t| t.to_string_lossy()))
+                .collect::<Vec<_>>()
+                .join("  ·  ")
+        } else {
+            String::new()
+        };
         if let Ok(id) = n.Id() {
             items.push(Notice {
                 created,

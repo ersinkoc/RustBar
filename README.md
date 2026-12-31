@@ -120,7 +120,7 @@ On displays with at least 850 logical pixels of dock space, RustBar uses three r
 
 On displays with enough vertical space, the floating dock reserves a 424 logical pixel surface for the Island so the first expansion can reuse the same window. In floating mode, Windows clips the area outside the Island and the gaps between the three dock sections. Clicks in those gaps reach the desktop or window behind RustBar. The panel and controls keep their own colors. The English PNG previews and animated WebP preserve the transparent areas, so a viewer's background can show through.
 
-RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. The initial 0.3.7 run had 17 intervals longer than 12.5 ms in 12 seconds. See the [0.3.23 frame timing](docs/SHELF-TIMING.md) for newer results. These measurements track callbacks, not GPU presentation.
+RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. The initial 0.3.7 run had 17 intervals longer than 12.5 ms in 12 seconds. See the [0.3.24 frame timing](docs/TICKER-TIMING.md) for newer results. These measurements track callbacks, not GPU presentation.
 
 The compact view and expanded deck share a window surface. Only the visible panel and dock receive clicks. Drag the grip to resize. Power and download progress use segmented meters, with an independent animation for charging. Turn off **Motion** to keep the readouts without the moving highlights. See the [0.3.4 timing comparison](docs/ISLAND.md).
 
@@ -186,7 +186,7 @@ Move the pointer over pinned shortcuts or running groups to magnify the closest 
 
 Select the music note in Glance, click the cover or launch with --media. Select **Vinyl** for a sleeve, rotating record and animated ribbons. Select **Halo** for a circular playback arc. **Horizon** expands the artwork into a landscape with a 96-tick elapsed-time dial and mirrored output meters. The bars reflect recent device peaks and do not predict the rest of the track. The choice is saved locally. Click the timeline to seek when the player exposes a duration and supports positioning. The Halo ring and horizontal bars show the most recent 48 peak readings from the default multimedia output. These reflect the combined output of the device, including other applications. RustBar samples amplitude about every 40 ms while a visible player is running with motion enabled. It never opens the microphone or records audio. When a device is unavailable the trace settles to a flat line. Use the back button or Escape to return to Glance.
 
-New RustBar activity appears as a five-second banner while a panel is open. Click it to open Activity or use × to hide the banner. This keeps the entry in Activity. Turn off **Customize → Motion** to disable animated transitions and the live meter. Windows notifications are read on demand or during an explicitly enabled live session.
+New RustBar activity appears as a five-second banner while a panel is open. Click it to open Activity or use × to hide the banner. This keeps the entry in Activity. Turn off **Customize → Motion** to disable animated transitions and the live meter. Windows alert text is read on demand or during an explicitly enabled live session. The optional dock ticker reads metadata separately.
 
 The position flags override the saved edge at launch. Combine one with `--panel` to open the dashboard immediately.
 
@@ -284,6 +284,20 @@ The Island download trace shows the last 24 speed samples relative to the fastes
 RustBar ranks Windows notifications by creation time before selecting the newest 50. Direct replies still require an unambiguous card and an accessible reply field.
 
 ![Grouped sample alerts with an explanation for unavailable inline replies](docs/screenshots/unsupported.png)
+
+### Dock ticker
+
+![Five-second dock notification with a countdown](docs/screenshots/ticker.png)
+
+![Per-app unread counts after the countdown](docs/screenshots/badges.png)
+
+Choose **Activity → Read notifications** to grant Windows access, then **Dock ticker**. This setting lasts until you turn it off, clear Activity or quit. The initial snapshot populates counts silently. Each new batch shows its newest eligible app and unread count for five seconds. The countdown gives way to individual badges. Select a badge to open unread alerts for that source. The **+** count opens all unread sources. In the floating dock, use the small level bars beside the badges to open the Island.
+
+The ticker checks the newest 50 Windows toast records roughly every three seconds. Its background reader skips message bodies. It only uses app labels, identifiers and timestamps. Selecting a badge requests the full Activity snapshot. Counts reflect RustBar's session read state and exclude muted and snoozed alerts. Windows withdrawals disappear on refresh. Running focus sessions and **Quiet** hide the rail and suppress new banners. Access failures turn off the ticker.
+
+[Activity controls](docs/screenshots/feed-center.png) · [Taskbar layout](docs/screenshots/feed-bar.png) · [120 Hz measurements](docs/TICKER-TIMING.md)
+
+### Reading and managing alerts
 
 Open **Activity** with `--activity` and select **Read notifications**. Windows controls listener access. Type to filter by app or message, select a source to narrow the list and click a group heading to collapse it. Expand a card to read more. The arrow opens the app. **× dismisses the matching Windows notification**.
 

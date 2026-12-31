@@ -11,6 +11,7 @@ mod docker;
 mod downloads;
 mod dynamics;
 mod extensions;
+mod feed;
 mod frame_meter;
 mod groups;
 mod i18n;
@@ -403,6 +404,11 @@ impl Bar {
                             bar.tools.controls.refresh_power();
                         }
                         bar.tools.center.expire(Instant::now());
+                        if !cfg!(feature = "visual-tests")
+                            || !std::env::args().any(|a| a == "--visual-test")
+                        {
+                            bar.poll_feed(cx);
+                        }
                         #[cfg(feature = "visual-tests")]
                         if !bar.tools.sample_windows.is_empty() {
                             bar.state.tasks = groups::samples();
@@ -801,6 +807,17 @@ impl Bar {
                         s.tools
                             .center
                             .defer(s.tools.notices.last().unwrap().identity(), Instant::now());
+                        if std::env::args().any(|a| a == "--sample-feed") {
+                            let t = Instant::now();
+                            s.tools.center.read.clear();
+                            s.tools.feed.reset(true);
+                            if std::env::args().any(|a| a == "--sample-pulse") {
+                                s.tools.feed.update(&[], &s.tools.center, false, t);
+                            }
+                            s.tools
+                                .feed
+                                .update(&s.tools.notices, &s.tools.center, false, t);
+                        }
                         cx.notify()
                     });
                 }

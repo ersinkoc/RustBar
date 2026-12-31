@@ -655,5 +655,8 @@
   "Clipboard changed or unavailable": "Pano değişti veya kullanılamıyor",
   "Pin limit reached": "Sabitleme sınırına ulaşıldı",
   "Clipboard history unavailable": "Pano geçmişi kullanılamıyor",
-  "Copy": "Kopyala"
+  "Copy": "Kopyala",
+  "Dock ticker": "Bildirim akışı",
+  "Ticker on": "Akış açık",
+  "Read notifications to enable the ticker": "Akışı açmak için bildirimleri okuyun"
 }
