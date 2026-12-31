@@ -120,7 +120,7 @@ On displays with at least 850 logical pixels of dock space, RustBar uses three r
 
 On displays with enough vertical space, the floating dock reserves a 424 logical pixel surface for the Island so the first expansion can reuse the same window. In floating mode, Windows clips the area outside the Island and the gaps between the three dock sections. Clicks in those gaps reach the desktop or window behind RustBar. The panel and controls keep their own colors. The English PNG previews and animated WebP preserve the transparent areas, so a viewer's background can show through.
 
-RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. The initial 0.3.7 run had 17 intervals longer than 12.5 ms in 12 seconds. See the [0.3.25 frame timing](docs/QUOTA-TIMING.md) for newer results. These measurements track callbacks, not GPU presentation.
+RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. The initial 0.3.7 run had 17 intervals longer than 12.5 ms in 12 seconds. See the [0.3.26 frame timing](docs/INSIGHTS-TIMING.md) for newer results. These measurements track callbacks, not GPU presentation.
 
 The compact view and expanded deck share a window surface. Only the visible panel and dock receive clicks. Drag the grip to resize. Power and download progress use segmented meters, with an independent animation for charging. Turn off **Motion** to keep the readouts without the moving highlights. See the [0.3.4 timing comparison](docs/ISLAND.md).
 
@@ -252,6 +252,19 @@ Select **Tabs** to request a snapshot of tab titles exposed through Windows UI A
 - Drop a folder on **Developer** to choose a project. Refresh reads the current branch, tracked changes and ten recent commits. New terminal sessions start in this directory.
 - Start up to four local ConPTY sessions with PowerShell, CMD, Codex, Claude or Gemini. Agent buttons launch the corresponding installed CLI from PATH. They use its existing account and settings. Opening the dashboard does not send prompts. Use Page Up / Down for scrollback and Ctrl+Shift+V to paste as a single line. The viewport is 94 × 23 cells with plain text output. Closing a session or quitting RustBar ends its process. Collapsing the dock leaves sessions running.
 - **Studio** offers Twilight, Aurora, Coast, Metro, Beacon and Orbit landscapes, an accent palette, three spacing levels and a custom landscape. Drop a PNG or JPEG up to 12 MiB onto Studio. Use the six scene selectors on Home to change landscapes. New profiles start in Orbit, a mountain observatory scene with animated radio waves and star trails. Beacon features a sweeping lantern and coastal reflections. The station clock shows local time alongside the UTC offset. The marker on the line above the shortcuts moves once per second. Existing scene choices are preserved. Coast features animated water reflections. Twilight, Aurora and Metro use a moving night sky. Motion effects are controlled in **Customize**. HTTPS data sources are disabled by default. See [PLUGINS.md](PLUGINS.md).
+
+### Developer insights
+
+![Repository statistics, daily npm downloads, the review queue and service health with sample data](docs/screenshots/insights.png)
+
+Open **Developer → Insights** or launch `rustbar.exe --insights`. No source is queried until you request it. All screenshots use fictional data. **Clear**, leaving this panel or changing projects discards the results. Requests already in flight cannot restore discarded data. Cooldowns continue after clearing.
+
+- **GitHub** uses the selected project's GitHub.com origin. Drop a project folder to change it. Select **Read via gh** to retrieve stars, forks, watchers and the combined open issue and pull request count through your signed-in GitHub CLI. Select the repository name to open it.
+- **My queue** uses your GitHub.com account across repositories. Choose **Reviews** for open review requests, **My PRs** for pull requests assigned to you or **Issues** for assigned issues. Each filter has its own **Read via gh** button. The count is the matching total. Up to 20 recently updated titles are shown. Select a row to open the original item. Private titles can appear on screen. RustBar keeps them in memory only.
+- **npm** starts with `typescript`. Type a public package name such as `@types/node` and press Enter. Escape cancels editing. The [download graph](https://github.com/npm/registry/blob/main/docs/download-counts.md) shows 28 consecutive days. Green bars highlight the newest seven days. The percentage compares those seven days with the previous seven and is omitted when the earlier total is zero. Hover for an exact daily count, click to pin it and click again to return to the total. The package link identifies the displayed series even while editing a new name.
+- **Service status** reads the aggregate indicators published by [GitHub](https://www.githubstatus.com/api), [npm](https://status.npmjs.org/api) and [Cloudflare](https://www.cloudflarestatus.com/api). Select a service to open its status page. One unavailable source does not prevent other results.
+
+Refresh limits are 60 seconds per GitHub filter or repository panel, 30 seconds for the npm chart and 120 seconds for service checks. Age measures minutes since the last successful fetch. A failed refresh marks [previous values as stale](docs/screenshots/insights-offline.png). A source without a successful sample displays **Unavailable** after a failed request. Network requests run outside the rendering thread.
 
 ### Agent quotas
 

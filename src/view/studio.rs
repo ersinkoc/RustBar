@@ -689,6 +689,9 @@ impl Bar {
 
     pub(super) fn dev(&self, cx: &mut Context<Self>) -> Div {
         let (a, b, tint) = self.colors();
+        if self.tools.insights.open {
+            return self.insights_panel(cx);
+        }
         let mut commands = row().gap(px(10.));
         for (i, (name, program)) in [
             ("PowerShell", "powershell.exe"),
@@ -834,9 +837,16 @@ impl Bar {
             panes = row().items_stretch().flex_1().min_h_0().child(list);
         }
         let mut switch = row().gap(px(6.)).p(px(4.)).rounded_full().bg(rgb(CARD));
-        for (i, name) in ["Changes", "Worktrees", "Docker", "Actions", "Usage"]
-            .into_iter()
-            .enumerate()
+        for (i, name) in [
+            "Changes",
+            "Worktrees",
+            "Docker",
+            "Actions",
+            "Usage",
+            "Insights",
+        ]
+        .into_iter()
+        .enumerate()
         {
             let on = if usage {
                 i == 4
@@ -855,6 +865,12 @@ impl Bar {
                     .when(on, |d| d.bg(rgb(a)))
                     .child(bold(self.tr(name), 13., if on { BG } else { DIM }))
                     .on_click(cx.listener(move |s, _, _, cx| {
+                        if i == 5 {
+                            s.tools.clear_usage();
+                            s.tools.insights.enter();
+                            cx.notify();
+                            return;
+                        }
                         s.tools.show_worktrees = i == 1;
                         if i != 4 {
                             s.tools.clear_usage()

@@ -79,6 +79,7 @@ jobs:
       - run: python -X utf8 scripts/shelf-timing.py
       - run: python -X utf8 scripts/ticker-timing.py
       - run: python -X utf8 scripts/quota-timing.py
+      - run: python -X utf8 scripts/insights-timing.py
       - run: ./scripts/check-island-png.ps1
       - run: ./packaging/portable.ps1
       - run: ./scripts/test-quotas.ps1

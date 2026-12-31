@@ -9,6 +9,7 @@ mod displays;
 mod feed;
 mod gallery;
 mod glance;
+mod insights;
 mod inspector;
 mod island;
 mod launch;

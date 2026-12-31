@@ -1320,6 +1320,8 @@ impl Bar {
                                 "target/import-preview.png"
                             } else if s.tab == 4 {
                                 "target/widgets-preview.png"
+                            } else if s.tab == 7 && s.tools.insights.open {
+                                "target/insights-preview.png"
                             } else if s.tab == 7 && s.tools.show_usage {
                                 "target/usage-preview.png"
                             } else if s.tab == 7 && s.tools.show_actions {
@@ -1426,7 +1428,7 @@ impl Bar {
             } else if std::env::args().any(|a| {
                 matches!(
                     a.as_str(),
-                    "--worktrees" | "--docker" | "--actions" | "--usage"
+                    "--insights" | "--worktrees" | "--docker" | "--actions" | "--usage"
                 )
             }) {
                 7
@@ -1738,6 +1740,47 @@ impl Bar {
             cx.notify();
             return;
         }
+        if self.tab == 7
+            && self.expanded
+            && self.tools.insights.open
+            && !key.modifiers.control
+            && !key.modifiers.alt
+            && !key.modifiers.platform
+        {
+            let b = &mut self.tools.insights;
+            match key.key.as_str() {
+                "escape" if b.editing => {
+                    b.input = b
+                        .trend
+                        .as_ref()
+                        .map_or_else(|| "typescript".into(), |t| t.package.clone());
+                    b.editing = false
+                }
+                "escape" => b.leave(),
+                "enter" => self.read_insights(&[4], cx),
+                "backspace" => {
+                    b.editing = true;
+                    b.input.pop();
+                }
+                _ => {
+                    let ch = key.key_char.as_deref().unwrap_or(&key.key);
+                    if ch.len() == 1
+                        && (ch.as_bytes()[0].is_ascii_alphanumeric()
+                            || b"@/_.-".contains(&ch.as_bytes()[0]))
+                    {
+                        if !b.editing {
+                            b.input.clear();
+                            b.editing = true
+                        }
+                        if b.input.len() < 214 {
+                            b.input.push_str(&ch.to_ascii_lowercase())
+                        }
+                    }
+                }
+            }
+            cx.notify();
+            return;
+        }
         if self.tab == 6
             && self.expanded
             && !key.modifiers.control
@@ -1872,6 +1915,7 @@ impl Bar {
         }
     }
     fn open_tab(&mut self, index: usize) {
+        self.tools.insights.leave();
         self.tools.clear_usage();
         if !self.expanded {
             self.toggle()
@@ -1917,6 +1961,7 @@ impl Bar {
     }
     fn toggle(&mut self) {
         self.tools.browser.clear();
+        self.tools.insights.leave();
         self.tools.clear_usage();
         self.query.clear();
         self.page = 0;
@@ -2189,6 +2234,7 @@ fn main() {
                         | "--updates"
                         | "--worktrees"
                         | "--docker"
+                        | "--insights"
                         | "--actions"
                         | "--usage"
                 )
@@ -2291,6 +2337,9 @@ fn main() {
                         bar.workspace.import = Some(sample);
                     }
                     if bar.tab == 7 {
+                        if std::env::args().any(|a| a == "--insights") {
+                            bar.tools.insights.enter()
+                        }
                         bar.tools.show_docker = std::env::args().any(|a| a == "--docker");
                         bar.tools.show_actions = std::env::args().any(|a| a == "--actions");
                         bar.tools.show_usage = std::env::args().any(|a| a == "--usage");
@@ -2303,6 +2352,22 @@ fn main() {
                             #[cfg(feature = "visual-tests")]
                             {
                                 bar.sample_worktrees();
+                                if bar.tools.insights.open {
+                                    bar.tools.insights = insights::sample();
+                                    bar.tools.actions.repo = Some("orbit-labs/northstar".into());
+                                    if std::env::args().any(|a| a == "--offline-insights") {
+                                        let b = &mut bar.tools.insights;
+                                        b.kind = 2;
+                                        b.point = Some(23);
+                                        for slot in &mut b.states {
+                                            slot.failed = true;
+                                            slot.checked = Instant::now()
+                                                .checked_sub(Duration::from_secs(1140));
+                                        }
+                                        b.status[2] = None;
+                                        b.states[7].checked = None;
+                                    }
+                                }
                                 if bar.tools.show_usage {
                                     bar.tools.usage =
                                         usage::parse(include_bytes!("../examples/usage.json"));
@@ -2335,6 +2400,7 @@ fn main() {
 mod art;
 mod console;
 mod controls;
+mod insights;
 mod integrations;
 mod native_tray;
 mod services;

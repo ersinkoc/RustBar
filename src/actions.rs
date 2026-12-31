@@ -68,6 +68,20 @@ pub fn origin(url: &str) -> Option<String> {
 }
 const ERROR: &str = "Offline or no access. Check GitHub CLI sign-in.";
 fn snapshot(repo: &str) -> Result<Vec<Run>, &'static str> {
+    github([
+        "run",
+        "list",
+        "--repo",
+        &format!("github.com/{repo}"),
+        "--limit",
+        "12",
+        "--json",
+        "workflowName,headBranch,number,status,conclusion,databaseId",
+    ])
+}
+pub(crate) fn github<T: serde::de::DeserializeOwned, const N: usize>(
+    args: [&str; N],
+) -> Result<T, &'static str> {
     let exe = std::env::var_os("ProgramFiles")
         .map(PathBuf::from)
         .map(|p| p.join(r"GitHub CLI\gh.exe"))
@@ -80,16 +94,7 @@ fn snapshot(repo: &str) -> Result<Vec<Run>, &'static str> {
         })
         .ok_or("GitHub CLI not installed")?;
     let mut child = Command::new(exe)
-        .args([
-            "run",
-            "list",
-            "--repo",
-            &format!("github.com/{repo}"),
-            "--limit",
-            "12",
-            "--json",
-            "workflowName,headBranch,number,status,conclusion,databaseId",
-        ])
+        .args(args)
         .env_remove("GH_REPO")
         .env("GH_HOST", "github.com")
         .env("GH_PROMPT_DISABLED", "1")

@@ -90,6 +90,7 @@ pub struct Tools {
     pub usage: Option<crate::usage::Report>,
     pub reading_usage: bool,
     pub usage_epoch: u64,
+    pub insights: crate::insights::Board,
     pub show_actions: bool,
     pub actions: crate::actions::Dashboard,
     pub show_docker: bool,
@@ -252,6 +253,10 @@ impl Bar {
         let epoch = self.tools.worktree_epoch;
         self.tools.worktrees.clear();
         self.tools.actions = Default::default();
+        if self.tools.insights.open {
+            self.tools.insights.leave();
+            self.tools.insights.enter()
+        }
         cx.spawn(async move |this, cx| {
             let (dir, branch, files, log, trees, gemini, repo) = cx
                 .background_executor()

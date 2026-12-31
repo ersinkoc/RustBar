@@ -345,6 +345,22 @@ impl WindowsPlatform {
         self.inner.window_from_hwnd(hwnd)
     }
 
+    // RustBar: once the UI thread owns a private clock tick, call the
+    // normal handler without a second trip through Windows dispatch.
+    // Resolve only registered windows and release the list before drawing.
+    fn deliver_tick(&self, msg: &MSG) {
+        if msg.message == WM_GPUI_CLOCK_TICK
+            && msg.wParam.0 == self.inner.validation_number
+            && let Some(window) = self.window_from_hwnd(msg.hwnd)
+        {
+            #[cfg(feature = "test-support")]
+            crate::frame_probe::record("direct");
+            window.handle_msg(msg.hwnd, msg.message, msg.wParam, msg.lParam);
+        } else {
+            unsafe { DispatchMessageW(msg); }
+        }
+    }
+
     #[inline]
     fn post_message(&self, message: u32, wparam: WPARAM, lparam: LPARAM) {
         self.raw_window_handles
@@ -780,14 +796,14 @@ impl Platform for WindowsPlatform {
                         crate::frame_probe::record("event");
                         #[cfg(feature = "test-support")]
                         crate::frame_probe::record("promoted");
-                        DispatchMessageW(&tick);
+                        self.deliver_tick(&tick);
                     } else if PeekMessageW(&mut tick, None, WM_GPUI_CLOCK_TICK, WM_GPUI_CLOCK_TICK, PM_REMOVE).as_bool() {
                         if tick.message == WM_QUIT {
                             break;
                         }
                         #[cfg(feature = "test-support")]
                         crate::frame_probe::record("promoted");
-                        DispatchMessageW(&tick);
+                        self.deliver_tick(&tick);
                     } else if !event_clock {
                         // RustBar: posting can still be in flight. PeekMessage may
                         // reenter the UI, so reacquire a current handle afterwards.
@@ -808,14 +824,14 @@ impl Platform for WindowsPlatform {
                             };
                             #[cfg(feature = "test-support")]
                             crate::frame_probe::record("early");
-                            DispatchMessageW(&early);
+                            self.deliver_tick(&early);
                         }
                     }
                 }
                 if msg.message == WM_GPUI_CLOCK_TICK {
                     #[cfg(feature = "test-support")]
                     crate::frame_probe::record("dequeue");
-                    DispatchMessageW(&msg);
+                    self.deliver_tick(&msg);
                 } else if !self.inner.translate_accelerator(&msg) {
                     _ = TranslateMessage(&msg);
                     DispatchMessageW(&msg);

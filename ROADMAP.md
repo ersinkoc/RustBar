@@ -1,11 +1,11 @@
 # RustBar roadmap
 
-This checklist tracks the Windows 11 desktop experience in the shared working tree. The baseline is **0.3.25**. See [release automation](docs/RELEASING.md) and the [English screenshots](README.md). Publication of a catalog does not establish that the matching application build has shipped.
+This checklist tracks the Windows 11 desktop experience in the shared working tree. The baseline is **0.3.26**. See [release automation](docs/RELEASING.md) and the [English screenshots](README.md). Publication of a catalog does not establish that the matching application build has shipped.
 
 ## Progress
 
 <!-- progress:start -->
-**137 completed · 44 open · 181 tracked**
+**139 completed · 42 open · 181 tracked**
 
 | Area | Done | Next | Verify | Blocked | Later | Research | Open |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -20,19 +20,19 @@ This checklist tracks the Windows 11 desktop experience in the shared working tr
 | [Developer tools and agents](#developer-tools-and-agents) | 9 | 0 | 0 | 0 | 0 | 0 | 0 |
 | [Reliability and distribution](#reliability-and-distribution) | 11 | 0 | 0 | 1 | 1 | 0 | 2 |
 | [Launcher and quick access](#launcher-and-quick-access) | 3 | 0 | 1 | 0 | 0 | 0 | 1 |
-| [AI and developer widgets](#ai-and-developer-widgets) | 2 | 0 | 0 | 0 | 3 | 0 | 3 |
+| [AI and developer widgets](#ai-and-developer-widgets) | 4 | 0 | 0 | 0 | 1 | 0 | 1 |
 | [Bar customization](#bar-customization) | 0 | 0 | 0 | 0 | 6 | 0 | 6 |
 | [Desktop shortcuts and devices](#desktop-shortcuts-and-devices) | 0 | 0 | 0 | 0 | 6 | 0 | 6 |
 | [Daily widget catalog](#daily-widget-catalog) | 2 | 0 | 0 | 0 | 8 | 0 | 8 |
 | [Interactive website](#interactive-website) | 0 | 0 | 0 | 0 | 4 | 0 | 4 |
-| **Total** | 137 | 1 | 5 | 9 | 28 | 1 | 44 |
+| **Total** | 139 | 1 | 5 | 9 | 26 | 1 | 42 |
 <!-- progress:end -->
 
 The table counts individual outcomes. A hardware check and a new installer each count once, so the totals measure scope rather than hours or release readiness. The proposed order below carries no deadline or version commitment.
 
 ## What to do next
 
-Continue [product expansion](#product-expansion) with AID-03 and verify LCH-02 in isolated browser profiles. Continue the existing verification queue independently.
+Continue [product expansion](#product-expansion) with AID-05 and verify LCH-02 in isolated browser profiles. Continue the existing verification queue independently.
 
 1. **Trace the remaining Windows stalls.** Repeat the clock and scheduler tests on a different Windows host. Capture a severe interval with the concurrent [wake measurements](docs/WAKE.md) and compare the standard queue against the optional event path under controlled background load.
 2. **Verify shell compatibility.** Repeat WIN-11 on a second Windows build and at the minimum supported version.
@@ -62,7 +62,7 @@ Continue [product expansion](#product-expansion) with AID-03 and verify LCH-02 i
 - [x] **VIS-10** Reuse the native Island surface during expansion, batch decorative paths and verify the click-through area at five DPI scales. See the [before/after trace](docs/ISLAND.md) and `desktop::island_region`.
 - [x] **VIS-11** Preserve transparent gaps in Island screenshots and recordings. The [English animation](docs/screenshots/island-motion.webp) passed pixel checks on 192 frames. The native region and PNG probes cover the exterior and dock gaps.
 - [x] **VIS-12** Separate worker wake delay, foreground dispatch and draw time. Move display enumeration to the background, reuse tray counts and share Island textures. The [60 Hz control](docs/TIMING.md) completed 1,440 scheduled draws with no misses.
-- [ ] **VIS-13** @Next Verify every frame at 120 Hz. The 0.3.25 queue recorded 9 late intervals in 2,879 callbacks, all within the scheduler band. Markers 481, 775, 844, 916 and 987 reached paint without an output observation. The event option recorded 7 late intervals and 5 missing markers. Repeat on another host. See [the comparison and previous ten delays and six markers](docs/QUOTA-TIMING.md).
+- [ ] **VIS-13** @Next Verify every frame at 120 Hz. The 0.3.26 default recorded 17 late intervals in 2,873 callbacks and 19 unseen markers in the separate capture. The default peak was 28.209 ms. The event option peaked at 67.297 ms. Repeat under controlled load on a second Windows host. See [measurements and analysis of the previous nine delays and five unseen IDs](docs/INSIGHTS-TIMING.md).
 - [x] **VIS-40** Retain a compositor tick arriving before the UI waits. Test stale wakes, queued fallback and 2,048 concurrent ownership races. Compare both clock paths and preserve the original threshold.
 - [x] **VIS-41** Replayed all 35 late intervals and all 11 unobserved IDs from the 0.3.21 shipping comparison. Recorded return, wake, post, dequeue, paint and adjacent desktop timing.
 - [x] **VIS-38** Correlated a 120 Hz native pass with Windows thread scheduling, measured post completion and replaced the benchmark's shared trace lock. Replayed all 40 missing IDs from the final 0.3.20 comparisons against paint and adjacent desktop samples.
@@ -245,8 +245,8 @@ Work in the order below. Versions are planning targets. See [Barkeep](https://us
 
 - [x] **AID-01** Added per-session opt-in quota sources for Codex app-server, Claude status line or ccstatusline cache, and explicit Gemini bucket snapshots. Token reports remain separate. The live Codex test received a current window. The Claude cache test rejected both stale windows. Gemini imports passed with synthetic data. See [source controls](docs/screenshots/quotas-off.png).
 - [x] **AID-02** Added [remaining capacity and reset clocks](docs/screenshots/island-quotas.png) to Agents and the dock. Windows follow provider data, including five-hour and seven-day limits when supplied. Verified 80% and 95% deduplication with `quota::tests::thresholds_once_per_window_and_provider`.
-- [ ] **AID-03** @Later Add GitHub repository stats and a personal PR and issue queue with links to the original items.
-- [ ] **AID-04** @Later Add npm download graphs and service status widgets with refresh limits and offline states.
+- [x] **AID-03** Added [repository metrics and personal queues](docs/screenshots/insights.png) with original links. Verified the GitHub.com repository, review requests, assigned PRs and assigned issues with `insights::tests::live_github`. Only sample titles appear in the documentation.
+- [x] **AID-04** Added 28-day npm charts and three independent status widgets with manual refresh limits and [offline states](docs/screenshots/insights-offline.png). Tested scoped and unscoped packages and the GitHub, npm and Cloudflare feeds with `insights::tests::live_public`.
 - [ ] **AID-05** @Later Offer local searchable code snippets and a color format converter.
 
 ### Bar customization
