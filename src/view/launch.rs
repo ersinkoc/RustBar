@@ -1,9 +1,16 @@
 use super::*;
+use crate::browser_tabs::{self, Host};
 use crate::launcher::{self, Hit, PAGE};
 
 impl Bar {
     pub(crate) fn launch_hits(&self) -> Vec<Hit> {
-        if self.query.starts_with('@') {
+        if let Some(q) = self.query.strip_prefix('>') {
+            let search = &self.tools.browser;
+            search
+                .matches(q)
+                .map(|i| Hit::Tab(i, search.generation))
+                .collect()
+        } else if self.query.starts_with('@') {
             self.results()
                 .into_iter()
                 .map(|i| Hit::Window(self.state.tasks[i].id))
@@ -28,6 +35,47 @@ impl Bar {
     }
     pub(crate) fn select_hit(&mut self, hit: Hit, cx: &mut Context<Self>) {
         match hit {
+            Hit::Tab(i, generation) => {
+                if self.tools.browser.generation != generation {
+                    return;
+                }
+                let Some(tab) = self.tools.browser.rows.get(i).cloned() else {
+                    return;
+                };
+                let host = tab.host;
+                cx.spawn(async move |this, cx| {
+                    let ok = cx
+                        .background_executor()
+                        .spawn(async move { browser_tabs::activate(&tab) })
+                        .await;
+                    let _ = this.update(cx, |bar, cx| {
+                        if bar.tools.browser.generation != generation {
+                            return;
+                        }
+                        if ok
+                            && let Some(t) = bar
+                                .state
+                                .tasks
+                                .iter()
+                                .find(|t| Host::from_task(t) == Some(host))
+                        {
+                            let mut task = t.clone();
+                            task.active = false;
+                            if crate::desktop::select(&task) {
+                                bar.toggle();
+                            } else {
+                                bar.note(bar.tr("Windows blocked the switch").into());
+                            }
+                        } else {
+                            bar.note(bar.tr("Tab unavailable").into());
+                            bar.tools.browser.clear();
+                            bar.launcher_icons(cx);
+                        }
+                        cx.notify();
+                    });
+                })
+                .detach();
+            }
             Hit::Command(_, tab) => self.navigate(tab, cx),
             Hit::Window(id) => self.switch(id),
             Hit::App(i) => self.run_app(i),
@@ -36,7 +84,33 @@ impl Bar {
         cx.notify()
     }
     pub(crate) fn launcher_icons(&mut self, cx: &mut Context<Self>) {
+        if !self.query.starts_with('>') {
+            self.tools.browser.clear();
+        }
         if self.tab != 3 || !self.expanded {
+            return;
+        }
+        if self.query.starts_with('>') {
+            let Some(generation) = self.tools.browser.start() else {
+                return;
+            };
+            let hosts = self
+                .state
+                .tasks
+                .iter()
+                .filter_map(Host::from_task)
+                .collect();
+            cx.spawn(async move |this, cx| {
+                let rows = cx
+                    .background_executor()
+                    .spawn(async move { browser_tabs::scan(hosts) })
+                    .await;
+                let _ = this.update(cx, |bar, cx| {
+                    bar.tools.browser.finish(generation, rows);
+                    cx.notify();
+                });
+            })
+            .detach();
             return;
         }
         let hits = self.launch_hits();
@@ -94,6 +168,7 @@ impl Bar {
             tile = tile.child(img(pic.clone()).size(px((d * 0.68).min(42.))))
         } else {
             let code = match hit {
+                Hit::Tab(..) => "\u{e774}",
                 Hit::App(_) => "\u{e8a9}",
                 Hit::Window(_) => "\u{e737}",
                 Hit::File(_) => "\u{e8a5}",
@@ -118,6 +193,10 @@ impl Bar {
     }
     fn hit_labels(&self, hit: Hit) -> (String, String) {
         match hit {
+            Hit::Tab(i, _) => {
+                let tab = &self.tools.browser.rows[i];
+                (tab.title.clone(), tab.host.name.into())
+            }
             Hit::App(i) => (self.apps[i].name.clone(), self.tr("Applications").into()),
             Hit::Window(id) => self
                 .state
@@ -156,7 +235,7 @@ impl Bar {
             ),
         }
     }
-    pub(super) fn launcher(&self, cx: &mut Context<Self>) -> Div {
+    pub(super) fn launcher(&self, width: f32, cx: &mut Context<Self>) -> Div {
         let (a, b, tint) = self.colors();
         let hits = self.launch_hits();
         let selected = self.tools.cursor.min(hits.len().saturating_sub(1));
@@ -167,6 +246,7 @@ impl Bar {
         for (i, (prefix, key, code)) in [
             ("", "Applications", "\u{e8a9}"),
             ("@", "Windows", "\u{e737}"),
+            (">", "Tabs", "\u{e774}"),
             ("#", "Shelf", "\u{e8b7}"),
             ("/", "Commands", "\u{e943}"),
             ("=", "Calculator", "\u{e8ef}"),
@@ -175,20 +255,24 @@ impl Bar {
         .enumerate()
         {
             let on = if i == 0 {
-                !self.query.starts_with(['@', '#', '/', '='])
+                !self.query.starts_with(['@', '#', '/', '=', '>'])
             } else {
                 self.query.starts_with(prefix)
             };
             let ink = if on { BG } else { TEXT };
             tabs = tabs.child(
                 button(("search-scope", i))
-                    .px(px(13.))
-                    .gap(px(8.))
+                    .px(px(if width < 950. { 6. } else { 11. }))
+                    .gap(px(5.))
                     .h_full()
                     .rounded_full()
                     .bg(rgb(if on { a } else { CARD }))
-                    .child(glyph(code).text_color(rgb(ink)))
-                    .child(bold(self.tr(key), 13., ink))
+                    .when(width >= 950., |r| r.child(glyph(code).text_color(rgb(ink))))
+                    .child(bold(
+                        self.tr(key),
+                        if width < 810. { 11. } else { 13. },
+                        ink,
+                    ))
                     .when(i > 0, |r| {
                         r.child(
                             label(prefix, 12., if on { BG } else { DIM })
@@ -196,6 +280,7 @@ impl Bar {
                         )
                     })
                     .on_click(cx.listener(move |bar, _, _, cx| {
+                        bar.tools.browser.clear();
                         bar.query = prefix.into();
                         bar.tools.cursor = 0;
                         bar.launcher_icons(cx);
@@ -303,7 +388,15 @@ impl Bar {
                     .items_center()
                     .gap(px(14.))
                     .child(glyph("\u{e721}").text_size(px(33.)).text_color(rgb(a)))
-                    .child(bold(self.tr("No results"), 17., TEXT)),
+                    .child(bold(
+                        self.tr(if self.tools.browser.loading {
+                            "Searching tabs…"
+                        } else {
+                            "No results"
+                        }),
+                        17.,
+                        TEXT,
+                    )),
             );
             detail = detail.child(self.shortcuts(cx));
         } else {
@@ -398,6 +491,7 @@ impl Bar {
                     (self.tr(msg).to_owned(), kind)
                 }
                 Hit::Window(_) => (kind, self.tr("Windows").to_owned()),
+                Hit::Tab(..) => (kind, self.tr("Tabs").to_owned()),
                 Hit::File(i) => (self.prefs.shelf[i].display().to_string(), kind),
                 Hit::App(i) => (
                     self.apps[i]

@@ -2,7 +2,9 @@
 mod actions;
 mod board_file;
 mod boards;
+mod browser_tabs;
 mod center;
+mod clips;
 mod desks;
 mod desktop;
 mod docker;
@@ -687,6 +689,27 @@ impl Bar {
                         cx.notify()
                     });
                 }
+                if std::env::args().any(|a| a == "--sample-clips") {
+                    let _ = this.update_in(cx, |s, _, cx| {
+                        s.tools.clips = crate::clips::sample();
+                        if std::env::args().any(|a| a == "--image-clip") {
+                            s.tools.clips.selected = 1
+                        }
+                        s.prefs.shelf = ["Palette.png", "Northstar.pdf", "Design notes.md"]
+                            .into_iter()
+                            .map(|n| std::path::Path::new(r"D:\Studio").join(n))
+                            .collect();
+                        s.tools.signals.mic = Some(false);
+                        s.tools.signals.camera = Some(false);
+                        cx.notify()
+                    });
+                }
+                if std::env::args().any(|a| a == "--sample-update-badge") {
+                    let _ = this.update_in(cx, |s, _, cx| {
+                        s.tools.update.available = Some("0.3.24".into());
+                        cx.notify()
+                    });
+                }
                 if std::env::args().any(|a| a == "--sample-store") {
                     let name = "load-meter.wasm";
                     let data = include_bytes!("../examples/plugins/load-meter.wasm").to_vec();
@@ -1213,7 +1236,7 @@ impl Bar {
                                 || (s.tab == 13 && !s.tools.sample_windows.is_empty())
                                 || s.takeover.is_some()
                                 || s.tab == 7
-                                || matches!(s.tab, 4 | 5 | 14 | 15)
+                                || matches!(s.tab, 4 | 5 | 6 | 14 | 15)
                                 || (s.tab == 1
                                     && std::env::args().any(|a| {
                                         matches!(a.as_str(), "--sample-center" | "--native-center")
@@ -1268,6 +1291,8 @@ impl Bar {
                                 "target/docker-preview.png"
                             } else if s.tab == 7 {
                                 "target/worktrees-preview.png"
+                            } else if s.tab == 6 {
+                                "target/shelf-preview.png"
                             } else if s.tab == 15 {
                                 "target/updates-preview.png"
                             } else if s.tab == 14 {
@@ -1368,6 +1393,8 @@ impl Bar {
                 )
             }) {
                 7
+            } else if std::env::args().any(|a| a == "--shelf") {
+                6
             } else if std::env::args().any(|a| a == "--updates") {
                 15
             } else if std::env::args().any(|a| a == "--activity") {
@@ -1674,6 +1701,45 @@ impl Bar {
             cx.notify();
             return;
         }
+        if self.tab == 6
+            && self.expanded
+            && !key.modifiers.control
+            && !key.modifiers.alt
+            && !key.modifiers.platform
+        {
+            let h = &mut self.tools.clips;
+            let confirming = h.confirmation.take().is_some();
+            match key.key.as_str() {
+                "escape" if confirming => {}
+                "escape" if h.query.is_empty() => self.toggle(),
+                "escape" => {
+                    h.query.clear();
+                    h.select_first()
+                }
+                "enter" if !confirming => {
+                    if h.matches().contains(&h.selected) {
+                        cx.write_to_clipboard(h.rows[h.selected].copy())
+                    }
+                }
+                "backspace" => {
+                    h.query.pop();
+                    h.select_first()
+                }
+                _ => {
+                    let ch = if key.key == "space" {
+                        " "
+                    } else {
+                        key.key_char.as_deref().unwrap_or(&key.key)
+                    };
+                    if ch.chars().count() == 1 && h.query.chars().count() < 80 {
+                        h.query.push_str(ch);
+                        h.select_first()
+                    }
+                }
+            }
+            cx.notify();
+            return;
+        }
         if self.tab != 0 && self.tab != 3 && key.key != "escape" {
             return;
         }
@@ -1803,6 +1869,7 @@ impl Bar {
         self.tools.tray_filter = 0;
         self.page = 0;
         self.query.clear();
+        self.tools.browser.clear();
         self.workspace.edit = None;
         self.workspace.picker = None;
         self.workspace.confirm = false;
@@ -1812,6 +1879,7 @@ impl Bar {
         }
     }
     fn toggle(&mut self) {
+        self.tools.browser.clear();
         self.tools.clear_usage();
         self.query.clear();
         self.page = 0;
@@ -2072,6 +2140,7 @@ fn main() {
                         | "--themes"
                         | "--versions"
                         | "--activity"
+                        | "--shelf"
                         | "--updates"
                         | "--worktrees"
                         | "--docker"

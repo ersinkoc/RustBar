@@ -2,6 +2,7 @@ mod arrange;
 mod board;
 mod center;
 mod chat;
+mod clips;
 mod containers;
 mod desks;
 mod displays;
@@ -301,6 +302,15 @@ impl Bar {
     fn lens_size(&self, slot: usize) -> f32 {
         26. + self.tools.lens.get(slot) * if self.takeover.is_some() { 8. } else { 16. }
     }
+    fn update_badge(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        button("dock-update")
+            .size(px(34.))
+            .flex_shrink_0()
+            .rounded_full()
+            .bg(gradient(0x96ffdb, 0x72bbff))
+            .child(glyph("\u{e896}").text_color(rgb(BG)))
+            .on_click(cx.listener(|s, _, _, cx| s.navigate(15, cx)))
+    }
     fn dock(&self, width: f32, slots: usize, cx: &mut Context<Self>) -> Div {
         let (a, b, tint) = self.colors();
         let a = if self.track.playing && self.prefs.accent.is_none() {
@@ -329,6 +339,8 @@ impl Bar {
         } else {
             488.
         };
+        let update = self.tools.update.available.is_some();
+        let reserve = reserve + if update { 40. } else { 0. };
         let limit = (((width - reserve - 45. - slots as f32 * 32.) / 46.) as usize).max(1);
         let mut apps = row()
             .h_full()
@@ -596,6 +608,7 @@ impl Bar {
                         .child(glyph("\u{e721}"))
                         .on_click(cx.listener(|s, _, _, cx| s.navigate(3, cx))),
                 )
+                .when(update, |r| r.child(self.update_badge(cx)))
                 .child(apps);
             let end =
                 shell()
@@ -715,6 +728,7 @@ impl Bar {
                         cx.notify()
                     })),
             )
+            .when(update, |r| r.child(self.update_badge(cx)))
             .child(apps)
             .child(self.dock_tray(slots, cx))
             .when(self.takeover.is_some(), |dock| {
@@ -1569,7 +1583,7 @@ impl Bar {
             13 => self.overview(cx),
             1 => self.inbox(cx),
             2 => self.settings(cx),
-            3 => self.launcher(cx),
+            3 => self.launcher(width, cx),
             4 => self.board(width, cx),
             14 => self.gallery(width, cx),
             15 => self.updates(cx),

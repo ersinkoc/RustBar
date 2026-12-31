@@ -19,7 +19,7 @@ fn dashboard_control(id: &'static str, _index: usize) -> Stateful<Div> {
     }
     control
 }
-fn action(id: &'static str, text: &'static str, color: u32) -> Stateful<Div> {
+pub(super) fn action(id: &'static str, text: &'static str, color: u32) -> Stateful<Div> {
     button(id)
         .gap(px(8.))
         .h(px(34.))
@@ -591,7 +591,7 @@ impl Bar {
     }
 
     pub(super) fn shelf(&self, cx: &mut Context<Self>) -> Div {
-        let (a, b, _) = self.colors();
+        let (a, _, _) = self.colors();
         let mut files = col().id("files").flex_1().gap(px(6.)).overflow_y_scroll();
         for (i, p) in self.prefs.shelf.iter().enumerate() {
             let path = p.clone();
@@ -640,41 +640,14 @@ impl Bar {
                     ),
             );
         }
-        let mut clips = col().id("clips").flex_1().gap(px(7.)).overflow_y_scroll();
-        for (i, text) in self.tools.clips.iter().enumerate() {
-            let item = text.clone();
-            clips = clips.child(
-                button(("clip", i))
-                    .h(px(46.))
-                    .flex_shrink_0()
-                    .justify_start()
-                    .gap(px(10.))
-                    .bg(rgb(BG))
-                    .px(px(12.))
-                    .child(glyph("\u{e8c8}"))
-                    .child(
-                        label(
-                            item.chars()
-                                .take(130)
-                                .collect::<String>()
-                                .replace(['\r', '\n'], " "),
-                            13.,
-                            TEXT,
-                        )
-                        .truncate(),
-                    )
-                    .on_click(move |_, _, cx| {
-                        cx.write_to_clipboard(ClipboardItem::new_string(item.clone()))
-                    }),
-            );
-        }
         row()
             .size_full()
             .items_stretch()
             .gap(px(14.))
             .child(
                 card()
-                    .flex_1()
+                    .w(px(288.))
+                    .flex_shrink_0()
                     .min_w_0()
                     .gap(px(12.))
                     .child(bold(self.tr("File shelf"), 19., TEXT))
@@ -684,40 +657,34 @@ impl Bar {
                             .h(px(85.))
                             .gap(px(10.))
                             .border_1()
+                            .bg(gradient(0x1e3540, 0x151c30))
                             .border_dashed()
                             .border_color(rgb(a))
                             .rounded(px(13.))
                             .child(glyph("\u{e898}"))
                             .child(label(self.tr("Drop files or folders here"), 14., a)),
                     )
-                    .child(files),
+                    .child(files)
+                    .children(
+                        [
+                            ("Camera", self.tools.signals.camera, "\u{e722}"),
+                            ("Microphone", self.tools.signals.mic, "\u{e720}"),
+                        ]
+                        .map(|(name, state, icon)| {
+                            let (status, color) = match state {
+                                Some(true) => ("Active", 0xffac91),
+                                Some(false) => ("Idle", 0x7be4cc),
+                                None => ("Unknown", DIM),
+                            };
+                            row()
+                                .gap(px(8.))
+                                .child(glyph(icon).text_color(rgb(color)))
+                                .child(label(self.tr(name), 13., TEXT).flex_1())
+                                .child(label(self.tr(status), 12., color))
+                        }),
+                    ),
             )
-            .child(
-                card()
-                    .flex_1()
-                    .min_w_0()
-                    .gap(px(12.))
-                    .child(bold(self.tr("Clipboard history"), 19., TEXT))
-                    .child(div().text_size(px(13.)).text_color(rgb(DIM)).child(
-                        self.tr("Read Windows history on demand. Select an entry to copy it."),
-                    ))
-                    .child(
-                        row()
-                            .gap(px(8.))
-                            .child(
-                                action("read", self.tr("Load history"), b)
-                                    .on_click(cx.listener(|s, _, _, cx| s.load_clips(cx))),
-                            )
-                            .child(action("hide", self.tr("Hide"), DIM).on_click(cx.listener(
-                                |s, _, _, cx| {
-                                    s.tools.clips.clear();
-                                    s.tools.clip_epoch += 1;
-                                    cx.notify()
-                                },
-                            ))),
-                    )
-                    .child(clips),
-            )
+            .child(self.clip_panel(cx))
     }
 
     pub(super) fn dev(&self, cx: &mut Context<Self>) -> Div {

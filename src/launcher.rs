@@ -187,6 +187,7 @@ fn arithmetic() {
 pub const PAGE: usize = 8;
 #[derive(Clone, Copy)]
 pub enum Hit {
+    Tab(usize, u64),
     App(usize),
     Window(isize),
     File(usize),

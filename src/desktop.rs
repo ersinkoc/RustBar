@@ -110,7 +110,7 @@ fn times() -> Option<(u64, u64)> {
     Some((n(idle), n(kernel) + n(user)))
 }
 
-fn owner(h: HWND) -> u32 {
+pub(crate) fn owner(h: HWND) -> u32 {
     let mut pid = 0;
     unsafe { GetWindowThreadProcessId(h, Some(&mut pid)) };
     pid

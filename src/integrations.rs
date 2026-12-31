@@ -1,6 +1,5 @@
 use std::path::Path;
 use windows::{
-    ApplicationModel::DataTransfer::Clipboard,
     UI::Notifications::{
         Management::{
             UserNotificationListener as Listener, UserNotificationListenerAccessStatus as Access,
@@ -25,30 +24,6 @@ impl Drop for Apartment {
     fn drop(&mut self) {
         unsafe { RoUninitialize() }
     }
-}
-
-pub fn history() -> Result<Vec<String>> {
-    let _apt = Apartment::enter()?;
-    let mut list = Vec::new();
-    if Clipboard::IsHistoryEnabled()? {
-        for item in Clipboard::GetHistoryItemsAsync()?
-            .join()?
-            .Items()?
-            .into_iter()
-            .take(25)
-        {
-            if let Ok(text) = item
-                .Content()
-                .and_then(|c| c.GetTextAsync())
-                .and_then(|op| op.join())
-                && !text.is_empty()
-                && text.len() <= 65536
-            {
-                list.push(text.to_string_lossy());
-            }
-        }
-    }
-    Ok(list)
 }
 
 #[derive(Clone)]

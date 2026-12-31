@@ -50,6 +50,8 @@ Use the same custom directory for future runs. The installer refuses to overwrit
 
 ![Updates with automatic checks and release protection](docs/screenshots/updates.png)
 
+When a verified update is staged, select the [blue download arrow on the bar](docs/screenshots/update-badge.png) to open **Updates**. Opening the panel does not restart RustBar.
+
 From 0.3.13, open **Updates** or run `rustbar.exe --updates`. **Check for updates** stages a newer stable executable. Automatic updates are off by default. When enabled, RustBar checks after 15 seconds and every six hours, then applies a staged update on the next normal launch. **Restart and install** applies it immediately after you close any running terminals.
 
 RustBar verifies the signed Windows x64 metadata and SHA-256 before switching files. Interrupted transfers resume on the next check when supported. A successful in-app upgrade keeps one previous executable in `.rustbar-update` beside RustBar. Confirm **Roll back** to restore it and pause automatic updates. The ZIP installer, documentation, SDK, themes and widgets have separate update paths.
@@ -118,7 +120,7 @@ On displays with at least 850 logical pixels of dock space, RustBar uses three r
 
 On displays with enough vertical space, the floating dock reserves a 424 logical pixel surface for the Island so the first expansion can reuse the same window. In floating mode, Windows clips the area outside the Island and the gaps between the three dock sections. Clicks in those gaps reach the desktop or window behind RustBar. The panel and controls keep their own colors. The English PNG previews and animated WebP preserve the transparent areas, so a viewer's background can show through.
 
-RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. The initial 0.3.7 run had 17 intervals longer than 12.5 ms in 12 seconds. See the [0.3.22 frame timing](docs/PACING-CLOCK.md) for newer results. These measurements track callbacks, not GPU presentation.
+RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. The initial 0.3.7 run had 17 intervals longer than 12.5 ms in 12 seconds. See the [0.3.23 frame timing](docs/SHELF-TIMING.md) for newer results. These measurements track callbacks, not GPU presentation.
 
 The compact view and expanded deck share a window surface. Only the visible panel and dock receive clicks. Drag the grip to resize. Power and download progress use segmented meters, with an independent animation for charging. Turn off **Motion** to keep the readouts without the moving highlights. See the [0.3.4 timing comparison](docs/ISLAND.md).
 
@@ -222,12 +224,15 @@ Open **Overview** or use --overview for a six-window grid. Press the arrow keys 
 
 Type `/` to browse commands. Move with the arrow keys and press **Enter** to open the highlighted result.
 
-Home shows local time, quick actions, live CPU history, the current focus session and your checklist. Start typing on Home to search. Select Applications, Windows, Shelf, Commands or Calculator. The launcher shows eight results per page. Use the arrow keys to select a result, Page Up and Page Down to move eight places, or Home and End to jump to the ends. Enter opens the selected result. Selecting a category starts a fresh query. The detail panel describes the selected item. Application icons load on demand from local Start menu shortcuts.
+Home shows local time, quick actions, live CPU history, the current focus session and your checklist. Start typing on Home to search. Select Applications, Windows, Tabs, Shelf, Commands or Calculator. The launcher shows eight results per page. Use the arrow keys to select a result, Page Up and Page Down to move eight places, or Home and End to jump to the ends. Enter opens the selected result. Selecting a category starts a fresh query. The detail panel describes the selected item. Application icons load on demand from local Start menu shortcuts.
+
+Select **Tabs** to request a snapshot of tab titles exposed through Windows UI Automation by Chrome, Edge and Firefox. Select **Tabs** again to refresh. Private windows may also expose titles. RustBar keeps results in memory until you leave the category or close the dashboard. It skips web documents and does not read browser history. Inaccessible tabs may be absent. A renamed or closed tab may require a refresh. Local two-page switching tests passed in Chrome and Edge. Firefox verification is pending.
 
 | Input | Effect |
 | --- | --- |
 | App name | Find installed Start menu shortcuts |
 | @editor | Search running windows by title or executable |
+| `>rustbar` | Search open tabs by title or browser name |
 | #report | Search file shelf paths |
 | / | List dashboard commands including /git, /terminal and /studio |
 | =(30+12)*2 | Calculate locally. Enter copies the answer. |
@@ -235,7 +240,15 @@ Home shows local time, quick actions, live CPU history, the current focus sessio
 ## Shelf, developer tools and terminal
 
 - Drop files and folders onto **Shelf** to retain up to 40 references. Clicking a reference uses its Windows default handler. Removing it leaves the original intact.
-- **Load history** reads up to 25 text items from Windows clipboard history if available. Clicking a row copies the text. **Hide** clears the list in RustBar. The dashboard clears the list on navigation and close. RustBar does not log or persist clipboard content.
+- Open **Shelf** or run `rustbar.exe --shelf`. **Load history** requests up to 25 recent Windows items. Type to filter by content or type. Select a row to preview it, then use **Copy** or Enter. Links stay as text. Hex colors show a swatch and RGB values. [Image previews](docs/screenshots/shelf-image.png) use a thumbnail, while Copy uses the full decoded picture as PNG.
+- Pin up to six items across refreshes. The trash icon removes one local entry. **Hide**, leaving Shelf or closing the dashboard forgets the entire snapshot including pins. Windows history can still return those entries. RustBar never saves the snapshot to settings.
+- **Clear clipboard** asks for confirmation and clears the current Windows clipboard only if its sequence still matches. It leaves Windows history intact. Camera and microphone labels reflect Windows activity signals and show **Unknown** if unavailable.
+- The reader skips text above 64 KiB, images above 4096 pixels per side, and images whose input or normalized PNG exceeds 4 MiB. Each refresh accepts at most 16 MiB of new PNG data.
+
+![Shelf with local files, a pinned color and privacy indicators](docs/screenshots/shelf.png)
+
+### Developer tools
+
 - Drop a folder on **Developer** to choose a project. Refresh reads the current branch, tracked changes and ten recent commits. New terminal sessions start in this directory.
 - Start up to four local ConPTY sessions with PowerShell, CMD, Codex, Claude or Gemini. Agent buttons launch the corresponding installed CLI from PATH. They use its existing account and settings. Opening the dashboard does not send prompts. Use Page Up / Down for scrollback and Ctrl+Shift+V to paste as a single line. The viewport is 94 × 23 cells with plain text output. Closing a session or quitting RustBar ends its process. Collapsing the dock leaves sessions running.
 - **Studio** offers Twilight, Aurora, Coast, Metro, Beacon and Orbit landscapes, an accent palette, three spacing levels and a custom landscape. Drop a PNG or JPEG up to 12 MiB onto Studio. Use the six scene selectors on Home to change landscapes. New profiles start in Orbit, a mountain observatory scene with animated radio waves and star trails. Beacon features a sweeping lantern and coastal reflections. The station clock shows local time alongside the UTC offset. The marker on the line above the shortcuts moves once per second. Existing scene choices are preserved. Coast features animated water reflections. Twilight, Aurora and Metro use a moving night sky. Motion effects are controlled in **Customize**. HTTPS data sources are disabled by default. See [PLUGINS.md](PLUGINS.md).

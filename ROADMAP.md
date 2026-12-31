@@ -1,11 +1,11 @@
 # RustBar roadmap
 
-This checklist tracks the Windows 11 desktop experience in the shared working tree. The baseline is **0.3.22**. See [release automation](docs/RELEASING.md) and the [English screenshots](README.md). Publication of a catalog does not establish that the matching application build has shipped.
+This checklist tracks the Windows 11 desktop experience in the shared working tree. The baseline is **0.3.23**. See [release automation](docs/RELEASING.md) and the [English screenshots](README.md). Publication of a catalog does not establish that the matching application build has shipped.
 
 ## Progress
 
 <!-- progress:start -->
-**130 completed · 16 open · 146 tracked**
+**134 completed · 47 open · 181 tracked**
 
 | Area | Done | Next | Verify | Blocked | Later | Research | Open |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -19,12 +19,20 @@ This checklist tracks the Windows 11 desktop experience in the shared working tr
 | [Extensions and themes](#extensions-and-themes) | 14 | 0 | 0 | 0 | 0 | 0 | 0 |
 | [Developer tools and agents](#developer-tools-and-agents) | 9 | 0 | 0 | 0 | 0 | 0 | 0 |
 | [Reliability and distribution](#reliability-and-distribution) | 11 | 0 | 0 | 1 | 1 | 0 | 2 |
-| **Total** | 130 | 1 | 4 | 9 | 1 | 1 | 16 |
+| [Launcher and quick access](#launcher-and-quick-access) | 2 | 0 | 1 | 0 | 1 | 0 | 2 |
+| [AI and developer widgets](#ai-and-developer-widgets) | 0 | 0 | 0 | 0 | 5 | 0 | 5 |
+| [Bar customization](#bar-customization) | 0 | 0 | 0 | 0 | 6 | 0 | 6 |
+| [Desktop shortcuts and devices](#desktop-shortcuts-and-devices) | 0 | 0 | 0 | 0 | 6 | 0 | 6 |
+| [Daily widget catalog](#daily-widget-catalog) | 2 | 0 | 0 | 0 | 8 | 0 | 8 |
+| [Interactive website](#interactive-website) | 0 | 0 | 0 | 0 | 4 | 0 | 4 |
+| **Total** | 134 | 1 | 5 | 9 | 31 | 1 | 47 |
 <!-- progress:end -->
 
 The table counts individual outcomes. A hardware check and a new installer each count once, so the totals measure scope rather than hours or release readiness. The proposed order below carries no deadline or version commitment.
 
 ## What to do next
+
+Continue [product expansion](#product-expansion) with LCH-04 and verify LCH-02 in isolated browser profiles. Continue the existing verification queue independently.
 
 1. **Trace the remaining Windows stalls.** Repeat the clock and scheduler tests on a different Windows host. Capture a severe interval with the concurrent [wake measurements](docs/WAKE.md) and compare the standard queue against the optional event path under controlled background load.
 2. **Verify shell compatibility.** Repeat WIN-11 on a second Windows build and at the minimum supported version.
@@ -54,7 +62,7 @@ The table counts individual outcomes. A hardware check and a new installer each 
 - [x] **VIS-10** Reuse the native Island surface during expansion, batch decorative paths and verify the click-through area at five DPI scales. See the [before/after trace](docs/ISLAND.md) and `desktop::island_region`.
 - [x] **VIS-11** Preserve transparent gaps in Island screenshots and recordings. The [English animation](docs/screenshots/island-motion.webp) passed pixel checks on 192 frames. The native region and PNG probes cover the exterior and dock gaps.
 - [x] **VIS-12** Separate worker wake delay, foreground dispatch and draw time. Move display enumeration to the background, reuse tray counts and share Island textures. The [60 Hz control](docs/TIMING.md) completed 1,440 scheduled draws with no misses.
-- [ ] **VIS-13** @Next Verify every frame at 120 Hz. The default 0.3.22 path recorded eight long intervals in 2,878 callbacks and four unobserved IDs in its separate marked run. All eight intervals ended in the original scheduler band. The event option recorded 22 late intervals and nine unobserved IDs. Compare on another machine and keep the standard queue as the default. See [measurements](docs/PACING-CLOCK.md).
+- [ ] **VIS-13** @Next Verify every frame at 120 Hz. The 0.3.23 queue recorded 8 long intervals in 2,877 callbacks, 7 in the original scheduler band. The separate marked run missed IDs 288, 481, 502 and 1072. All four reached paint. The event option recorded 7 long intervals and 8 unobserved IDs. Keep the queue default and repeat on another host. See [measurements](docs/SHELF-TIMING.md).
 - [x] **VIS-40** Retain a compositor tick arriving before the UI waits. Test stale wakes, queued fallback and 2,048 concurrent ownership races. Compare both clock paths and preserve the original threshold.
 - [x] **VIS-41** Replayed all 35 late intervals and all 11 unobserved IDs from the 0.3.21 shipping comparison. Recorded return, wake, post, dequeue, paint and adjacent desktop timing.
 - [x] **VIS-38** Correlated a 120 Hz native pass with Windows thread scheduling, measured post completion and replaced the benchmark's shared trace lock. Replayed all 40 missing IDs from the final 0.3.20 comparisons against paint and adjacent desktop samples.
@@ -217,6 +225,75 @@ The table counts individual outcomes. A hardware check and a new installer each 
 - [ ] **REL-12** @Later Add another language after selecting a target locale. Check plural forms, date formats, keyboard input, clipping and fallback text with a fluent reviewer.
 
 - [x] **REL-13** Verify the hosted workflow and both archive digests. [Run 52746156077](https://github.com/ersinkoc/RustBar/actions/runs/52746156077) passed for commit `8cc3e64`. Artifact 18239164122 matched GitHub SHA-256 `ea304932f71a8bca1036dfc8271eb15b27956d364d5a705ff7d9b6fbba917609`. Its 0.3.5 portable ZIP matched the enclosed SHA-256 `b21bc20bdae00f5e47a332f51370c6533fabd735194fc2f8bf6f2093a1980087`. Publication was skipped on the branch push.
+
+## Product expansion
+
+Work in the order below. Versions are planning targets. See [Barkeep](https://usebarkeep.online/) and its [release notes](https://usebarkeep.online/whats-new) for product inspiration.
+
+### Launcher and quick access
+
+0.4.0
+
+- [x] **LCH-01** Implemented on-demand Launcher tab search and selection for Chrome, Edge and Firefox via Windows UI Automation. See `browser_tabs::tests::supported_processes` and `scoped_results_and_identity`. Titles stay in memory.
+- [ ] **LCH-02** @Verify Verify live selection and foreground focus in each browser with duplicate titles, multiple windows, closed tabs and inaccessible controls. The isolated two-page `browser_tabs::tests::fixture_switch` passed in Chrome and Edge. Firefox first-run consent hid the tab strip. Repeat with a provisioned test profile.
+- [x] **LCH-03** Implemented on-demand search, previews, copy, six session pins and local removal. See `clips::tests` and [Shelf](docs/screenshots/shelf.png).
+- [ ] **LCH-04** @Later Offer an opt-in five-second dock notification ticker followed by per-app unread counts. Respect focus mode, hide sensitive previews and clear counts on dismissal.
+
+### AI and developer widgets
+
+0.5.0
+
+- [ ] **AID-01** @Later Read supported Codex, Claude and Gemini usage sources with permission. Distinguish provider limits from imported token reports and show unknown or stale data explicitly.
+- [ ] **AID-02** @Later Show five-hour and weekly usage, remaining quota and reset countdowns in the dock and Island. Test 80% and 95% alerts once per window.
+- [ ] **AID-03** @Later Add GitHub repository stats and a personal PR and issue queue with links to the original items.
+- [ ] **AID-04** @Later Add npm download graphs and service status widgets with refresh limits and offline states.
+- [ ] **AID-05** @Later Offer local searchable code snippets and a color format converter.
+
+### Bar customization
+
+0.6.0
+
+- [ ] **BAR-01** @Later Preview, apply and undo complete bar presets during onboarding and in Studio. Preserve custom layouts.
+- [ ] **BAR-02** @Later Ship Minimal (apps, clock, tray), Classic Windows (taskbar) and macOS Style (centered floating dock with icon magnification).
+- [ ] **BAR-03** @Later Ship Developer (Git, terminal, Docker, CPU, RAM) and AI Engineer (providers, active agents and quotas).
+- [ ] **BAR-04** @Later Ship Creator (media, color picker, clipboard, Shelf), Focus (Pomodoro, tasks, quiet mode) and Productivity (calendar, meetings, notifications).
+- [ ] **BAR-05** @Later Ship Gaming (GPU, CPU, FPS, temperatures, sound) and System Monitor (live hardware graphs). Mark unsupported sensors unavailable.
+- [ ] **BAR-06** @Later Preview five distinct bar shapes, themes and wallpapers with correct pointer bounds and DPI scaling.
+
+### Desktop shortcuts and devices
+
+0.7.0
+
+- [ ] **DSK-01** @Later Pull the bar to peek behind the front window. Restore the original stack and focus on release, Escape or lost capture.
+- [ ] **DSK-02** @Later Offer completed downloads and new screenshots on a temporary Shelf. Drag files into another application and dismiss without deleting originals.
+- [ ] **DSK-03** @Later Show Bluetooth headphone, keyboard, mouse and controller charge with low-battery warnings and unknown states.
+- [ ] **DSK-04** @Later Count down to the next calendar meeting and offer a user-initiated Join action for supported links.
+- [ ] **DSK-05** @Later Unify brightness, power mode, dark mode, media, volume, audio output, microphone, Wi-Fi and Bluetooth in one quick panel.
+- [ ] **DSK-06** @Later Save work sets that start missing apps and restore their positions using existing layout recovery.
+
+### Daily widget catalog
+
+0.8.0
+
+- [ ] **WGT-01** @Later Track optional local daily and weekly screen time per app with retention and clear controls.
+- [ ] **WGT-02** @Later Publish system widgets for latency, public IP, per-core activity and top memory consumers.
+- [ ] **WGT-03** @Later Publish habit streaks, daily top three tasks, workday progress and bills and renewals due in 30 days.
+- [ ] **WGT-04** @Later Add world clocks, shared working hours across time zones and year progress.
+- [ ] **WGT-05** @Later Add unit conversion, a word counter and Keep Awake with a visible expiry.
+- [x] **WGT-06** Added passive camera and microphone status and a two-step clear action on Shelf. See `privacy_indicators_follow_independent_inputs` and `reject_stale_clear_without_touching_windows`.
+- [ ] **WGT-07** @Later Offer water and break reminders that honor quiet hours.
+- [ ] **WGT-08** @Later Offer currency, crypto watchlists and market hours with source timestamps.
+- [ ] **WGT-09** @Later Publish the collection via the official catalog with SDK examples, data disclosures and offline previews.
+- [x] **WGT-10** Linked the [staged update indicator](docs/screenshots/update-badge.png) to Updates in both dock layouts. Render with `scripts/preview.ps1 -Shelf`.
+
+### Interactive website
+
+After 0.8.0
+
+- [ ] **WEB-01** @Later Build an interactive dock demo with hover magnification and expandable Activity Island using labeled sample data.
+- [ ] **WEB-02** @Later Preview themes and ready-made layouts in a live gallery with drag-and-drop widget placement.
+- [ ] **WEB-03** @Later Provide ten interactive widget demos including a functioning Pomodoro timer and task list.
+- [ ] **WEB-04** @Later Publish a feature comparison distinguishing released functionality, previews and future work.
 
 ## Verification notes
 

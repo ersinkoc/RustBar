@@ -14,6 +14,7 @@ use std::{
 
 #[derive(Default)]
 pub struct Tools {
+    pub browser: crate::browser_tabs::Search,
     pub scenes: Vec<Arc<RenderImage>>,
     pub desks: crate::desks::Manager,
     pub meeting: crate::meeting::Meeting,
@@ -46,7 +47,7 @@ pub struct Tools {
     pub controls: crate::controls::Status,
     pub polling: bool,
     pub audio_queue: std::collections::VecDeque<crate::controls::Change>,
-    pub clips: Vec<String>,
+    pub clips: crate::clips::History,
     pub notices: Vec<Notice>,
     pub trays: Vec<crate::surfaces::Item>,
     pub catalog: crate::tray_catalog::Catalog,
@@ -325,17 +326,27 @@ impl Bar {
         }
     }
     pub fn load_clips(&mut self, cx: &mut Context<Self>) {
+        if self.tools.clips.reading {
+            return;
+        }
+        self.tools.clips.confirmation = None;
+        self.tools.clips.reading = true;
+        self.tools.clip_epoch += 1;
+        cx.notify();
         let epoch = self.tools.clip_epoch;
         cx.spawn(async move |this, cx| {
             let list = cx
                 .background_executor()
-                .spawn(async { integrations::history() })
+                .spawn(async { crate::clips::read() })
                 .await;
             let _ = this.update(cx, |s, cx| {
                 if s.tab == 6 && s.expanded && s.tools.clip_epoch == epoch {
-                    s.tools.clips = list.unwrap_or_default();
-                    if s.tools.clips.is_empty() {
-                        s.note(s.tr("No history available").into())
+                    if let Ok(rows) = list {
+                        s.tools.clips.replace(rows);
+                        s.tools.clips.select_first();
+                    } else {
+                        s.tools.clips.reading = false;
+                        s.note(s.tr("Clipboard history unavailable").into())
                     }
                     cx.notify()
                 }
@@ -814,6 +825,13 @@ impl Bar {
             return;
         }
         let deadline = Instant::now() + Duration::from_secs(60);
+        if self.tools.clips.reading {
+            return;
+        }
+        self.tools.clips.confirmation = None;
+        self.tools.clips.reading = true;
+        self.tools.clip_epoch += 1;
+        cx.notify();
         let epoch = self.tools.clip_epoch;
         self.tools.watch_until = Some(deadline);
         cx.notify();
@@ -871,6 +889,13 @@ impl Bar {
         self.tools.scanning = true;
         self.tools.status = self.tr("Looking for reply fields").into();
         self.tools.center.leave();
+        if self.tools.clips.reading {
+            return;
+        }
+        self.tools.clips.confirmation = None;
+        self.tools.clips.reading = true;
+        self.tools.clip_epoch += 1;
+        cx.notify();
         let epoch = self.tools.clip_epoch;
         cx.notify();
         cx.spawn(async move |this, cx| {
@@ -908,6 +933,13 @@ impl Bar {
         self.tools.watch_until = None;
         self.tools.scanning = true;
         self.tools.status = self.tr("Looking for reply fields").into();
+        if self.tools.clips.reading {
+            return;
+        }
+        self.tools.clips.confirmation = None;
+        self.tools.clips.reading = true;
+        self.tools.clip_epoch += 1;
+        cx.notify();
         let epoch = self.tools.clip_epoch;
         let is_test = self.tools.test_chats;
         cx.notify();
@@ -944,6 +976,13 @@ impl Bar {
             return;
         }
         self.tools.scanning = true;
+        if self.tools.clips.reading {
+            return;
+        }
+        self.tools.clips.confirmation = None;
+        self.tools.clips.reading = true;
+        self.tools.clip_epoch += 1;
+        cx.notify();
         let epoch = self.tools.clip_epoch;
         self.tools.status = self.tr("Looking for reply fields").into();
         self.tools.targets.clear();
@@ -1059,6 +1098,13 @@ impl Bar {
         self.tools.sending = true;
         let target = reply.target.clone();
         let body = reply.draft.clone();
+        if self.tools.clips.reading {
+            return;
+        }
+        self.tools.clips.confirmation = None;
+        self.tools.clips.reading = true;
+        self.tools.clip_epoch += 1;
+        cx.notify();
         let epoch = self.tools.clip_epoch;
         cx.notify();
         cx.spawn(async move |this, cx| {
