@@ -124,7 +124,7 @@ fn fetch(name: &str, index: Option<&publisher::Index>) -> Result<Review> {
             .check(name, &data)?
     }
     let mut review = inspect(name, data, repo)?;
-    review.details = crate::store_details::describe(name, &review, index.map(|i| i.revision));
+    review.details = crate::store_details::describe(name, &review, index);
     Ok(review)
 }
 pub fn local(path: &Path) -> Result<Review> {

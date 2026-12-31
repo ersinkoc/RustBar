@@ -8,6 +8,11 @@ impl Bar {
         d: &crate::store_details::Details,
         cx: &mut Context<Self>,
     ) -> Div {
+        if d.proof
+            && let (Some(key), Some(rev)) = (&d.signer, d.revision)
+        {
+            return self.publisher_proof(r, key, rev, cx);
+        }
         let ink = if r.wasm { 0xc2acff } else { 0x85ebd5 };
         let filename = format!("{}.{}", r.id, if r.wasm { "wasm" } else { "json" });
         let title = self.store_title(&filename);
@@ -184,6 +189,30 @@ impl Bar {
                                 cx.notify()
                             })),
                     )
+                    .when(d.signer.is_some(), |line| {
+                        line.child(
+                            button("publisher-proof")
+                                .h_full()
+                                .rounded_full()
+                                .bg(rgb(0x15312f))
+                                .gap(px(7.))
+                                .px(px(16.))
+                                .child(glyph("\u{e72e}").text_color(rgb(0x70efd1)))
+                                .child(bold(self.tr("Publisher verification"), 13., 0x70efd1))
+                                .on_click(cx.listener(|s, _, _, cx| {
+                                    if let Some(d) = s
+                                        .workspace
+                                        .store
+                                        .review
+                                        .as_mut()
+                                        .and_then(|r| r.details.as_mut())
+                                    {
+                                        d.proof = true;
+                                        cx.notify()
+                                    }
+                                })),
+                        )
+                    })
                     .child(div().flex_1())
                     .child(
                         button("details-next")

@@ -15,6 +15,7 @@ try {
     try {
         $required=@('install.ps1','rustbar.exe','README.md','ROADMAP.md','docs/PERFORMANCE.md','scripts/report.py','docs/benchmarks/motion/motion.csv','scripts/roadmap.ps1','examples/catalog.json','examples/themes.json','examples/publisher.hex','sdk/Cargo.lock','sdk/Cargo.toml','sdk/src/lib.rs','sdk/starter/src/lib.rs','sdk/starter/Cargo.toml','sdk/pulse.wasm','sdk/build.ps1')
         $catalog=(Get-Content examples/catalog.json -Raw|ConvertFrom-Json).payload|ConvertFrom-Json
+        $required += @('docs/WAKE.md','scripts/wake-report.py','docs/benchmarks/wake-0.3.21/runs.json.gz','docs/screenshots/publisher-proof.png')
         $required += @('docs/HANDOFF.md','scripts/handoff-report.py','docs/benchmarks/handoff-0.3.20/runs.json.gz','docs/screenshots/usage.png','examples/usage.json')
         $required += @('docs/GROUPS.md','scripts/groups-report.py','docs/benchmarks/groups-0.3.19/runs.json.gz')
         $required += @('docs/GOVERNOR.md','scripts/governor-report.py','docs/screenshots/actions.png','docs/benchmarks/governor-0.3.18/runs.json.gz','docs/benchmarks/governor-0.3.18/before.csv','docs/benchmarks/governor-0.3.18/off.csv','docs/benchmarks/governor-0.3.18/restored.csv')

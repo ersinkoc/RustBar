@@ -16,6 +16,7 @@ mod motion;
 mod overview;
 mod pocket;
 mod prism;
+mod proof;
 mod remove;
 mod runs;
 mod store;

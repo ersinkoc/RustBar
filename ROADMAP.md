@@ -1,32 +1,32 @@
 # RustBar roadmap
 
-This checklist tracks the Windows 11 desktop experience in the shared working tree. The baseline is **0.3.20**. See [release automation](docs/RELEASING.md) and the [English screenshots](README.md). Publication of a catalog does not establish that the matching application build has shipped.
+This checklist tracks the Windows 11 desktop experience in the shared working tree. The baseline is **0.3.21**. See [release automation](docs/RELEASING.md) and the [English screenshots](README.md). Publication of a catalog does not establish that the matching application build has shipped.
 
 ## Progress
 
 <!-- progress:start -->
-**122 completed · 17 open · 139 tracked**
+**126 completed · 16 open · 142 tracked**
 
 | Area | Done | Next | Verify | Blocked | Later | Research | Open |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| [Dock and motion](#dock-and-motion) | 36 | 1 | 0 | 0 | 0 | 0 | 1 |
+| [Dock and motion](#dock-and-motion) | 38 | 1 | 0 | 0 | 0 | 0 | 1 |
 | [Windows and virtual desktops](#windows-and-virtual-desktops) | 15 | 0 | 1 | 1 | 0 | 0 | 2 |
 | [System tray](#system-tray) | 9 | 0 | 2 | 0 | 0 | 1 | 3 |
 | [Activity Island and devices](#activity-island-and-devices) | 9 | 0 | 1 | 2 | 0 | 0 | 3 |
 | [Meetings](#meetings) | 6 | 0 | 0 | 3 | 0 | 0 | 3 |
 | [Notification center](#notification-center) | 8 | 0 | 0 | 2 | 0 | 0 | 2 |
 | [Boards and daily tools](#boards-and-daily-tools) | 7 | 0 | 0 | 0 | 0 | 0 | 0 |
-| [Extensions and themes](#extensions-and-themes) | 12 | 0 | 0 | 0 | 0 | 1 | 1 |
+| [Extensions and themes](#extensions-and-themes) | 14 | 0 | 0 | 0 | 0 | 0 | 0 |
 | [Developer tools and agents](#developer-tools-and-agents) | 9 | 0 | 0 | 0 | 0 | 0 | 0 |
 | [Reliability and distribution](#reliability-and-distribution) | 11 | 0 | 0 | 1 | 1 | 0 | 2 |
-| **Total** | 122 | 1 | 4 | 9 | 1 | 2 | 17 |
+| **Total** | 126 | 1 | 4 | 9 | 1 | 1 | 16 |
 <!-- progress:end -->
 
 The table counts individual outcomes. A hardware check and a new installer each count once, so the totals measure scope rather than hours or release readiness. The proposed order below carries no deadline or version commitment.
 
 ## What to do next
 
-1. **Trace the remaining Windows stalls.** Repeat the clock and scheduler tests on a different Windows host. Check the first expansion separately from the scheduling group transitions. Use the [scheduler report](docs/SCHEDULER.md) and an independent output measurement.
+1. **Trace the remaining Windows stalls.** Repeat the clock and scheduler tests on a different Windows host. Capture a severe interval with the concurrent [wake measurements](docs/WAKE.md) and compare the standard queue against the optional event path under controlled background load.
 2. **Verify shell compatibility.** Repeat WIN-11 on a second Windows build and at the minimum supported version.
 3. **Verify monitor behavior.** Use WIN-09 to confirm the tested display mapping with real disconnects and changing primary displays.
 4. **Resume live notification checks.** Use NTF-08 and NTF-09 only with the approved self-chat markers and a unique verified target. Keep live calls, personal messages and physical devices out of unattended tests.
@@ -54,7 +54,9 @@ The table counts individual outcomes. A hardware check and a new installer each 
 - [x] **VIS-10** Reuse the native Island surface during expansion, batch decorative paths and verify the click-through area at five DPI scales. See the [before/after trace](docs/ISLAND.md) and `desktop::island_region`.
 - [x] **VIS-11** Preserve transparent gaps in Island screenshots and recordings. The [English animation](docs/screenshots/island-motion.webp) passed pixel checks on 192 frames. The native region and PNG probes cover the exterior and dock gaps.
 - [x] **VIS-12** Separate worker wake delay, foreground dispatch and draw time. Move display enumeration to the background, reuse tray counts and share Island textures. The [60 Hz control](docs/TIMING.md) completed 1,440 scheduled draws with no misses.
-- [ ] **VIS-13** @Next Verify every frame at 120 Hz. The final 0.3.20 build logged 29 and 25 late intervals across two pairs of native passes. One interval reached 292.99 ms and the repeat peaked at 21.83 ms. The two separate marked passes missed 25 and 15 IDs. Investigate the 284.95 ms post-to-retrieval gap with simultaneous Windows tracing. See the [handoff report](docs/HANDOFF.md).
+- [ ] **VIS-13** @Next Verify every frame at 120 Hz. The default 0.3.21 path had 35 late intervals in 2,868 callbacks versus 21 in 2,874 for 0.3.20. The marked runs missed 11 and 12 IDs respectively. The earlier 292.99 ms stall did not recur. Keep the event path optional until it wins repeatably. See the [wake report](docs/WAKE.md).
+- [x] **VIS-38** Correlated a 120 Hz native pass with Windows thread scheduling, measured post completion and replaced the benchmark's shared trace lock. Replayed all 40 missing IDs from the final 0.3.20 comparisons against paint and adjacent desktop samples.
+- [x] **VIS-39** Added an opt-in single-window event wake with a queued fallback after one unclaimed tick. Tested signal ownership, reversed run order and shipping defaults. Kept the standard message loop as default.
 - [x] **VIS-36** Traced both sides of the nine archived callback delays and compared the three missing 0.3.19 markers to adjacent paints and output timestamps. Tested restricted CPU placement and discarded it after regressions.
 - [x] **VIS-37** Cached case-preserving launch paths and normalized identifiers for dock pins. Streamed running groups and checked reordering, case changes, removal and unchanged pin sets.
 - [x] **VIS-20** Reconstructed all 14 native gaps and 12 unconfirmed markers from 0.3.11. Added clock wake, dispatch, draw and return probes, a single pending frame request per visible window and a 2 ms foreground batch budget. Removed console writes from marker painting and checked IDs 20 and 600 again. See the [stage and marker tables](docs/PIPELINE.md).
@@ -180,7 +182,8 @@ The table counts individual outcomes. A hardware check and a new installer each 
 - [x] **EXT-10** Verified the packaged Versions screen with `python scripts/measure-isolated.py --mode history`. Six managed updates from local test fixtures retained five backups. Confirmed rollback, update pause and resume, grant revocation, fresh WebAssembly approval and persistence across restart.
 - [x] **EXT-11** Add uninstall with a list of affected boards, pins, approvals and backups. Preserve unrelated files and offer a choice about keeping backups. `removal_checks_impact_and_preserves_neighbors` covers both backup choices, changed files and failed preference writes. Checked the GPUI review screen.
 - [x] **EXT-12** Added [pre-install details](README.md#widget-details) with board screenshots, revision notes, compatibility and source links. Verified all nine signed widgets and checked that a changed digest cannot inherit the original artwork or notes.
-- [ ] **EXT-13** @Research Design independent publisher identities, key rotation and revocation. Test an unknown signer and a revoked publisher before enabling community updates. Custom catalogs currently support manual installs only.
+- [x] **EXT-14** Added a visual signing key fingerprint and complete key and file digests to the verified store review. Changed bytes cannot inherit a verified identity.
+- [x] **EXT-13** Scoped publisher keys to a repository identity and inclusive revision ranges. Tested unknown, revoked, cross-publisher and rotated keys. Added [publisher verification](README.md#publisher-verification) with full key and file digests. Only the official publisher is enrolled. Custom catalogs remain manual.
 
 ### Developer tools and agents
 

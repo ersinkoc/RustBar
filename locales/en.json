@@ -622,5 +622,11 @@
   "Invalid usage report": "Invalid usage report",
   "Terminal activity does not measure tokens or cost.": "Terminal activity does not measure tokens or cost.",
   "Imported snapshot · Cache reads are shown separately. Costs are provider estimates.": "Imported snapshot · Cache reads are shown separately. Costs are provider estimates.",
-  "Unknown": "Unknown"
+  "Unknown": "Unknown",
+  "Publisher verification": "Publisher verification",
+  "Signature verified": "Signature verified",
+  "Public key fingerprint": "Public key fingerprint",
+  "Publisher key · SHA-256": "Publisher key · SHA-256",
+  "Downloaded file · SHA-256": "Downloaded file · SHA-256",
+  "The catalog signature and file hash match. Review permissions before installing.": "The catalog signature and file hash match. Review permissions before installing."
 }

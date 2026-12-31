@@ -683,7 +683,10 @@ impl Bar {
                         publisher::verify(include_bytes!("../examples/catalog.json"), 0).unwrap();
                     index.check(name, &data).unwrap();
                     let mut r = store::inspect(name, data, publisher::OFFICIAL.into()).unwrap();
-                    r.details = store_details::describe(name, &r, Some(index.revision));
+                    r.details = store_details::describe(name, &r, Some(&index));
+                    if let Some(d) = &mut r.details {
+                        d.proof = std::env::args().any(|a| a == "--sample-proof");
+                    }
                     let _ = this.update_in(cx, |s, _, cx| {
                         s.workspace.gallery_filter = 3;
                         s.workspace.store.index = Some(index);

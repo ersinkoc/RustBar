@@ -9,6 +9,8 @@ pub struct Details {
     pub revision: Option<u64>,
     pub url: String,
     pub permissions: bool,
+    pub signer: Option<String>,
+    pub proof: bool,
 }
 
 const DATA: &[u8] = include_bytes!("../docs/screenshots/catalog-data.png");
@@ -72,7 +74,11 @@ fn shot(index: usize) -> Option<Arc<RenderImage>> {
     Some(Arc::new(RenderImage::new([image::Frame::new(tile)])))
 }
 
-pub fn describe(name: &str, review: &store::Review, revision: Option<u64>) -> Option<Details> {
+pub fn describe(
+    name: &str,
+    review: &store::Review,
+    index: Option<&publisher::Index>,
+) -> Option<Details> {
     let repo = &review.source;
     let (owner, project) = repo.split_once('/')?;
     if !crate::plugins::valid_id(owner) || !crate::plugins::valid_id(project) {
@@ -96,10 +102,14 @@ pub fn describe(name: &str, review: &store::Review, revision: Option<u64>) -> Op
     } else {
         format!("examples/plugins/{name}")
     };
+    let verified = index
+        .filter(|catalog| repo == publisher::OFFICIAL && catalog.check(name, &review.data).is_ok());
     Some(Details {
+        signer: verified.map(|i| i.signer.clone()),
+        proof: false,
         image: known.and_then(shot),
         notes: known.map(|i| CARDS[i].1),
-        revision: revision.filter(|_| repo == publisher::OFFICIAL),
+        revision: verified.map(|i| i.revision),
         url: format!("https://github.com/{repo}/blob/main/{source}"),
         permissions: false,
     })
@@ -110,6 +120,7 @@ mod tests {
     use super::*;
     #[test]
     fn all_shipped_previews_are_bound_to_matching_bytes() {
+        let index = publisher::verify(include_bytes!("../examples/catalog.json"), 0).unwrap();
         for (name, _) in CARDS {
             let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
                 .join("examples/plugins")
@@ -122,17 +133,25 @@ mod tests {
                     .into_bytes();
             }
             let mut r = store::inspect(name, bytes, publisher::OFFICIAL.into()).unwrap();
-            let d = describe(name, &r, Some(1)).unwrap();
+            let d = describe(name, &r, Some(&index)).unwrap();
             assert!(
-                d.image.is_some() && d.notes.is_some() && !d.permissions,
+                d.image.is_some()
+                    && d.notes.is_some()
+                    && d.signer.as_ref().is_some_and(|s| s.len() == 64)
+                    && !d.permissions,
                 "{name}"
             );
             assert!(d.url.ends_with(if r.wasm { ".wat" } else { ".json" }));
             r.data.push(0);
-            let changed = describe(name, &r, Some(2)).unwrap();
-            assert!(changed.image.is_none() && changed.notes.is_none());
+            let changed = describe(name, &r, Some(&index)).unwrap();
+            assert!(
+                changed.image.is_none()
+                    && changed.notes.is_none()
+                    && changed.signer.is_none()
+                    && changed.revision.is_none()
+            );
             r.source = "other/project".into();
-            assert!(describe(name, &r, Some(1)).unwrap().revision.is_none());
+            assert!(describe(name, &r, Some(&index)).unwrap().revision.is_none());
             r.source = "../bad".into();
             assert!(describe(name, &r, None).is_none());
         }

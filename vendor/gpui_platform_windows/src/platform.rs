@@ -39,7 +39,71 @@ use crate::*;
 use gpui::*;
 use windows::Win32::Graphics::Gdi::{RDW_INVALIDATE, RedrawWindow};
 
+// RustBar: offer a direct wake only while the UI is in its outer wait.
+// A queued or nested message loop always retains the standard clock path.
+struct ClockWait {
+    handle: isize,
+    state: std::sync::atomic::AtomicU8,
+}
+
+impl ClockWait {
+    fn enabled() -> bool {
+        static OPT_IN: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
+            std::env::args_os().any(|arg| arg == "--event-clock")
+        });
+        *OPT_IN
+    }
+
+    const IDLE: u8 = 0;
+    const WAITING: u8 = 1;
+    const SIGNALED: u8 = 2;
+
+    fn new() -> Option<Arc<Self>> {
+        let handle = unsafe {
+            windows::Win32::System::Threading::CreateEventW(None, false, false, None)
+        }.ok()?;
+        Some(Arc::new(Self {
+            handle: handle.0 as isize,
+            state: std::sync::atomic::AtomicU8::new(Self::IDLE),
+        }))
+    }
+
+    fn arm(&self) {
+        self.state.store(Self::WAITING, Ordering::Release);
+    }
+
+    fn claim(&self) -> bool {
+        self.state.swap(Self::IDLE, Ordering::AcqRel) == Self::SIGNALED
+    }
+
+    // Only the clock producer may reclaim an unconsumed signal. An atomic
+    // exchange gives either the UI or the queued fallback ownership, never both.
+    fn reclaim(&self) -> bool {
+        self.state.compare_exchange(
+            Self::SIGNALED, Self::IDLE, Ordering::AcqRel, Ordering::Acquire,
+        ).is_ok()
+    }
+
+    fn signal(&self) -> bool {
+        if self.state.compare_exchange(
+            Self::WAITING, Self::SIGNALED, Ordering::AcqRel, Ordering::Acquire,
+        ).is_err() {
+            return false;
+        }
+        // The Arc keeps this private auto-reset event alive throughout the call.
+        unsafe { windows::Win32::System::Threading::SetEvent(HANDLE(self.handle as _)) }.is_ok()
+            || !self.reclaim()
+    }
+}
+
+impl Drop for ClockWait {
+    fn drop(&mut self) {
+        unsafe { let _ = CloseHandle(HANDLE(self.handle as _)); }
+    }
+}
+
 struct TrackedWindow {
+    clock_wait: Option<Arc<ClockWait>>,
     handle: SafeHwnd,
     frame_signal: Arc<PlatformFrameSignal>,
     frame_pending: Arc<AtomicBool>,
@@ -524,10 +588,23 @@ impl WindowsPlatform {
                         // RustBar: WM_PAINT has lower priority than queued work. Keep
                         // at most one clock message pending, even on a busy UI thread.
                         if presentable {
-                            if hwnd.frame_pending.swap(true, Ordering::AcqRel) {
+                            let pending = hwnd.frame_pending.swap(true, Ordering::AcqRel);
+                            if pending {
+                                if !hwnd.clock_wait.as_ref().is_some_and(|wait| wait.reclaim()) {
+                                    #[cfg(feature = "test-support")]
+                                    crate::frame_probe::record("merged");
+                                    continue;
+                                }
                                 #[cfg(feature = "test-support")]
-                                crate::frame_probe::record("merged");
-                                continue;
+                                crate::frame_probe::record("fallback");
+                            } else if let Some(wait) = &hwnd.clock_wait {
+                                #[cfg(feature = "test-support")]
+                                crate::frame_probe::record("offer");
+                                if wait.signal() {
+                                    #[cfg(feature = "test-support")]
+                                    crate::frame_probe::record("signaled");
+                                    continue;
+                                }
                             }
                             #[cfg(feature = "test-support")]
                             crate::frame_probe::record("post");
@@ -539,6 +616,8 @@ impl WindowsPlatform {
                                     LPARAM(0),
                                 )
                             }.is_ok() {
+                                #[cfg(feature = "test-support")]
+                                crate::frame_probe::record("posted");
                                 continue;
                             }
                             hwnd.frame_pending.store(false, Ordering::Release);
@@ -647,9 +726,52 @@ impl Platform for WindowsPlatform {
         }
         on_finish_launching();
 
+        let event_clock = ClockWait::enabled();
         let mut msg = MSG::default();
         unsafe {
-            while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+            loop {
+                // Peek before arming so pending input and quit are never starved.
+                // Do not hold the window list lock across a pump or a dispatch.
+                if !event_clock {
+                    if GetMessageW(&mut msg, None, 0, 0).0 <= 0 {
+                        break;
+                    }
+                } else if !PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
+                    let single = {
+                        let windows = self.raw_window_handles.read();
+                        match windows.as_slice() {
+                            [w] => w.clock_wait.clone().map(|wait| (w.as_raw(), wait)),
+                            _ => None,
+                        }
+                    };
+                    if let Some((hwnd, wait)) = single {
+                        wait.arm();
+                        let result = MsgWaitForMultipleObjectsEx(
+                            Some(&[HANDLE(wait.handle as _)]), u32::MAX, QS_ALLINPUT, MWMO_INPUTAVAILABLE,
+                        );
+                        // An input message can race SetEvent. Claim the real tick
+                        // once even if the message signaled the wait first.
+                        if wait.claim() {
+                            msg = MSG {
+                                hwnd,
+                                message: WM_GPUI_CLOCK_TICK,
+                                wParam: WPARAM(self.inner.validation_number),
+                                ..Default::default()
+                            };
+                            #[cfg(feature = "test-support")]
+                            crate::frame_probe::record("event");
+                        } else if result != WAIT_FAILED {
+                            continue;
+                        } else if GetMessageW(&mut msg, None, 0, 0).0 <= 0 {
+                            break;
+                        }
+                    } else if GetMessageW(&mut msg, None, 0, 0).0 <= 0 {
+                        break;
+                    }
+                }
+                if msg.message == WM_QUIT {
+                    break;
+                }
                 // A background completion may be ahead of a newly due frame.
                 // Service at most one tick before that batch, never before input.
                 if msg.message == WM_GPUI_TASK_DISPATCHED_ON_MAIN_THREAD
@@ -835,6 +957,7 @@ impl Platform for WindowsPlatform {
         let window = WindowsWindow::new(handle, options, self.generate_creation_info()?)?;
         let handle = window.get_raw_handle();
         self.raw_window_handles.write().push(TrackedWindow {
+            clock_wait: ClockWait::enabled().then(ClockWait::new).flatten(),
             handle: handle.into(),
             frame_signal: window.state.frame_signal.clone(),
             frame_pending: window.state.frame_pending.clone(),
@@ -2165,5 +2288,27 @@ mod tests {
                 vec![6],
             )),
         );
+    }
+}
+
+#[cfg(test)]
+mod clock_wait_tests {
+    use super::ClockWait;
+    #[test]
+    fn one_owner_and_queue_fallback() {
+        let w = ClockWait::new().unwrap();
+        assert!(!w.signal());
+        w.arm();
+        assert!(!w.claim());
+        assert!(!w.signal());
+        w.arm();
+        assert!(w.signal());
+        assert!(w.claim());
+        assert!(!w.reclaim());
+        w.arm();
+        assert!(w.signal());
+        assert!(w.reclaim());
+        assert!(!w.claim());
+        assert!(!w.reclaim());
     }
 }

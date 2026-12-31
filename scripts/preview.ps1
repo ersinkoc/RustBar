@@ -16,7 +16,7 @@ try {
     $dest=Join-Path $root 'target/previews'
     New-Item -ItemType Directory -Force $dest|Out-Null
     $checks=@{}
-    $scenes=if($Usage){'usage'}elseif($Actions){'actions'}elseif($StoreBoards){'catalog-data','catalog-wasm'}elseif($Store){'store-details'}elseif($Docker){'docker'}elseif($Import){'import'}elseif($Worktrees){'worktrees'}elseif($Taskbar){'taskbar','compact'}elseif($Updates){'updates'}elseif($Island){'island'}elseif($Player){'media','halo','horizon'}elseif($Launcher){'commands','fallback'}elseif($Overview){'overview'}elseif($Dashboard){'home','layout-100','layout-150','layout-200'}else{'reentry','home','remove','denied','disabled','missing','unsupported','themes','versions','media','commands','wallpaper','strip','island'}
+    $scenes=if($Usage){'usage'}elseif($Actions){'actions'}elseif($StoreBoards){'catalog-data','catalog-wasm'}elseif($Store){'store-details','publisher-proof'}elseif($Docker){'docker'}elseif($Import){'import'}elseif($Worktrees){'worktrees'}elseif($Taskbar){'taskbar','compact'}elseif($Updates){'updates'}elseif($Island){'island'}elseif($Player){'media','halo','horizon'}elseif($Launcher){'commands','fallback'}elseif($Overview){'overview'}elseif($Dashboard){'home','layout-100','layout-150','layout-200'}else{'reentry','home','remove','denied','disabled','missing','unsupported','themes','versions','media','commands','wallpaper','strip','island'}
     foreach($scene in $scenes){
         $env:LOCALAPPDATA=Join-Path $env:TEMP ("RustBar-Preview-"+[guid]::NewGuid().ToString("N"))
         $plugins=Join-Path $env:LOCALAPPDATA 'RustBar/plugins'
@@ -76,6 +76,7 @@ try {
             elseif($mode -eq 'compact'){$options+=@('--taskbar','--sample-windows');$pic='taskbar'}
             elseif($mode -eq 'import'){$options+=@('--boards','--sample-import');$pic='import'}
             elseif($mode -like 'catalog-*'){$options+='--boards';$pic='widgets'}
+            elseif($mode -eq 'publisher-proof'){$options+=@('--plugins','--sample-store','--sample-proof');$pic='gallery'}
             elseif($mode -eq 'store-details'){$options+=@('--plugins','--sample-store');$pic='gallery'}
             elseif($mode -eq 'usage'){$options+='--usage';$pic='usage'}
             elseif($mode -eq 'actions'){$options+='--actions';$pic='actions'}

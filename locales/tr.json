@@ -622,5 +622,11 @@
   "Invalid usage report": "Geçersiz kullanım raporu",
   "Terminal activity does not measure tokens or cost.": "Terminal etkinliği token veya maliyet ölçmez.",
   "Imported snapshot · Cache reads are shown separately. Costs are provider estimates.": "İçe aktarılan rapor · Önbellek okumaları ayrı gösterilir. Maliyetler sağlayıcı tahminidir.",
-  "Unknown": "Bilinmiyor"
+  "Unknown": "Bilinmiyor",
+  "Publisher verification": "Yayıncı doğrulaması",
+  "Signature verified": "İmza doğrulandı",
+  "Public key fingerprint": "Açık anahtar parmak izi",
+  "Publisher key · SHA-256": "Yayıncı anahtarı · SHA-256",
+  "Downloaded file · SHA-256": "İndirilen dosya · SHA-256",
+  "The catalog signature and file hash match. Review permissions before installing.": "Katalog imzası ve dosya özeti eşleşiyor. Kurmadan önce izinleri inceleyin."
 }

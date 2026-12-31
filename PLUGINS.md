@@ -140,3 +140,11 @@ Open **Studio → Open services folder**. Copy either file from `examples/servic
 ```
 
 Each file supplies a title, an HTTPS endpoint and a JSON Pointer for the value. Optional detail and progress fields are also JSON Pointers. Strings, numbers and booleans are supported. Progress is an unsigned percentage. The reader processes up to eight entries with 8 KiB configurations, a six-second timeout and a 1 MiB response limit. Requests use the Windows system curl executable without a user curl configuration. Redirects and custom authorization headers are unsupported. Use public endpoints without secrets in the URL. The examples request GitHub service status and the latest public Rust release. Nothing is installed automatically.
+
+## Catalog trust
+
+Widget and theme catalogs are verified against a policy shipped in RustBar. Each entry binds a repository identity to a P-256 public key and an inclusive revision range. The expected repository comes from application policy. A signed payload must declare that exact publisher. The public key fingerprint hashes its 65 uncompressed SEC1 bytes. Keys in downloaded data cannot grant trust.
+
+For rotation, distribute a build with the retiring key ending at revision N and the replacement starting at N + 1 before publishing the replacement catalog. Keep the existing per-catalog revision floor. Revoking a key in a new build disables it across all ranges. A key shared by different publisher names is rejected. Policy changes take effect after application update. An offline older build cannot learn a subsequent revocation. An existing installation does not automatically remove previously approved widgets.
+
+The only active catalog publisher is `ersinkoc/RustBar`. Independent identities and rotation are tested with synthetic signed fixtures. Third-party sources remain manual and cannot update official receipts. Community updates require a separate enrollment and namespace design. RustBar executable updates continue to use a separate signing key.

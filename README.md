@@ -118,7 +118,7 @@ On displays with at least 850 logical pixels of dock space, RustBar uses three r
 
 On displays with enough vertical space, the floating dock reserves a 424 logical pixel surface for the Island so the first expansion can reuse the same window. In floating mode, Windows clips the area outside the Island and the gaps between the three dock sections. Clicks in those gaps reach the desktop or window behind RustBar. The panel and controls keep their own colors. The English PNG previews and animated WebP preserve the transparent areas, so a viewer's background can show through.
 
-RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. The initial 0.3.7 run had 17 intervals longer than 12.5 ms in 12 seconds. See the [0.3.20 frame timing](docs/HANDOFF.md) for newer results. These measurements track callbacks, not GPU presentation.
+RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. The initial 0.3.7 run had 17 intervals longer than 12.5 ms in 12 seconds. See the [0.3.21 wake measurements](docs/WAKE.md) for newer results. These measurements track callbacks, not GPU presentation.
 
 The compact view and expanded deck share a window surface. Only the visible panel and dock receive clicks. Drag the grip to resize. Power and download progress use segmented meters, with an independent animation for charging. Turn off **Motion** to keep the readouts without the moving highlights. See the [0.3.4 timing comparison](docs/ISLAND.md).
 
@@ -292,6 +292,16 @@ Choose **Developer → Docker** or launch with `rustbar.exe --docker`. The top c
 ![Developer view showing three sample worktrees and a locked branch](docs/screenshots/worktrees.png)
 
 Select **Developer → Worktrees** or start `rustbar.exe --worktrees`. Each row shows the branch or detached commit, full directory and any lock. **Open PowerShell** starts a local terminal in that folder, keeping the dashboard project unchanged. RustBar reads `git worktree list --porcelain -z` without checking out branches or modifying files. Refresh after adding or removing a worktree. Prunable entries have no launch button.
+
+## Experimental frame wake
+
+Start `rustbar.exe --event-clock` to try the single-window event path. It signals the waiting UI thread on a compositor tick and uses the message queue if the UI has not consumed that signal by the following tick. It does not change Windows priorities or processor affinity. Restart without the flag to use the standard message loop. The trial did not consistently reduce long intervals, so the default remains unchanged.
+
+## Publisher verification
+
+![Verified widget publisher and file digests](docs/screenshots/publisher-proof.png)
+
+Open **Plugins → Store → Details → Publisher verification** on a signed widget. RustBar checks the catalog signature, the publisher identity, the authorized revision range and the downloaded file. The circular pattern visualizes the 256 bits of the public key fingerprint. Compare the full SHA-256 text with a trusted source. The second digest identifies the widget bytes. Permissions are a separate step. See [catalog trust](PLUGINS.md#catalog-trust).
 
 ## Widget details
 

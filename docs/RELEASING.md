@@ -137,3 +137,9 @@ With one physical display and a portable build, `python scripts/measure-isolated
 ## Usage and callback handoff
 
 Run `./scripts/preview.ps1 -Usage` for the synthetic report, then `./scripts/preview.ps1 -Island -Reuse` for the PTY sample. Validate imports with `cargo test --release --locked usage::tests`. Replay the archived CPU comparisons and frame markers offline with `python -X utf8 scripts/handoff-report.py`. The placement experiment restricted only a disposable benchmark process. Release builds do not set processor affinity.
+
+## Wake and publisher checks
+
+Run `python -X utf8 scripts/wake-report.py` from the repository root to verify the recorded comparisons and the 40 earlier missing markers. Raw Windows traces and the local threads.txt file are excluded from the archive. Run `cargo test --locked --release -p gpui_platform_windows --lib -- clock_wait_tests vsync::tests` for message handoff and timing checks. Run `./scripts/preview.ps1 -Store` to capture both the widget and fingerprint views from the signed bundled catalog. The publisher tests exercise unknown and revoked keys, cross-publisher rejection and revision boundaries.
+
+Use `./scripts/check-refresh.ps1 -Binary target/rustbar-visual.exe -EventClock` to opt in on a prepared 4K 120 Hz secondary. Repeat without the switch for the default and with `-ObserveOutput` for the separate marked test. Compare multiple runs in both orders. The script does not change display settings.

@@ -50,7 +50,7 @@ jobs:
       - run: ./scripts/roadmap.ps1 -Check
       # Keep ignored hardware, account and interactive desktop probes opt-in.
       - run: cargo test --locked --release
-      - run: cargo test --locked --release -p gpui_platform_windows vsync::tests --lib
+      - run: cargo test --locked --release -p gpui_platform_windows --lib -- clock_wait_tests vsync::tests
       - name: Check signed widget catalog
         run: cargo test --locked --release publisher::tests::rejects_tampering_and_rollback -- --exact
       - name: Check signed themes
@@ -74,6 +74,7 @@ jobs:
       - run: python -X utf8 scripts/governor-report.py
       - run: python -X utf8 scripts/groups-report.py
       - run: python -X utf8 scripts/handoff-report.py
+      - run: python -X utf8 scripts/wake-report.py
       - run: ./scripts/check-island-png.ps1
       - run: ./packaging/portable.ps1
       - name: Inspect portable archive and validate SDK starter

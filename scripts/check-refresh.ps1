@@ -1,5 +1,5 @@
 # This probe does not change Windows settings.
-param([string]$Binary='target/rustbar-visual.exe',[switch]$ObserveOutput)
+param([string]$Binary='target/rustbar-visual.exe',[switch]$ObserveOutput,[switch]$EventClock)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -TypeDefinition @"
@@ -82,6 +82,7 @@ try{
     @{language=0;screen=1;motion=$true;pins=$pins}|ConvertTo-Json|Set-Content "$env:LOCALAPPDATA/RustBar/settings.json"
     $launch=@('--standalone','--no-downloads','--no-audio','--bottom','--show-dock','--bench-native')
     if($ObserveOutput){$launch+='--output-marker'}
+    if($EventClock){$launch+='--event-clock'}
     $child=Start-Process $exe -ArgumentList $launch -WindowStyle Hidden -PassThru -RedirectStandardError "$dir/error.log"
     for($i=0;$i -lt 35;$i++){
         Start-Sleep -Milliseconds 50

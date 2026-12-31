@@ -15,6 +15,8 @@ type Result<T> = std::result::Result<T, &'static str>;
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Index {
+    #[serde(skip)]
+    pub signer: String,
     publisher: String,
     pub revision: u64,
     pub files: Receipts,
@@ -35,8 +37,61 @@ fn decode<const N: usize>(hex: &str) -> Result<[u8; N]> {
     }
     Ok(bytes)
 }
+// Catalog trust ships with the application. Network data cannot introduce a key.
+// A revocation overrides every authorization for that identity and public key.
+#[derive(Clone, Copy)]
+struct Pin<'a> {
+    publisher: &'a str,
+    public: &'a str,
+    first: u64,
+    last: u64,
+    revoked: bool,
+}
+const CATALOG_PINS: &[Pin<'static>] = &[Pin {
+    publisher: OFFICIAL,
+    public: include_str!("../examples/publisher.hex"),
+    first: 1,
+    last: u64::MAX,
+    revoked: false,
+}];
+
+#[derive(Deserialize)]
+struct Identity {
+    publisher: String,
+    revision: u64,
+}
+
+fn authenticate_catalog(
+    bytes: &[u8],
+    expected: &str,
+    pins: &[Pin<'_>],
+) -> Result<(String, String)> {
+    for pin in pins
+        .iter()
+        .filter(|pin| pin.publisher == expected && !pin.revoked)
+    {
+        let key = pin.public.trim();
+        if pins.iter().any(|other| {
+            other.public.trim().eq_ignore_ascii_case(key)
+                && (other.revoked || other.publisher != expected)
+        }) {
+            continue;
+        }
+        let Ok(payload) = authenticated_with(bytes, key) else {
+            continue;
+        };
+        let identity: Identity = serde_json::from_str(&payload).map_err(|_| INVALID)?;
+        if identity.publisher != expected {
+            return Err(INVALID);
+        }
+        if identity.revision > 0 && (pin.first..=pin.last).contains(&identity.revision) {
+            return Ok((payload, extensions::digest(&decode::<65>(key)?)));
+        }
+    }
+    Err(INVALID)
+}
 pub(crate) fn authenticated(bytes: &[u8]) -> Result<String> {
-    authenticated_with(bytes, include_str!("../examples/publisher.hex"))
+    authenticate_catalog(bytes, OFFICIAL, CATALOG_PINS).map(|p| p.0)
 }
 pub(crate) fn authenticated_with(bytes: &[u8], public: &str) -> Result<String> {
     if bytes.len() > crate::extensions::LIMIT {
@@ -50,7 +105,9 @@ pub(crate) fn authenticated_with(bytes: &[u8], public: &str) -> Result<String> {
     Ok(e.payload)
 }
 pub fn verify(bytes: &[u8], floor: u64) -> Result<Index> {
-    let index: Index = serde_json::from_str(&authenticated(bytes)?).map_err(|_| INVALID)?;
+    let (payload, signer) = authenticate_catalog(bytes, OFFICIAL, CATALOG_PINS)?;
+    let mut index: Index = serde_json::from_str(&payload).map_err(|_| INVALID)?;
+    index.signer = signer;
     if index.publisher != OFFICIAL
         || index.revision < floor.max(1)
         || index.files.is_empty()
@@ -347,6 +404,7 @@ mod tests {
                 prefs.store_receipts.insert(name.into(), digest.clone());
             } else {
                 let index = Index {
+                    signer: String::new(),
                     publisher: OFFICIAL.into(),
                     revision: revision.into(),
                     files: Receipts::from([(name.into(), digest.clone())]),
@@ -370,6 +428,143 @@ mod tests {
             serde_json::to_vec(&hashes).unwrap(),
         )
         .unwrap();
+    }
+    #[test]
+    fn publisher_revocation_overrides_pins() {
+        let official = CATALOG_PINS[0];
+        let unknown = Pin {
+            public: include_str!("../packaging/update-public.hex"),
+            ..official
+        };
+        assert!(authenticate_catalog(CATALOG, OFFICIAL, &[unknown]).is_err());
+        assert!(authenticate_catalog(CATALOG, "other/project", CATALOG_PINS).is_err());
+        assert!(
+            authenticate_catalog(
+                CATALOG,
+                OFFICIAL,
+                &[
+                    official,
+                    Pin {
+                        revoked: true,
+                        ..official
+                    }
+                ]
+            )
+            .is_err()
+        );
+        assert!(
+            authenticate_catalog(
+                CATALOG,
+                OFFICIAL,
+                &[
+                    Pin {
+                        publisher: "other/project",
+                        ..official
+                    },
+                    official
+                ]
+            )
+            .is_err()
+        );
+        assert!(
+            authenticate_catalog(
+                CATALOG,
+                OFFICIAL,
+                &[Pin {
+                    first: 2,
+                    ..official
+                }]
+            )
+            .is_err()
+        );
+        assert!(
+            authenticate_catalog(
+                CATALOG,
+                OFFICIAL,
+                &[
+                    Pin {
+                        last: 1,
+                        ..official
+                    },
+                    Pin {
+                        first: 2,
+                        ..unknown
+                    }
+                ]
+            )
+            .is_ok()
+        );
+    }
+    #[test]
+    fn independent_catalog_rollover() {
+        use p256::ecdsa::{SigningKey, signature::Signer};
+        let signed = |seed: u8, revision: u64| {
+            // Public fixtures only. No package or production trust root uses these keys.
+            let signer = SigningKey::from_slice(&[seed; 32]).unwrap();
+            let key = signer.verifying_key().to_sec1_point(false);
+            let hex = |bytes: &[u8]| bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
+            let payload =
+                serde_json::json!({"publisher":"studio/widgets","revision":revision}).to_string();
+            let sig: Signature = signer.sign(payload.as_bytes());
+            let bytes = serde_json::to_vec(
+                &serde_json::json!({"payload":payload,"signature":hex(&sig.to_bytes())}),
+            )
+            .unwrap();
+            (hex(key.as_bytes()), bytes)
+        };
+        let (first, a) = signed(7, 4);
+        let (second, b) = signed(8, 5);
+        let (_, late) = signed(7, 5);
+        let (_, early) = signed(8, 4);
+        let owner = "studio/widgets";
+        let old = Pin {
+            publisher: owner,
+            public: &first,
+            first: 1,
+            last: 4,
+            revoked: false,
+        };
+        let new = Pin {
+            public: &second,
+            first: 5,
+            last: u64::MAX,
+            ..old
+        };
+        let pins = [old, new, CATALOG_PINS[0]];
+        assert!(authenticate_catalog(CATALOG, OFFICIAL, &pins).is_ok());
+        assert!(authenticate_catalog(&a, owner, &pins).is_ok());
+        assert!(authenticate_catalog(&b, owner, &pins).is_ok());
+        assert!(authenticate_catalog(&late, owner, &pins).is_err());
+        assert!(authenticate_catalog(&early, owner, &pins).is_err());
+        assert!(authenticate_catalog(&b, OFFICIAL, &pins).is_err());
+        assert!(
+            authenticate_catalog(
+                &a,
+                owner,
+                &[
+                    Pin {
+                        revoked: true,
+                        ..old
+                    },
+                    new
+                ]
+            )
+            .is_err()
+        );
+        assert!(
+            authenticate_catalog(
+                &b,
+                owner,
+                &[
+                    Pin {
+                        revoked: true,
+                        ..old
+                    },
+                    new
+                ]
+            )
+            .is_ok()
+        );
     }
     #[test]
     fn rejects_tampering_and_rollback() {
