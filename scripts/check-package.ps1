@@ -15,6 +15,7 @@ try {
     try {
         $required=@('install.ps1','rustbar.exe','README.md','ROADMAP.md','docs/PERFORMANCE.md','scripts/report.py','docs/benchmarks/motion/motion.csv','scripts/roadmap.ps1','examples/catalog.json','examples/themes.json','examples/publisher.hex','sdk/Cargo.lock','sdk/Cargo.toml','sdk/src/lib.rs','sdk/starter/src/lib.rs','sdk/starter/Cargo.toml','sdk/pulse.wasm','sdk/build.ps1')
         $catalog=(Get-Content examples/catalog.json -Raw|ConvertFrom-Json).payload|ConvertFrom-Json
+        $required += @('docs/GROUPS.md','scripts/groups-report.py','docs/benchmarks/groups-0.3.19/runs.json.gz')
         $required += @('docs/GOVERNOR.md','scripts/governor-report.py','docs/screenshots/actions.png','docs/benchmarks/governor-0.3.18/runs.json.gz','docs/benchmarks/governor-0.3.18/before.csv','docs/benchmarks/governor-0.3.18/off.csv','docs/benchmarks/governor-0.3.18/restored.csv')
         $required += @('docs/SCHEDULER.md','scripts/scheduler-report.py','docs/screenshots/catalog-data.png','docs/screenshots/catalog-wasm.png','docs/screenshots/store-details.png','docs/screenshots/island-agents.png','docs/benchmarks/scheduler-0.3.17/runs.json.gz','docs/benchmarks/scheduler-0.3.17/scheduler.csv')
         $required += @('docs/PHASE.md','scripts/phase-report.py','scripts/clock-control.cpp','docs/screenshots/docker.png','docs/screenshots/island-system.png','docs/benchmarks/phase-0.3.16/runs.json.gz','docs/benchmarks/phase-0.3.16/timer.json','docs/benchmarks/phase-0.3.16/cores-active.csv','docs/benchmarks/phase-0.3.16/cores-closed.csv')

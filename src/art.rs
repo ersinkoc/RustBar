@@ -102,7 +102,7 @@ pub fn dial(progress: f32, accent: u32) -> impl IntoElement {
     .inset_0()
 }
 
-pub fn trace(history: [u8; 40], color: u32) -> impl IntoElement {
+pub fn trace(history: [u8; 40], observed: usize, color: u32) -> impl IntoElement {
     canvas(
         |_, _, _| (),
         move |bounds, _, window, _| {
@@ -112,51 +112,86 @@ pub fn trace(history: [u8; 40], color: u32) -> impl IntoElement {
                     bounds.origin.y + y * bounds.size.height,
                 )
             };
-            for n in 1..=3 {
-                let mut line = PathBuilder::stroke(px(1.));
-                line.move_to(xy(0., n as f32 / 4.));
-                line.line_to(xy(1., n as f32 / 4.));
-                if let Ok(path) = line.build() {
-                    window.paint_path(path, rgba(0xffffff12))
+            // Keep the entire 0–100 scale visible and leave missing history blank.
+            for i in (0..40).step_by(3) {
+                for j in 1..=3 {
+                    window.paint_quad(fill(
+                        Bounds::new(xy(i as f32 / 39., j as f32 / 4.), size(px(1.3), px(1.3))),
+                        rgba(0xffffff30),
+                    ));
                 }
             }
-            for area in [true, false] {
-                let mut path = if area {
-                    PathBuilder::fill()
-                } else {
-                    PathBuilder::stroke(px(2.))
-                };
-                let y = |i: usize| 0.94 - history[i] as f32 * 0.88 / 100.;
-                path.move_to(xy(0., y(0)));
-                for n in 1..40 {
-                    let middle = (n as f32 - 0.5) / 39.;
-                    path.cubic_bezier_to(
-                        xy(n as f32 / 39., y(n)),
-                        xy(middle, y(n - 1)),
-                        xy(middle, y(n)),
-                    );
-                }
-                if area {
-                    path.line_to(xy(1., 1.));
-                    path.line_to(xy(0., 1.));
-                    path.close()
-                }
-                if let Ok(p) = path.build() {
-                    if area {
+            let start = 40 - observed.min(40);
+            if start == 40 {
+                return;
+            }
+            let y = |i: usize| 0.92 - history[i].min(100) as f32 * 0.84 / 100.;
+            let peak = (start..40).max_by_key(|i| history[*i]).unwrap();
+            let peak_x = peak as f32 / 39.;
+            let accent = if color == 0x93bdff {
+                0xcc9bffu32
+            } else {
+                0x69edffu32
+            };
+            for i in start..40 {
+                let x = i as f32 / 39.;
+                let height = (1. - y(i)) * bounds.size.height;
+                let width = (bounds.size.width / 55.).min(px(7.));
+                window.paint_quad(
+                    fill(
+                        Bounds::new(
+                            xy(x, y(i)) - point(width * 0.5, px(0.)),
+                            size(width, height),
+                        ),
+                        linear_gradient(
+                            180.,
+                            linear_color_stop(rgba((color << 8) | 66), 0.),
+                            linear_color_stop(rgba((color << 8) | 3), 1.),
+                        ),
+                    )
+                    .corner_radii(px(1.5)),
+                );
+            }
+            if start < 39 {
+                for (width, alpha) in [(7., 37), (2., 255)] {
+                    let mut line = PathBuilder::stroke(px(width));
+                    line.move_to(xy(start as f32 / 39., y(start)));
+                    for i in start + 1..40 {
+                        let mid = (i as f32 - 0.5) / 39.;
+                        line.cubic_bezier_to(
+                            xy(i as f32 / 39., y(i)),
+                            xy(mid, y(i - 1)),
+                            xy(mid, y(i)),
+                        );
+                    }
+                    if let Ok(path) = line.build() {
                         window.paint_path(
-                            p,
+                            path,
                             linear_gradient(
-                                180.,
-                                linear_color_stop(rgba((color << 8) | 110), 0.),
-                                linear_color_stop(rgba((color << 8) | 3), 1.),
+                                90.,
+                                linear_color_stop(rgba((accent << 8) | alpha), 0.),
+                                linear_color_stop(rgba((color << 8) | alpha), 1.),
                             ),
                         )
-                    } else {
-                        window.paint_path(p, rgb(color))
                     }
                 }
             }
-            let end = xy(1., 0.94 - history[39] as f32 * 0.88 / 100.);
+            if peak < 39 && history[peak] > history[39] {
+                let point_at = xy(peak_x, y(peak));
+                for (radius, tint) in [(4., color), (2., 0x0b1021)] {
+                    window.paint_quad(
+                        fill(
+                            Bounds::new(
+                                point_at - point(px(radius), px(radius)),
+                                size(px(radius * 2.), px(radius * 2.)),
+                            ),
+                            rgb(tint),
+                        )
+                        .corner_radii(px(radius)),
+                    );
+                }
+            }
+            let end = xy(1., y(39));
             for (r, alpha) in [(9., 20), (5.5, 50)] {
                 window.paint_quad(
                     fill(

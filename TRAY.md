@@ -118,3 +118,21 @@ The Explorer fixture registers a disposable icon before starting the private hos
 The desktop test creates a private desktop and never switches the visible input desktop. A test window simulates the previous shell tray disappearing and another one returning. The test verifies that the private endpoint and direct registration survive. A standard Shell_NotifyIconW client registers, modifies and removes an icon. The test verifies both buttons, state transitions and balloon text. A child process then registers through the Windows API before a simulated host replacement. The test posts TaskbarCreated to that client only and verifies a fresh registration, rejection of the old identity and delivery of a click. The client exits without deleting its new registration. The host must discard the orphaned icon. The child test is launched by the parent fixture only.
 
 The host uses undocumented Windows transport details. Test each target Windows build before deployment. This is a notification-area provider, not a complete replacement for other Windows shell components. No registry change or Explorer termination is required for the tests.
+
+## Standalone compatibility
+
+The isolated `native_shell_cycle` test uses a real Windows client on a disposable desktop with RustBar as the only tray receiver. Results are specific to this shell. Explorer behavior on the input desktop can differ.
+
+| Request | Observed behavior |
+| --- | --- |
+| Shell_NotifyIconGetRect | Unsupported. The registered fixture returned E_FAIL. |
+| ABM_NEW | Registration refused. No work area was reserved. |
+| ABM_GETTASKBARPOS | No taskbar rectangle returned. |
+| ABM_QUERYPOS | Not attempted after ABM_NEW failed. No position negotiation is implemented. |
+| NIF_INFO | The latest pending text for each registration reaches Activity. An empty update cancels it. Removing an icon drops its pending notice. |
+| NIN_BALLOONSHOW | No native balloon appears. No show event is sent. |
+| NIN_BALLOONHIDE | Clearing queued text does not send a hide event. |
+| NIN_BALLOONTIMEOUT | Activity has no native balloon timeout. |
+| NIN_BALLOONUSERCLICK | Activity entries do not forward balloon clicks. |
+
+The test checks the callback queue after updates and cancellation. It does not simulate a user clicking a native balloon. Ordinary left and right clicks on the icon retain their versioned callback behavior.

@@ -212,20 +212,16 @@ impl Bar {
         }
         cx.notify()
     }
-    pub(super) fn peek_indices(&self) -> Vec<usize> {
-        let groups = &self.tools.groups;
-        groups
-            .order
-            .iter()
-            .filter(|k| self.tools.island.group.as_ref().is_none_or(|v| v == *k))
-            .flat_map(|k| groups.members[k].iter().copied())
-            .collect()
+    pub(super) fn peek_count(&self) -> usize {
+        self.tools
+            .groups
+            .preview_count(self.tools.island.group.as_ref())
     }
     pub(crate) fn page_peek(&mut self, next: bool) {
         if !self.tools.island.wide || self.tools.island.pane != 0 {
             return;
         }
-        let pages = self.peek_indices().len().div_ceil(3).max(1);
+        let pages = self.peek_count().div_ceil(3).max(1);
         let index = &mut self.tools.island.offset;
         *index = (*index + if next { 1 } else { pages - 1 }) % pages;
     }
@@ -254,12 +250,12 @@ impl Bar {
     }
     pub(super) fn deck(&self, ink: u32, cx: &mut Context<Self>) -> Div {
         let state = &self.tools.island;
-        let indices = if state.pane == 0 {
-            self.peek_indices()
+        let count = if state.pane == 0 {
+            self.peek_count()
         } else {
-            Vec::new()
+            0
         };
-        let pages = indices.len().div_ceil(3).max(1);
+        let pages = count.div_ceil(3).max(1);
         let page = state.offset.min(pages - 1);
         let mut bar = row().h(px(30.)).flex_shrink_0().gap(px(7.));
         for (i, key, code) in [
@@ -381,7 +377,14 @@ impl Bar {
         }
         let mut tiles = row().flex_1().min_h_0().items_stretch().gap(px(10.));
         if state.pane == 0 {
-            for (slot, &idx) in indices.iter().skip(3 * page).take(3).enumerate() {
+            for (slot, idx) in self
+                .tools
+                .groups
+                .previews(state.group.as_ref())
+                .skip(3 * page)
+                .take(3)
+                .enumerate()
+            {
                 let t = &self.state.tasks[idx];
                 let (id, pid, host) = (t.id, t.pid, self.id);
                 let preview = self.tools.window_tiles[slot].clone();
@@ -448,7 +451,7 @@ impl Bar {
                         .on_click(cx.listener(move |s, _, _, cx| s.focus_window(id, pid, cx))),
                 );
             }
-            if indices.is_empty() {
+            if count == 0 {
                 tiles = tiles
                     .justify_center()
                     .child(label(self.tr("No open windows"), 14., DIM))

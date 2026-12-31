@@ -138,7 +138,7 @@ impl Bar {
                         .child(bold(format!("{}%", self.state.usage.unwrap_or(0)), 29., b))
                         .child(label("CPU   /   40 s", 12., DIM)),
                 )
-                .child(crate::art::trace(self.history, b)),
+                .child(crate::art::trace(self.history, self.sample_count, b)),
             "Memory" => body
                 .child(bold(format!("{}%", self.state.ram), 35., a))
                 .child(meter(self.state.ram, a))

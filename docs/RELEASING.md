@@ -125,3 +125,11 @@ With Gemini CLI on PATH, run `cargo test --locked --release console::gemini_star
 ## Actions and transfer history
 
 Use `./scripts/preview.ps1 -Actions` for the English workflow fixture and `./scripts/preview.ps1 -Island -Reuse` for the transfer trace. The fixture never contacts GitHub. With the GitHub CLI signed in, run `cargo test --release --locked actions::tests::live -- --ignored --exact` for a read-only check on RustBar. The timing report runs offline with `python -X utf8 scripts/governor-report.py`. Do not stop services in automated tests.
+
+## Scheduling group controls
+
+Run `python -X utf8 scripts/groups-report.py` to replay the archive. Build the x64 clock probe as described in its source. Capture stdout from separate processes in the order plain, capped, self, self, capped, plain. Each invocation accepts one mode argument. Discard incomplete captures and require a successful exit. The predicted phase depends on the boot. No administrator access is required.
+
+For the isolated rendering benchmark, set RUSTBAR_PIN_FIXTURE to 1 and RUSTBAR_HZ to 120 and use `python scripts/measure-isolated.py --mode motion --reuse` with each visual build copied to target/rustbar-bench.exe. Save target/measure/motion/motion.csv between passes. This tests drawing deadlines independently of display refresh.
+
+With one physical display and a portable build, `python scripts/measure-isolated.py --mode missing-display` checks startup at both edges with a saved secondary monitor preference. Use the existing displays mode with two or more monitors. Neither mode changes display settings.

@@ -608,5 +608,6 @@
   "No workflow runs": "Çalıştırılmış iş akışı yok",
   "Reading workflow runs": "İş akışları okunuyor",
   "Offline or no access. Check GitHub CLI sign-in.": "Çevrimdışı veya erişim yok. GitHub CLI oturumunu kontrol edin.",
-  "GitHub CLI not installed": "GitHub CLI yüklü değil"
+  "GitHub CLI not installed": "GitHub CLI yüklü değil",
+  "pp": "puan"
 }

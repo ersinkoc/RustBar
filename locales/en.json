@@ -608,5 +608,6 @@
   "No workflow runs": "No workflow runs",
   "Reading workflow runs": "Reading workflow runs",
   "Offline or no access. Check GitHub CLI sign-in.": "Offline or no access. Check GitHub CLI sign-in.",
-  "GitHub CLI not installed": "GitHub CLI not installed"
+  "GitHub CLI not installed": "GitHub CLI not installed",
+  "pp": "pp"
 }

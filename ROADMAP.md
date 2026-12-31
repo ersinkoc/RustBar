@@ -1,17 +1,17 @@
 # RustBar roadmap
 
-This checklist tracks the Windows 11 desktop experience in the shared working tree. The baseline is **0.3.18**. See [release automation](docs/RELEASING.md) and the [English screenshots](README.md). Publication of a catalog does not establish that the matching application build has shipped.
+This checklist tracks the Windows 11 desktop experience in the shared working tree. The baseline is **0.3.19**. See [release automation](docs/RELEASING.md) and the [English screenshots](README.md). Publication of a catalog does not establish that the matching application build has shipped.
 
 ## Progress
 
 <!-- progress:start -->
-**114 completed · 20 open · 134 tracked**
+**118 completed · 19 open · 137 tracked**
 
 | Area | Done | Next | Verify | Blocked | Later | Research | Open |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| [Dock and motion](#dock-and-motion) | 32 | 1 | 0 | 0 | 0 | 0 | 1 |
-| [Windows and virtual desktops](#windows-and-virtual-desktops) | 14 | 0 | 1 | 1 | 0 | 0 | 2 |
-| [System tray](#system-tray) | 8 | 0 | 2 | 0 | 1 | 1 | 4 |
+| [Dock and motion](#dock-and-motion) | 34 | 1 | 0 | 0 | 0 | 0 | 1 |
+| [Windows and virtual desktops](#windows-and-virtual-desktops) | 15 | 0 | 1 | 1 | 0 | 0 | 2 |
+| [System tray](#system-tray) | 9 | 0 | 2 | 0 | 0 | 1 | 3 |
 | [Activity Island and devices](#activity-island-and-devices) | 9 | 0 | 1 | 2 | 0 | 0 | 3 |
 | [Meetings](#meetings) | 6 | 0 | 0 | 3 | 0 | 0 | 3 |
 | [Notification center](#notification-center) | 7 | 0 | 0 | 3 | 0 | 0 | 3 |
@@ -19,7 +19,7 @@ This checklist tracks the Windows 11 desktop experience in the shared working tr
 | [Extensions and themes](#extensions-and-themes) | 12 | 0 | 0 | 0 | 0 | 1 | 1 |
 | [Developer tools and agents](#developer-tools-and-agents) | 8 | 0 | 0 | 0 | 0 | 1 | 1 |
 | [Reliability and distribution](#reliability-and-distribution) | 11 | 0 | 0 | 1 | 1 | 0 | 2 |
-| **Total** | 114 | 1 | 4 | 10 | 2 | 3 | 20 |
+| **Total** | 118 | 1 | 4 | 10 | 1 | 3 | 19 |
 <!-- progress:end -->
 
 The table counts individual outcomes. A hardware check and a new installer each count once, so the totals measure scope rather than hours or release readiness. The proposed order below carries no deadline or version commitment.
@@ -54,7 +54,7 @@ The table counts individual outcomes. A hardware check and a new installer each 
 - [x] **VIS-10** Reuse the native Island surface during expansion, batch decorative paths and verify the click-through area at five DPI scales. See the [before/after trace](docs/ISLAND.md) and `desktop::island_region`.
 - [x] **VIS-11** Preserve transparent gaps in Island screenshots and recordings. The [English animation](docs/screenshots/island-motion.webp) passed pixel checks on 192 frames. The native region and PNG probes cover the exterior and dock gaps.
 - [x] **VIS-12** Separate worker wake delay, foreground dispatch and draw time. Move display enumeration to the background, reuse tray counts and share Island textures. The [60 Hz control](docs/TIMING.md) completed 1,440 scheduled draws with no misses.
-- [ ] **VIS-13** @Next Verify every frame at 120 Hz. Under variable load 0.3.18 recorded eight long intervals in 1,440 callbacks and missed ten IDs in a separate marked run. A 0.3.17 repeat recorded six long intervals and also missed ten IDs. See the [service and processor comparisons](docs/GOVERNOR.md).
+- [ ] **VIS-13** @Next Verify every frame at 120 Hz. Both 0.3.19 fixed-deadline tests drew all 1,440 steps. Native 120 Hz callback and output checks remain open. See [CPU rate control experiments](docs/GROUPS.md).
 - [x] **VIS-20** Reconstructed all 14 native gaps and 12 unconfirmed markers from 0.3.11. Added clock wake, dispatch, draw and return probes, a single pending frame request per visible window and a 2 ms foreground batch budget. Removed console writes from marker painting and checked IDs 20 and 600 again. See the [stage and marker tables](docs/PIPELINE.md).
 - [x] **VIS-21** Matched the two long intervals and five missing IDs from the 0.3.12 readback with dispatch and paint events. Removed forced Island repaint during clipping and recorded [paired measurements](docs/DELIVERY.md).
 - [x] **VIS-22** Clip the taskbar and dashboard separately. Check transparent dashboard wings, dock corners and Island hit regions across five scale factors and on packaged windows.
@@ -66,6 +66,8 @@ The table counts individual outcomes. A hardware check and a new installer each 
 - [x] **VIS-28** Traced callbacks 184, 540, 896 and 968 and output ID 298 from 0.3.15. Verified simultaneous counter gaps on alternate logical processors in 16 of 16 predicted windows with RustBar closed and zero of 16 controls. The exact trigger remains under investigation.
 - [x] **VIS-29** Shared spring coefficients across dock icons and added CPU and memory cards with rolling averages, peaks and valid sample counts. Verified the English [System Island](docs/screenshots/island-system.png) and a delayed spring step against three shorter steps.
 - [x] **VIS-30** Verified the kernel scheduling path in 21 complete periods across 32 logical processors. Matched 1,014 samples to quantum end and group-generation transition, with no raw call stacks published. Kept VIS-13 open.
+- [x] **VIS-34** Compared empty jobs, configured jobs and probe membership in two orders over 96 clock periods. Added a deadline replay and a separate native clock pilot. See [measurements](docs/GROUPS.md).
+- [x] **VIS-35** Removed full window list allocations from Island pagination and shared mirrored arc geometry across dock effects. Added peak markers, percentage point changes and utilization gauges to System.
 - [x] **VIS-33** Smoothed consecutive late spring steps without altering callback timing. Added a 24-sample Island download speed trace with reset on truncation or stale data and verified the English Island silhouettes.
 - [x] **VIS-32** Compared clock stalls before, during and after a supervised governor service stop. Traced the four missing 0.3.17 IDs against adjacent output timestamps and compared two orders of CPU preference tests. See [measurements](docs/GOVERNOR.md).
 - [x] **VIS-31** Added late-frame recovery to dock spring motion, a gradient agent activity chart and new English preview screens. Preserved raw callback timings and verified taskbar opacity and Island masks.
@@ -94,6 +96,7 @@ The table counts individual outcomes. A hardware check and a new installer each 
 - [x] **WIN-13** Check the packaged dock and strip on two connected 3840 × 2160 monitors at 96 DPI. Both edges and both dock assignments passed three placement checks each on a private Win32 desktop. Run `python scripts/measure-isolated.py --mode displays` after packaging.
 - [x] **WIN-14** Exercise detach, reconnect, primary reassignment, mirrored work areas and per-display preferences at 100%, 125%, 150%, 175% and 200% in `topology_changes_preserve_physical_roles_and_dpi_bounds`. These are simulated layouts.
 - [x] **WIN-12** Separate packaged windows by application ID when a shared host has a unique packaged child. Group, pin and restore by identity, and route closed pins to Windows activation. Ambiguous windows stay separate by handle. Covered by `independent_packaged_apps_share_a_host` and `only_package_identities_are_accepted`.
+- [x] **WIN-17** Verified startup on one 4K monitor with a saved secondary preference and all displays enabled. The packaged binary placed one dock at the top and bottom in separate runs. Use `python scripts/measure-isolated.py --mode missing-display`. Physical reconnection remains open under WIN-09.
 - [x] **WIN-16** Verified Calculator and Clock icons, activation, saved pin identities, close and relaunch with real windows. Both passes used two ApplicationFrameHost windows. Each resolved to its own app group and retained the expected icon. Run the attended `packaged::tests::relaunch` probe with both apps initially closed.
 
 ### System tray
@@ -109,7 +112,7 @@ The table counts individual outcomes. A hardware check and a new installer each 
 - [x] **TRY-12** On 0.3.15 both closed scans found 15 records, with no additions or absences across the open scan. All 10 visible controls mapped uniquely. Five entries were cache-only, four without a matching ID and one unresolved GUID. No ambiguous matches. The test compares keys in memory and prints counts without application labels.
 - [ ] **TRY-09** @Verify Exercise an Explorer restart with mixed direct and Windows clients. Check for duplicate icons, stale menus and restored callback routes.
 - [ ] **TRY-10** @Research Determine whether a supported mechanism can transfer existing registrations while Explorer is running without client cooperation. Require evidence of update, delete and callback continuity before claiming ownership. Explorer currently owns those registrations.
-- [ ] **TRY-11** @Later Extend native compatibility tests for icon rectangles, appbar negotiation and remaining balloon callbacks. Document unsupported cases individually.
+- [x] **TRY-11** Added isolated native registration tests for rectangle lookup, appbar registration and position, balloon coalescing, cancellation, deletion and absent callbacks. See [the compatibility matrix](TRAY.md#standalone-compatibility).
 
 ### Activity Island and devices
 

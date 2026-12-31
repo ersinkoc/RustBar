@@ -26,14 +26,26 @@ impl Key {
 
 #[derive(Default)]
 pub struct Groups {
+    count: usize,
     pub order: Vec<Key>,
     pub members: std::collections::HashMap<Key, Vec<usize>>,
     pub selected: Option<Key>,
     pub cursor: usize,
 }
 impl Groups {
+    pub fn preview_count(&self, group: Option<&Key>) -> usize {
+        group.map_or(self.count, |key| self.members.get(key).map_or(0, Vec::len))
+    }
+    // Preserve user ordering without building the full window list every frame.
+    pub fn previews<'a>(&'a self, group: Option<&'a Key>) -> impl Iterator<Item = usize> + 'a {
+        self.order
+            .iter()
+            .filter(move |key| group.is_none_or(|k| k == *key))
+            .flat_map(|key| self.members[key].iter().copied())
+    }
     pub fn refresh(&mut self, tasks: &[Task]) {
         let mut current = Vec::new();
+        self.count = tasks.len();
         self.members.clear();
         for (index, t) in tasks.iter().enumerate() {
             let k = Key::of(t);
@@ -172,6 +184,27 @@ mod tests {
         let before = g.order.clone();
         g.move_to(&source, &Key::of(&tasks[2]));
         assert_eq!(g.order, before);
+    }
+    #[test]
+    fn preview_pages_track_reordering_filter_and_close() {
+        let mut g = Groups::default();
+        let tasks = [
+            task(1, 1, "A"),
+            task(2, 2, "B"),
+            task(3, 3, "A"),
+            task(4, 4, "C"),
+        ];
+        g.refresh(&tasks);
+        let a = Key::of(&tasks[0]);
+        g.restore(&["b".into(), "a".into()]);
+        assert_eq!(g.preview_count(None), 4);
+        assert_eq!(g.previews(None).take(3).collect::<Vec<_>>(), [1, 0, 2]);
+        assert_eq!(g.previews(None).nth(3), Some(3));
+        assert_eq!(g.preview_count(Some(&a)), 2);
+        assert_eq!(g.previews(Some(&a)).collect::<Vec<_>>(), [0, 2]);
+        g.refresh(&tasks[3..]);
+        assert_eq!(g.preview_count(Some(&a)), 0);
+        assert_eq!(g.preview_count(None), 1);
     }
     #[test]
     fn saved_order_omits_transient_handles() {

@@ -1,4 +1,5 @@
 # Run on a disposable Win32 desktop with the real connected monitors.
+param([switch]$MissingDisplay)
 $ErrorActionPreference='Stop'
 if ($env:RUSTBAR_PRIVATE_BENCH -ne '1'){throw 'Use python scripts/measure-isolated.py --mode displays'}
 Add-Type -TypeDefinition @"
@@ -33,7 +34,7 @@ public static class DisplayCheck {
     [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr h);
     [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h,out Rect r);
     [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr h,ref Point p);
-    public static int Check(uint pid,int main,bool top,bool report){
+    public static int Check(uint pid,int main,bool top,bool report,bool missing){
         IntPtr old=SetThreadDpiAwarenessContext(new IntPtr(-4));
         try {
             Evidence="";
@@ -67,7 +68,7 @@ public static class DisplayCheck {
                 if(Math.Abs(inset-(index==main?10:8))>2 || Math.Abs(x*2+w-area.Left-area.Right)>3 ||
                    Math.Abs(height-logicalHeight*dpi/96.0)>2) throw new Exception("Unexpected strip alignment or DPI");
             }
-            if(seen.Count!=screens.Count || screens.Count<2)throw new Exception("Expected a dock and one strip per secondary monitor");
+            if(seen.Count!=screens.Count || (missing ? screens.Count!=1 : screens.Count<2))throw new Exception("Unexpected monitor count or missing dock");
             return screens.Count;
         } finally {SetThreadDpiAwarenessContext(old);}
     }
@@ -77,22 +78,23 @@ $root=Split-Path $PSScriptRoot -Parent
 $version=& "$PSScriptRoot/version.ps1"
 $exe=Join-Path $root "target/RustBar-$version-windows-x64/rustbar.exe"
 $profileRoot=Join-Path $env:TEMP ("RustBar-Displays-"+[guid]::NewGuid().ToString('N'))
-$count=2
+$count=if($MissingDisplay){1}else{2}
 for($main=0;$main -lt $count;$main++){
     foreach($edge in 'top','bottom'){
         $env:LOCALAPPDATA=Join-Path $profileRoot "$main-$edge"
         New-Item -ItemType Directory -Force "$env:LOCALAPPDATA/RustBar"|Out-Null
-        @{language=0;screen=$main;all_displays=$true;motion=$false}|ConvertTo-Json|Set-Content "$env:LOCALAPPDATA/RustBar/settings.json"
+        $requested=if($MissingDisplay){1}else{$main}
+        @{language=0;screen=$requested;all_displays=$true;motion=$false}|ConvertTo-Json|Set-Content "$env:LOCALAPPDATA/RustBar/settings.json"
         $child=Start-Process $exe -ArgumentList '--standalone','--no-downloads','--no-audio','--show-dock',"--$edge" -PassThru -WindowStyle Hidden -RedirectStandardError "$env:LOCALAPPDATA/app.log"
         try{
             Start-Sleep -Seconds 4
             foreach($sample in 1..3){
                 if($child.HasExited){throw "Early exit. See $env:LOCALAPPDATA/app.log"}
-                $count=[DisplayCheck]::Check($child.Id,$main,($edge -eq 'top'),($sample -eq 1))
+                $count=[DisplayCheck]::Check($child.Id,$main,($edge -eq 'top'),($sample -eq 1),$MissingDisplay.IsPresent)
                 if($sample -eq 1){[DisplayCheck]::Evidence.Trim()}
                 Start-Sleep -Milliseconds 1100
             }
-            "Passed $edge edge on monitor $main across $count displays"
+            "Passed $edge edge on monitor $main (requested $requested) across $count displays"
         }finally{
             if(!$child.HasExited){
                 [DisplayCheck]::CloseDock($child.Id)

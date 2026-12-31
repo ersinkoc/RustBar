@@ -217,21 +217,28 @@ impl Bar {
                     rgba((a << 8) | (zoom * 136.) as u32),
                     BorderStyle::default(),
                 ));
-                for (sign, color) in [(1., a), (-1., b)] {
-                    let mut arc = PathBuilder::stroke(px(1.3));
-                    for step in 0..=12 {
-                        let (sin, cos) = (zoom * 1.1 + step as f32 * 0.16).sin_cos();
-                        let p = center
-                            + point(
-                                px(sign * cos * (16. + 9. * zoom)),
-                                px(sign * sin * (13. + 9. * zoom)),
-                            );
-                        if step == 0 {
-                            arc.move_to(p)
-                        } else {
-                            arc.line_to(p)
-                        }
+                // The two arcs are antipodal. Rotate one precomputed unit arc
+                // instead of evaluating 26 trigonometric pairs for every icon.
+                static ARC: std::sync::LazyLock<[(f32, f32); 13]> =
+                    std::sync::LazyLock::new(|| {
+                        std::array::from_fn(|i| (i as f32 * 0.16).sin_cos())
+                    });
+                let (s, c) = (zoom * 1.1).sin_cos();
+                let mut arcs = [PathBuilder::stroke(px(1.3)), PathBuilder::stroke(px(1.3))];
+                for (i, &(y, x)) in ARC.iter().enumerate() {
+                    let delta = point(
+                        px((c * x - s * y) * (16. + 9. * zoom)),
+                        px((s * x + c * y) * (13. + 9. * zoom)),
+                    );
+                    if i == 0 {
+                        arcs[0].move_to(center + delta);
+                        arcs[1].move_to(center - delta);
+                    } else {
+                        arcs[0].line_to(center + delta);
+                        arcs[1].line_to(center - delta);
                     }
+                }
+                for (arc, color) in arcs.into_iter().zip([a, b]) {
                     if let Ok(path) = arc.build() {
                         window.paint_path(path, rgba((color << 8) | (zoom * 172.) as u32))
                     }
@@ -1260,7 +1267,7 @@ impl Bar {
     }
     fn system(&self) -> Div {
         let (a, b, _) = self.colors();
-        let chart = crate::art::trace(self.history, b);
+        let chart = crate::art::trace(self.history, self.sample_count, b);
         card()
             .h(px(167.))
             .justify_between()
@@ -1711,7 +1718,7 @@ impl Render for Bar {
                 .saturating_sub(self.tools.groups.cursor / 6 * 6)
                 .min(6)
         } else if !self.expanded && self.tools.island.wide && self.tools.island.pane == 0 {
-            let n = self.peek_indices().len();
+            let n = self.peek_count();
             let start = self
                 .tools
                 .island

@@ -620,24 +620,42 @@ impl Bar {
                             .py(px(11.))
                             .child(
                                 row()
-                                    .gap(px(8.))
+                                    .gap(px(9.))
                                     .child(
                                         row()
-                                            .size(px(29.))
+                                            .relative()
+                                            .size(px(45.))
                                             .justify_center()
-                                            .rounded(px(10.))
-                                            .bg(rgba((c << 8) | 27))
+                                            .when_some(n, |r, v| {
+                                                r.child(crate::art::utilization(v, c))
+                                            })
                                             .child(glyph(icon).text_color(rgb(c))),
                                     )
                                     .child(bold(self.tr(key), 14., TEXT))
                                     .child(div().flex_1())
+                                    .when(wide && samples.len() >= 2, |r| {
+                                        let change = i16::from(samples[samples.len() - 1])
+                                            - i16::from(samples[samples.len() - 2]);
+                                        r.child(
+                                            row()
+                                                .h(px(23.))
+                                                .rounded_full()
+                                                .px(px(8.))
+                                                .bg(rgba((c << 8) | 26))
+                                                .child(bold(
+                                                    format!("{change:+} {}", self.tr("pp")),
+                                                    11.,
+                                                    c,
+                                                )),
+                                        )
+                                    })
                                     .child(bold(
                                         n.map(|v| format!("{v}%")).unwrap_or_else(|| "—".into()),
                                         24.,
                                         c,
                                     )),
                             )
-                            .child(crate::art::trace(h, c))
+                            .child(crate::art::trace(h, self.sample_count, c))
                             .child(
                                 row()
                                     .justify_between()

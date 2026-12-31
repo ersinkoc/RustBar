@@ -23,7 +23,7 @@ struct Registry {
     shell: Option<(isize, std::time::Instant)>,
     retired: Vec<Key>,
     sequence: u64,
-    notices: std::collections::VecDeque<String>,
+    notices: std::collections::VecDeque<(u64, String)>,
 }
 #[derive(Clone, PartialEq, Eq)]
 enum Key {
@@ -234,13 +234,18 @@ impl Registry {
                     }
                     _ => return false,
                 };
-                if !p.info.is_empty() {
-                    if self.notices.len() >= 24 {
-                        self.notices.pop_front();
-                    }
-                    self.notices.push_back(p.info)
-                }
                 let e = &mut self.icons[index];
+                // An empty NIF_INFO cancels only this registration's pending balloon.
+                // A later message supersedes a pending one before Activity drains it.
+                if p.flags & NIF_INFO.0 != 0 {
+                    self.notices.retain(|(serial, _)| *serial != e.serial);
+                    if !p.info.is_empty() {
+                        if self.notices.len() >= 24 {
+                            self.notices.pop_front();
+                        }
+                        self.notices.push_back((e.serial, p.info))
+                    }
+                }
                 if p.flags & NIF_MESSAGE.0 != 0 {
                     e.callback = p.callback
                 }
@@ -261,7 +266,8 @@ impl Registry {
                     if standard && self.retired.len() < CAPACITY && !self.retired.contains(&p.key) {
                         self.retired.push(p.key)
                     }
-                    self.icons.remove(i);
+                    let removed = self.icons.remove(i);
+                    self.notices.retain(|(serial, _)| *serial != removed.serial);
                     true
                 } else {
                     false
@@ -521,7 +527,20 @@ impl Host {
         })
     }
     pub fn drain_notices(&self) -> Vec<String> {
-        REGISTRY.with(|s| s.borrow_mut().notices.drain(..).collect())
+        REGISTRY.with(|s| {
+            let mut registry = s.borrow_mut();
+            let pending = std::mem::take(&mut registry.notices);
+            pending
+                .into_iter()
+                .filter_map(|(serial, message)| {
+                    registry
+                        .icons
+                        .iter()
+                        .any(|e| e.serial == serial && owner(e.hwnd) == e.pid)
+                        .then_some(message)
+                })
+                .collect()
+        })
     }
     pub fn items(&self) -> Vec<Item> {
         REGISTRY.with(|s| s.borrow_mut().items())
@@ -1130,6 +1149,18 @@ mod tests {
                 Shell_NotifyIconW(NIM_ADD, &n).as_bool(),
                 "native registration failed"
             );
+            // Non-mutating probes on the disposable desktop. Do not reserve work area.
+            let locator=NOTIFYICONIDENTIFIER {
+                cbSize:size_of::<NOTIFYICONIDENTIFIER>() as u32,hWnd:client,uID:57,..Default::default()
+            };
+            let rect=Shell_NotifyIconGetRect(&locator);
+            let mut bar=APPBARDATA{cbSize:size_of::<APPBARDATA>() as u32,hWnd:client,uCallbackMessage:WM_APP+100,uEdge:ABE_BOTTOM,..Default::default()};
+            let registered=SHAppBarMessage(ABM_NEW,&mut bar)!=0;
+            let position=SHAppBarMessage(ABM_GETTASKBARPOS,&mut bar)!=0;
+            let queried=registered && SHAppBarMessage(ABM_QUERYPOS,&mut bar)!=0;
+            if registered {assert_ne!(SHAppBarMessage(ABM_REMOVE,&mut bar),0);}
+            eprintln!("Private shell: rect={rect:?}, appbar registered={registered}, taskbar position={position}, query={queried}");
+            assert!(rect.is_err() && !registered && !position && !queried,"Review newly supported shell behavior");
             let first = host.items().pop().unwrap();
             assert_eq!(first.name, "Alpha");
             assert!(first.picture.is_some());
@@ -1164,6 +1195,21 @@ mod tests {
             n.szInfo[0] = 65;
             assert!(Shell_NotifyIconW(NIM_MODIFY, &n).as_bool());
             assert_eq!(host.drain_notices(), vec!["A"]);
+            for ch in [66,67] {
+                n.szInfo[0]=ch;
+                assert!(Shell_NotifyIconW(NIM_MODIFY, &n).as_bool());
+            }
+            assert_eq!(host.drain_notices(),vec!["C"]);
+            for ch in [68,0] {
+                n.szInfo[0]=ch;
+                assert!(Shell_NotifyIconW(NIM_MODIFY, &n).as_bool());
+            }
+            assert!(host.drain_notices().is_empty());
+            // Activity entries have no native balloon, lifetime or click target.
+            let mut balloon=MSG::default();
+            while PeekMessageW(&mut balloon,Some(client),WM_APP+98,WM_APP+98,PM_REMOVE).as_bool(){
+                assert!(![NIN_BALLOONSHOW,NIN_BALLOONHIDE,NIN_BALLOONTIMEOUT,NIN_BALLOONUSERCLICK].contains(&(balloon.lParam.0 as u32 & 0xffff)));
+            }
             n.uFlags = NIF_STATE;
             n.dwStateMask = NIS_HIDDEN;
             n.dwState = NIS_HIDDEN;
@@ -1172,8 +1218,12 @@ mod tests {
             n.dwState = NOTIFY_ICON_STATE(0);
             assert!(Shell_NotifyIconW(NIM_MODIFY, &n).as_bool());
             assert_eq!(host.items().len(), 1);
+            n.uFlags=NIF_INFO;
+            n.szInfo[0]=69;
+            assert!(Shell_NotifyIconW(NIM_MODIFY,&n).as_bool());
             assert!(Shell_NotifyIconW(NIM_DELETE, &n).as_bool());
             assert!(host.items().is_empty());
+            assert!(host.drain_notices().is_empty());
             assert!(!host.click(&first.key, false));
             assert!(!host.set_overflow(&first.key, true));
             // Simulate a pre-existing, unmodified client with no RustBar protocol.
