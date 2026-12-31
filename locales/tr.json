@@ -785,5 +785,15 @@
   "Headphones": "Kulaklık",
   "Controller": "Oyun kumandası",
   "Mouse": "Fare",
-  "Accessory": "Aksesuar"
+  "Accessory": "Aksesuar",
+  "Join": "Katıl",
+  "Schedule": "Takvim",
+  "Meeting changed": "Toplantı değişti",
+  "No supported link": "Desteklenen bağlantı yok",
+  "Drop one .ics file": "Bir .ics dosyası bırak",
+  "Connect your calendar": "Takvimini bağla",
+  "Cannot read calendar": "Takvim okunamıyor",
+  "No upcoming meetings": "Yaklaşan toplantı yok",
+  "Starts in": "Başlıyor",
+  "Local calendar · 2 MB maximum · Refreshes every 30 seconds": "Yerel takvim · En fazla 2 MB · 30 saniyede bir yenilenir"
 }

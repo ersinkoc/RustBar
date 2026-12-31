@@ -263,6 +263,7 @@ impl Bar {
             (1, "Live", "\u{e8d6}"),
             (2, "Devices", "\u{e772}"),
             (3, "Meeting", "\u{e716}"),
+            (6, "Schedule", "\u{e787}"),
         ] {
             let on = i == state.pane || (i == 2 && matches!(state.pane, 4 | 5));
             bar = bar.child(
@@ -277,7 +278,7 @@ impl Bar {
                     .on_click(cx.listener(move |s, _, _, cx| {
                         s.tools.island.pane = i;
                         s.tools.island.transient = None;
-                        if i == 3 {
+                        if i == 3 || i == 6 {
                             s.select_live_activity(crate::dynamics::Activity::Live)
                         }
                         s.poll_meeting(cx);
@@ -332,6 +333,17 @@ impl Bar {
                         cx.notify()
                     })),
             )
+        }
+        if state.pane == 6 && self.prefs.calendar_file.is_some() {
+            bar = bar.child(
+                button("disconnect-calendar")
+                    .h_full()
+                    .px(px(11.))
+                    .rounded_full()
+                    .bg(rgba(0xffffff12))
+                    .child(label(self.tr("Disconnect"), 12., TEXT))
+                    .on_click(cx.listener(|s, _, _, cx| s.set_calendar(None, cx))),
+            );
         }
         if state.pane == 3 {
             bar = self.call_tabs(bar, cx)
@@ -721,6 +733,8 @@ impl Bar {
                 );
             }
             tiles = tiles.child(list);
+        } else if state.pane == 6 {
+            tiles = self.schedule_tiles(tiles, cx)
         } else if state.pane == 5 {
             tiles = self.battery_tiles(tiles)
         } else if state.pane == 3 {

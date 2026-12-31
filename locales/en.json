@@ -785,5 +785,15 @@
   "Headphones": "Headphones",
   "Controller": "Controller",
   "Mouse": "Mouse",
-  "Accessory": "Accessory"
+  "Accessory": "Accessory",
+  "Join": "Join",
+  "Schedule": "Schedule",
+  "Meeting changed": "Meeting changed",
+  "No supported link": "No supported link",
+  "Drop one .ics file": "Drop one .ics file",
+  "Connect your calendar": "Connect your calendar",
+  "Cannot read calendar": "Cannot read calendar",
+  "No upcoming meetings": "No upcoming meetings",
+  "Starts in": "Starts in",
+  "Local calendar · 2 MB maximum · Refreshes every 30 seconds": "Local calendar · 2 MB maximum · Refreshes every 30 seconds"
 }

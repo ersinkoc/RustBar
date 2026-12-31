@@ -28,6 +28,7 @@ mod proof;
 mod quota_panel;
 mod remove;
 mod runs;
+mod schedule;
 mod store;
 mod studio;
 mod surfaces;
@@ -371,6 +372,24 @@ impl Bar {
         };
         let reserve = reserve + if quota.is_some() { 152. } else { 0. };
         let grip = !self.expanded;
+        let agenda = &self.tools.schedule;
+        let meeting = if grip && width >= 1040. && !agenda.rows.is_empty() {
+            let now = agenda.time();
+            agenda
+                .current(now)
+                .next()
+                .filter(|s| s.start - now < 3600)
+                .map(|s| {
+                    if s.start <= now {
+                        self.tr("Live").to_owned()
+                    } else {
+                        s.countdown(now)
+                    }
+                })
+        } else {
+            None
+        };
+        let reserve = reserve + if meeting.is_some() { 96. } else { 0. };
         let recent = grip && !self.tools.recent.files.is_empty() && width >= 970.;
         let reserve = reserve + if grip { 32. } else { 0. } + if recent { 56. } else { 0. };
         let update = self.tools.update.available.is_some();
@@ -680,6 +699,7 @@ impl Bar {
                 )
                 .when(grip, |r| r.child(self.pull_grip()))
                 .when(recent, |r| r.child(self.recent_chip(cx)))
+                .when_some(meeting, |r, text| r.child(self.meeting_chip(text, cx)))
                 .when(update, |r| r.child(self.update_badge(cx)))
                 .when_some(quota, |r, (i, l)| r.child(self.quota_chip(i, l, cx)))
                 .child(apps);
@@ -805,6 +825,7 @@ impl Bar {
             )
             .when(grip, |r| r.child(self.pull_grip()))
             .when(recent, |r| r.child(self.recent_chip(cx)))
+            .when_some(meeting, |r, text| r.child(self.meeting_chip(text, cx)))
             .when(update, |r| r.child(self.update_badge(cx)))
             .when_some(feed, |r, data| {
                 r.child(self.dock_feed(data, feed_width, cx))

@@ -36,6 +36,7 @@ mod pull;
 mod quota;
 mod recent;
 mod removal;
+mod schedule;
 mod settings;
 mod shell;
 mod signals;
@@ -416,6 +417,7 @@ impl Bar {
                         bar.poll_quota(cx);
                         bar.sensor_tick(cx);
                         bar.poll_shelf(cx);
+                        bar.poll_calendar(cx);
                         bar.poll_accessories(cx);
                         if !cfg!(feature = "visual-tests")
                             || !std::env::args().any(|a| a == "--visual-test")
@@ -613,7 +615,7 @@ impl Bar {
                 "--island-downloads" => Some(dynamics::Activity::Downloads),
                 "--quotas" | "--island-agents" => Some(dynamics::Activity::Agents),
                 "--island-power" => Some(dynamics::Activity::Power),
-                "--batteries" | "--meeting" | "--island-wide" | "--island-live" => {
+                "--schedule" | "--batteries" | "--meeting" | "--island-wide" | "--island-live" => {
                     Some(dynamics::Activity::Live)
                 }
                 _ => None,
@@ -631,7 +633,9 @@ impl Bar {
                                 let meeting = std::env::args().any(|a| a == "--meeting");
                                 let quotas = std::env::args().any(|a| a == "--quotas");
                                 let batteries = std::env::args().any(|a| a == "--batteries");
-                                let wide = frame_timing
+                                let schedule = std::env::args().any(|a| a == "--schedule");
+                                let wide = schedule
+                                    || frame_timing
                                     || batteries
                                     || quotas
                                     || meeting
@@ -640,6 +644,9 @@ impl Bar {
                                     s.tools.island.pane = 3;
                                 }
                                 s.open_activity(page, wide);
+                                if schedule {
+                                    s.tools.island.pane = 6;
+                                }
                                 if batteries {
                                     s.tools.island.pane = 5;
                                     s.poll_accessories(cx)
@@ -771,6 +778,13 @@ impl Bar {
                     let _ = this.update_in(cx, |bar, _, cx| {
                         bar.tools.recent = recent::sample();
                         bar.prefs.dynamic_shelf = true;
+                        cx.notify()
+                    });
+                }
+                if std::env::args().any(|a| a == "--sample-schedule") {
+                    let _ = this.update_in(cx, |bar, _, cx| {
+                        bar.tools.schedule = schedule::sample();
+                        bar.tools.island.pane = 6;
                         cx.notify()
                     });
                 }

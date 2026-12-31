@@ -111,7 +111,7 @@ impl Bar {
                     )),
             )
     }
-    fn panorama(&self, index: usize) -> Div {
+    pub(super) fn panorama(&self, index: usize) -> Div {
         div()
             .absolute()
             .inset_0()
@@ -203,6 +203,10 @@ impl Bar {
             shade = super::motion::blend(color, BG, 0.46)
         }
         let wide = self.tools.island.wide;
+        if wide && self.tools.island.pane == 6 && page == Activity::Live {
+            ink = 0xffd69a;
+            shade = 0x362352;
+        }
         let quotas = wide && page == Activity::Agents && self.tools.island.quotas;
         let count = self.live_count_island();
         let mut tabs = row().gap(px(5.)).h(px(32.)).flex_shrink_0();
@@ -445,6 +449,9 @@ impl Bar {
             Activity::Agents if quotas => body = body.child(self.quota_panel(cx)),
             Activity::Agents => body = body.child(self.agent_panel(cx)),
             Activity::Power => body = body.child(self.power_panel()),
+            Activity::Live if wide && self.tools.island.pane == 6 => {
+                body = body.child(self.schedule_banner(cx))
+            }
             Activity::Live if wide && self.tools.island.pane == 3 => {
                 body = body.child(self.call_banner(cx))
             }

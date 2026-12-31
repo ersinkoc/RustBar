@@ -120,7 +120,7 @@ On displays with at least 850 logical pixels of dock space, RustBar uses three r
 
 On displays with enough vertical space, the floating dock reserves a 424 logical pixel surface for the Island so the first expansion can reuse the same window. In floating mode, Windows clips the area outside the Island and the gaps between the three dock sections. Clicks in those gaps reach the desktop or window behind RustBar. The panel and controls keep their own colors. The English PNG previews and animated WebP preserve the transparent areas, so a viewer's background can show through.
 
-RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. The initial 0.3.7 run had 17 intervals longer than 12.5 ms in 12 seconds. See the [0.3.29 frame timing](docs/DESKTOP-TIMING.md) for newer results. These measurements track callbacks, not GPU presentation.
+RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. The initial 0.3.7 run had 17 intervals longer than 12.5 ms in 12 seconds. See the [0.3.30 timing investigation](docs/CALENDAR-TIMING.md) for newer results. These measurements track callbacks, not GPU presentation.
 
 The compact view and expanded deck share a window surface. Only the visible panel and dock receive clicks. Drag the grip to resize. Power and download progress use segmented meters, with an independent animation for charging. Turn off **Motion** to keep the readouts without the moving highlights. See the [0.3.4 timing comparison](docs/ISLAND.md).
 
@@ -262,6 +262,18 @@ Open **Developer → Snippets** or launch `rustbar.exe --snippets`. Type words t
 RustBar stores up to 256 snippets as plain text in `%LOCALAPPDATA%\RustBar\snippets.json`. Keep secrets out of this library. The file is limited to 2 MiB and each body to 32 KiB. Preview shows the first 200 lines. A conflicting save or invalid file is refused. Reopen the library after another process edits it. Snippets are never executed or sent to external services.
 
 Start with `rustbar.exe --colors` or select the color input. Paste a hex value with 3, 4, 6 or 8 digits, RGB, RGBA, HSL or HSLA. Alpha follows the blue channel in hex. The [transparent color preview](docs/screenshots/colors.png) shows the same swatch against light and dark backgrounds. Select any output to copy its CSS value.
+
+### Meeting countdown
+
+![Schedule showing a synthetic design review and the upcoming local meetings](docs/screenshots/schedule.png)
+
+Expand the Island and choose **Schedule**, or start `rustbar.exe --schedule`. Drop a local UTF-8 `.ics` calendar of up to 2 MiB on the panel. RustBar saves the path in settings, reads the file about every 30 seconds and keeps meeting details in memory. Drop a new file to switch calendars. **Disconnect** stops monitoring and clears the active selection.
+
+The first ongoing or upcoming meeting appears above the timeline. Select another card to preview it. On docks at least 1,040 logical pixels wide a countdown appears during the last hour and switches to **Live** at the start. Click it to return to the first meeting. The dock hides meeting titles.
+
+**Join** opens a supported HTTPS meeting link for Google Meet, Microsoft Teams, Zoom or Webex in the default handler. RustBar checks the event again before opening it. The provider may require sign-in or a pre-join screen. RustBar never joins automatically or changes camera and microphone settings.
+
+Use explicit timed events in UTC, local time or an IANA time zone. Unknown zones, ambiguous local times, all-day entries and cancelled events are skipped. A missing end and duration default to 30 minutes. Export individual occurrences for repeating meetings. RustBar does not expand recurrence rules, sync accounts or fetch remote calendars.
 
 ### Pull to peek
 

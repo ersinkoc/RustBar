@@ -34,7 +34,53 @@ static QPC_TICKS_PER_SECOND: LazyLock<u64> = LazyLock::new(|| {
 const VSYNC_INTERVAL_THRESHOLD: Duration = Duration::from_millis(1);
 const DEFAULT_VSYNC_INTERVAL: Duration = Duration::from_micros(16_666); // ~60Hz
 
+// Infer sustained high refresh from actual compositor signals. A slow
+// primary display can otherwise mask a faster secondary display.
+#[derive(Default)]
+struct RefreshHint {
+    score: u8,
+    high: bool,
+}
+
+impl RefreshHint {
+    fn observe(&mut self, elapsed: Duration, native: bool) -> Option<bool> {
+        if native && (VSYNC_INTERVAL_THRESHOLD..Duration::from_millis(12)).contains(&elapsed) {
+            self.score = (self.score + 1).min(12);
+        } else {
+            self.score = self.score.saturating_sub(1);
+        }
+        if (!self.high && self.score == 12) || (self.high && self.score == 0) {
+            self.high = !self.high;
+            Some(self.high)
+        } else {
+            None
+        }
+    }
+
+    fn apply(high: bool) {
+        use windows::Win32::System::Threading::{
+            GetCurrentThread, SetThreadInformation, THREAD_POWER_THROTTLING_CURRENT_VERSION,
+            THREAD_POWER_THROTTLING_EXECUTION_SPEED, THREAD_POWER_THROTTLING_STATE,
+            ThreadPowerThrottling,
+        };
+        // This dedicated worker exits with the GPU session. Leave system
+        // policy in control at ordinary refresh rates and on unsupported hosts.
+        let hint = THREAD_POWER_THROTTLING_STATE {
+            Version: THREAD_POWER_THROTTLING_CURRENT_VERSION,
+            ControlMask: if high { THREAD_POWER_THROTTLING_EXECUTION_SPEED } else { 0 },
+            StateMask: 0,
+        };
+        unsafe {
+            let _ = SetThreadInformation(
+                GetCurrentThread(), ThreadPowerThrottling, std::ptr::from_ref(&hint).cast(),
+                std::mem::size_of_val(&hint) as u32,
+            );
+        }
+    }
+}
+
 pub(crate) struct VSyncProvider {
+    hint: std::cell::RefCell<RefreshHint>,
     interval: Duration,
     f: Box<dyn Fn() -> bool>,
 }
@@ -61,7 +107,7 @@ impl VSyncProvider {
                 DwmFlush().is_ok()
             }
         });
-        Self { interval, f }
+        Self { interval, f, hint: Default::default() }
     }
 
     pub(crate) fn wait_for_vsync(&self) -> FrameRequestSource {
@@ -71,6 +117,9 @@ impl VSyncProvider {
             wait_succeeded = (self.f)();
         }
         let elapsed = vsync_start.elapsed();
+        if let Some(high) = self.hint.borrow_mut().observe(elapsed, wait_succeeded) {
+            RefreshHint::apply(high);
+        }
         // DwmFlush and DCompositionWaitForCompositorClock returns very early
         // instead of waiting until vblank when the monitor goes to sleep or is
         // unplugged (nothing to present due to desktop occlusion). We use 1ms as
@@ -121,6 +170,21 @@ mod tests {
     use super::*;
 
     #[test]
+    fn refresh_hint_uses_hysteresis_and_releases_on_fallback() {
+        let mut hint = RefreshHint::default();
+        for _ in 0..11 {
+            assert_eq!(hint.observe(Duration::from_millis(8), true), None);
+        }
+        assert_eq!(hint.observe(Duration::from_millis(8), true), Some(true));
+        assert_eq!(hint.observe(Duration::from_millis(17), true), None);
+        for _ in 0..10 {
+            assert_eq!(hint.observe(Duration::from_millis(8), false), None);
+        }
+        assert_eq!(hint.observe(Duration::ZERO, true), Some(false));
+        assert_eq!(hint.observe(Duration::from_millis(16), true), None);
+    }
+
+    #[test]
     fn rational_refresh_periods_and_invalid_clocks() {
         assert_eq!(retrieve_duration(1, 120), Duration::from_nanos(8_333_333));
         assert_eq!(retrieve_duration(1001, 60000), Duration::from_nanos(16_683_333));
@@ -131,6 +195,7 @@ mod tests {
     #[test]
     fn successful_compositor_wait_reports_native_callback() {
         let provider = VSyncProvider {
+            hint: Default::default(),
             interval: Duration::ZERO,
             f: Box::new(|| {
                 std::thread::sleep(VSYNC_INTERVAL_THRESHOLD * 2);
@@ -147,6 +212,7 @@ mod tests {
     #[test]
     fn failed_compositor_wait_reports_local_schedule_even_after_threshold() {
         let provider = VSyncProvider {
+            hint: Default::default(),
             interval: Duration::ZERO,
             f: Box::new(|| {
                 std::thread::sleep(VSYNC_INTERVAL_THRESHOLD * 2);

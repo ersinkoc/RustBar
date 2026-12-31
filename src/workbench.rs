@@ -14,6 +14,7 @@ use std::{
 
 #[derive(Default)]
 pub struct Tools {
+    pub schedule: crate::schedule::Schedule,
     pub nearby: crate::accessory::Inventory,
     pub recent: crate::recent::Shelf,
     pub show_recent: bool,
@@ -762,6 +763,19 @@ impl Bar {
         .detach();
     }
     pub fn drop_paths(&mut self, paths: &ExternalPaths, cx: &mut Context<Self>) {
+        if !self.expanded && self.tools.island.wide && self.tools.island.pane == 6 {
+            if let [path] = paths.paths()
+                && path
+                    .extension()
+                    .is_some_and(|s| s.eq_ignore_ascii_case("ics"))
+            {
+                self.set_calendar(Some(path.clone()), cx);
+            } else {
+                self.note(self.tr("Drop one .ics file").to_string());
+                cx.notify()
+            }
+            return;
+        }
         if self.tab == 10
             && self.tools.form.is_some()
             && let [path] = paths.paths()
