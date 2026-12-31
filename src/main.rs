@@ -5,6 +5,8 @@ mod boards;
 mod browser_tabs;
 mod center;
 mod clips;
+mod color;
+mod designs;
 mod desks;
 mod desktop;
 mod docker;
@@ -16,6 +18,7 @@ mod frame_meter;
 mod groups;
 mod i18n;
 mod launcher;
+mod library;
 mod media;
 mod meeting;
 mod meter;
@@ -406,6 +409,7 @@ impl Bar {
                         }
                         bar.tools.center.expire(Instant::now());
                         bar.poll_quota(cx);
+                        bar.sensor_tick(cx);
                         if !cfg!(feature = "visual-tests")
                             || !std::env::args().any(|a| a == "--visual-test")
                         {
@@ -697,6 +701,20 @@ impl Bar {
                         s.workspace.store.items = items;
                         s.workspace.store.index = index;
                         s.workspace.store.connected = true;
+                        cx.notify()
+                    });
+                }
+                if let Some(i) = std::env::args()
+                    .find_map(|s| s.strip_prefix("--sample-design=")?.parse::<usize>().ok())
+                    .filter(|i| *i < 10)
+                {
+                    let _ = this.update_in(cx, |bar, _, cx| {
+                        if bar.tab == 10 {
+                            bar.tools.design_choice = Some(i)
+                        } else {
+                            designs::apply(&mut bar.prefs, i, bar.takeover.is_some());
+                            bar.sensor_tick(cx);
+                        }
                         cx.notify()
                     });
                 }
@@ -1271,7 +1289,7 @@ impl Bar {
                                 || (s.tab == 13 && !s.tools.sample_windows.is_empty())
                                 || s.takeover.is_some()
                                 || s.tab == 7
-                                || matches!(s.tab, 4 | 5 | 6 | 14 | 15)
+                                || matches!(s.tab, 4 | 5 | 6 | 10 | 14 | 15)
                                 || (s.tab == 1
                                     && std::env::args().any(|a| {
                                         matches!(a.as_str(), "--sample-center" | "--native-center")
@@ -1320,6 +1338,10 @@ impl Bar {
                                 "target/import-preview.png"
                             } else if s.tab == 4 {
                                 "target/widgets-preview.png"
+                            } else if s.tab == 10 {
+                                "target/designs-preview.png"
+                            } else if s.tab == 7 && s.tools.library.open {
+                                "target/snippets-preview.png"
                             } else if s.tab == 7 && s.tools.insights.open {
                                 "target/insights-preview.png"
                             } else if s.tab == 7 && s.tools.show_usage {
@@ -1740,6 +1762,19 @@ impl Bar {
             cx.notify();
             return;
         }
+        if self.expanded && self.tab == 7 && self.tools.library.open {
+            self.library_key(key, cx);
+            return;
+        }
+        if self.expanded
+            && self.tab == 10
+            && self.tools.design_choice.is_some()
+            && key.key == "escape"
+        {
+            self.tools.design_choice = None;
+            cx.notify();
+            return;
+        }
         if self.tab == 7
             && self.expanded
             && self.tools.insights.open
@@ -1915,6 +1950,8 @@ impl Bar {
         }
     }
     fn open_tab(&mut self, index: usize) {
+        self.tools.design_choice = None;
+        self.tools.library = Default::default();
         self.tools.insights.leave();
         self.tools.clear_usage();
         if !self.expanded {
@@ -1961,6 +1998,8 @@ impl Bar {
     }
     fn toggle(&mut self) {
         self.tools.browser.clear();
+        self.tools.design_choice = None;
+        self.tools.library = Default::default();
         self.tools.insights.leave();
         self.tools.clear_usage();
         self.query.clear();
@@ -2217,7 +2256,9 @@ fn main() {
         std::env::args()
             .any(|a| a == "--quick-tray" || a == "--glance" || a == "--agenda" || a == "--media"),
     );
-    let expanded = desktop::GLANCE.get()
+    let onboarding = std::env::args_os().len() == 1 && Settings::first_launch();
+    let expanded = onboarding
+        || desktop::GLANCE.get()
         || std::env::args().any(|a| {
             matches!(a.as_str(), "--launcher" | "--commands")
                 || a == "--panel"
@@ -2234,6 +2275,9 @@ fn main() {
                         | "--updates"
                         | "--worktrees"
                         | "--docker"
+                        | "--designs"
+                        | "--snippets"
+                        | "--colors"
                         | "--insights"
                         | "--actions"
                         | "--usage"
@@ -2335,6 +2379,29 @@ fn main() {
                         sample.cells[3] = "plugin/wasm:solar".into();
                         sample.widths[0] = 2;
                         bar.workspace.import = Some(sample);
+                    }
+                    if onboarding || std::env::args().any(|a| a == "--designs") {
+                        bar.tab = 10;
+                        bar.designs(cx)
+                    }
+                    if std::env::args().any(|a| matches!(a.as_str(), "--snippets" | "--colors")) {
+                        bar.tab = 7;
+                        if cfg!(feature = "visual-tests")
+                            && std::env::args().any(|a| a == "--visual-test")
+                        {
+                            #[cfg(feature = "visual-tests")]
+                            {
+                                bar.tools.library = library::sample();
+                                if std::env::args().any(|a| a == "--colors") {
+                                    bar.tools.library.color = "hsla(265, 85%, 68%, 0.72)".into();
+                                    bar.tools.library.focus(4)
+                                }
+                            }
+                        } else {
+                            bar.tools
+                                .library
+                                .start(std::env::args().any(|a| a == "--colors"))
+                        }
                     }
                     if bar.tab == 7 {
                         if std::env::args().any(|a| a == "--insights") {

@@ -4,6 +4,7 @@ mod center;
 mod chat;
 mod clips;
 mod containers;
+mod designs;
 mod desks;
 mod displays;
 mod feed;
@@ -13,6 +14,7 @@ mod insights;
 mod inspector;
 mod island;
 mod launch;
+mod library;
 mod live;
 mod meeting;
 mod motion;
@@ -303,7 +305,14 @@ impl Bar {
             }))
     }
     fn lens_size(&self, slot: usize) -> f32 {
-        26. + self.tools.lens.get(slot) * if self.takeover.is_some() { 8. } else { 16. }
+        26. + self.tools.lens.get(slot)
+            * if self.takeover.is_some() {
+                8.
+            } else if self.prefs.design == Some(2) {
+                21.
+            } else {
+                16.
+            }
     }
     fn update_badge(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         button("dock-update")
@@ -507,7 +516,11 @@ impl Bar {
                     .border_color(rgba(0xffffff21))
                     .relative()
                     .overflow_hidden()
-                    .bg(gradient(0x171b28, 0x080b12))
+                    .bg(if self.prefs.design.is_some() {
+                        gradient(motion::blend(0x171b28, a, 0.12), 0x080b12)
+                    } else {
+                        gradient(0x171b28, 0x080b12)
+                    })
                     .child(prism::glass(a, b, 0., light))
             };
             let (volume, muted) = self.tools.controls.audio.unwrap_or((0, false));
@@ -601,6 +614,13 @@ impl Bar {
                         .size(px(40.))
                         .rounded_full()
                         .child(logo)
+                        .on_mouse_down(
+                            MouseButton::Right,
+                            cx.listener(|s, _, _, cx| {
+                                s.toggle_island();
+                                cx.notify()
+                            }),
+                        )
                         .on_click(cx.listener(|s, _, _, cx| s.navigate(5, cx))),
                 )
                 .child(div().w(px(1.)).h(px(21.)).bg(rgb(LINE)))
@@ -620,6 +640,8 @@ impl Bar {
                                 })),
                         )
                         .child(self.dock_feed(data, feed_width, cx))
+                    } else if let Some(i @ (0 | 3..=9)) = self.prefs.design {
+                        r.child(self.design_strip(i, cx))
                     } else {
                         r.child(
                             action

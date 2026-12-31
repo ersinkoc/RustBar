@@ -689,6 +689,9 @@ impl Bar {
 
     pub(super) fn dev(&self, cx: &mut Context<Self>) -> Div {
         let (a, b, tint) = self.colors();
+        if self.tools.library.open {
+            return self.library_panel(cx);
+        }
         if self.tools.insights.open {
             return self.insights_panel(cx);
         }
@@ -844,6 +847,7 @@ impl Bar {
             "Actions",
             "Usage",
             "Insights",
+            "Snippets",
         ]
         .into_iter()
         .enumerate()
@@ -865,6 +869,12 @@ impl Bar {
                     .when(on, |d| d.bg(rgb(a)))
                     .child(bold(self.tr(name), 13., if on { BG } else { DIM }))
                     .on_click(cx.listener(move |s, _, _, cx| {
+                        if i == 6 {
+                            s.tools.clear_usage();
+                            s.tools.library.start(false);
+                            cx.notify();
+                            return;
+                        }
                         if i == 5 {
                             s.tools.clear_usage();
                             s.tools.insights.enter();
@@ -1128,6 +1138,10 @@ impl Bar {
             )
     }
     pub(super) fn studio(&self, cx: &mut Context<Self>) -> Div {
+        if let Some(i) = self.tools.design_choice {
+            return self.design_gallery(i, cx);
+        }
+
         let (a, b, _) = self.colors();
         let mut colors = row().gap(px(11.));
         for (i, color) in [
@@ -1282,7 +1296,15 @@ impl Bar {
                         .size_full()
                         .p(px(25.))
                         .justify_end()
-                        .child(bold(self.tr("Studio"), 32., TEXT))
+                        .child(
+                            row()
+                                .gap(px(18.))
+                                .child(bold(self.tr("Studio"), 32., TEXT))
+                                .child(
+                                    action("designs", self.tr("Bar designs"), a)
+                                        .on_click(cx.listener(|bar, _, _, cx| bar.designs(cx))),
+                                ),
+                        )
                         .child(label(
                             self.tr("Drop a PNG or JPEG to change the landscape"),
                             14.,

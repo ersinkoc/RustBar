@@ -1,5 +1,5 @@
 # Render sample data in fresh profiles. This command never requests notification access.
-param([switch]$Reuse,[switch]$Dashboard,[switch]$Overview,[switch]$Launcher,[switch]$Player,[switch]$Island,[switch]$Updates,[switch]$Taskbar,[switch]$Worktrees,[switch]$Import,[switch]$Docker,[switch]$Store,[switch]$StoreBoards,[switch]$Actions,[switch]$Usage,[switch]$Shelf,[switch]$Feed,[switch]$Quotas,[switch]$Insights)
+param([switch]$Reuse,[switch]$Dashboard,[switch]$Overview,[switch]$Launcher,[switch]$Player,[switch]$Island,[switch]$Updates,[switch]$Taskbar,[switch]$Worktrees,[switch]$Import,[switch]$Docker,[switch]$Store,[switch]$StoreBoards,[switch]$Actions,[switch]$Usage,[switch]$Shelf,[switch]$Feed,[switch]$Quotas,[switch]$Insights,[switch]$Designs)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
 $previous=$env:LOCALAPPDATA
@@ -16,7 +16,7 @@ try {
     $dest=Join-Path $root 'target/previews'
     New-Item -ItemType Directory -Force $dest|Out-Null
     $checks=@{}
-    $scenes=if($Insights){'insights','insights-offline'}elseif($Quotas){'island-quotas','quotas-stale','quotas-off'}elseif($Feed){'ticker','badges','feed-center','feed-bar'}elseif($Shelf){'shelf','shelf-image','update-badge'}elseif($Usage){'usage'}elseif($Actions){'actions'}elseif($StoreBoards){'catalog-data','catalog-wasm'}elseif($Store){'store-details','publisher-proof'}elseif($Docker){'docker'}elseif($Import){'import'}elseif($Worktrees){'worktrees'}elseif($Taskbar){'taskbar','compact'}elseif($Updates){'updates'}elseif($Island){'island'}elseif($Player){'media','halo','horizon'}elseif($Launcher){'commands','fallback'}elseif($Overview){'overview'}elseif($Dashboard){'home','layout-100','layout-150','layout-200'}else{'reentry','home','remove','denied','disabled','missing','unsupported','themes','versions','media','commands','wallpaper','strip','island'}
+    $scenes=if($Designs){'snippets','colors','designs','designs-classic','designs-creator','bar-0','bar-1','bar-2','bar-3','bar-4','bar-5','bar-6','bar-7','bar-8','bar-9'}elseif($Insights){'insights','insights-offline'}elseif($Quotas){'island-quotas','quotas-stale','quotas-off'}elseif($Feed){'ticker','badges','feed-center','feed-bar'}elseif($Shelf){'shelf','shelf-image','update-badge'}elseif($Usage){'usage'}elseif($Actions){'actions'}elseif($StoreBoards){'catalog-data','catalog-wasm'}elseif($Store){'store-details','publisher-proof'}elseif($Docker){'docker'}elseif($Import){'import'}elseif($Worktrees){'worktrees'}elseif($Taskbar){'taskbar','compact'}elseif($Updates){'updates'}elseif($Island){'island'}elseif($Player){'media','halo','horizon'}elseif($Launcher){'commands','fallback'}elseif($Overview){'overview'}elseif($Dashboard){'home','layout-100','layout-150','layout-200'}else{'reentry','home','remove','denied','disabled','missing','unsupported','themes','versions','media','commands','wallpaper','strip','island'}
     foreach($scene in $scenes){
         $env:LOCALAPPDATA=Join-Path $env:TEMP ("RustBar-Preview-"+[guid]::NewGuid().ToString("N"))
         $plugins=Join-Path $env:LOCALAPPDATA 'RustBar/plugins'
@@ -78,6 +78,19 @@ try {
             elseif($mode -like 'catalog-*'){$options+='--boards';$pic='widgets'}
             elseif($mode -eq 'publisher-proof'){$options+=@('--plugins','--sample-store','--sample-proof');$pic='gallery'}
             elseif($mode -eq 'store-details'){$options+=@('--plugins','--sample-store');$pic='gallery'}
+            elseif($Designs){
+                if($mode -in 'snippets','colors'){$options+="--$mode";$pic='snippets'}
+                elseif($mode -like 'bar-*'){
+                    $n=[int]$mode.Substring(4)
+                    $options+=@('--sample-windows',"--sample-design=$n")
+                    $pic='dock'
+                    if($n -eq 1){$options+='--taskbar';$pic='taskbar'}
+                }else{
+                    $n=if($mode -eq 'designs-classic'){1}elseif($mode -eq 'designs-creator'){5}else{3}
+                    $options+=@('--designs',"--sample-design=$n")
+                    $pic='designs'
+                }
+            }
             elseif($Insights){
                 $options+='--insights'
                 if($mode -eq 'insights-offline'){$options+='--offline-insights'}
@@ -176,7 +189,7 @@ try {
         }
         Write-Output "Passed $scene"
     }
-    if($Dashboard -or $Overview -or $Launcher -or $Player -or $Updates -or $Taskbar -or $Worktrees -or $Import -or $Docker -or $StoreBoards -or $Store -or $Actions -or $Insights -or $Quotas -or $Feed -or $Shelf -or $Usage){return}
+    if($Dashboard -or $Overview -or $Launcher -or $Player -or $Updates -or $Taskbar -or $Worktrees -or $Import -or $Docker -or $StoreBoards -or $Store -or $Actions -or $Designs -or $Insights -or $Quotas -or $Feed -or $Shelf -or $Usage){return}
     & "$PSScriptRoot/check-island-png.ps1" -Directory $dest
 } finally {
     $env:LOCALAPPDATA=$previous

@@ -1,5 +1,6 @@
 # This probe does not change Windows settings.
-param([string]$Binary='target/rustbar-visual.exe',[switch]$ObserveOutput,[switch]$EventClock)
+param([string]$Binary='target/rustbar-visual.exe',[switch]$ObserveOutput,[switch]$EventClock,[switch]$QueueClock)
+if($EventClock -and $QueueClock){throw "Select one clock"}
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -TypeDefinition @"
@@ -83,6 +84,7 @@ try{
     $launch=@('--standalone','--no-downloads','--no-audio','--bottom','--show-dock','--bench-native')
     if($ObserveOutput){$launch+='--output-marker'}
     if($EventClock){$launch+='--event-clock'}
+    if($QueueClock){$launch+='--queue-clock'}
     $child=Start-Process $exe -ArgumentList $launch -WindowStyle Hidden -PassThru -RedirectStandardError "$dir/error.log"
     for($i=0;$i -lt 35;$i++){
         Start-Sleep -Milliseconds 50

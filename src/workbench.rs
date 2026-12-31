@@ -14,6 +14,10 @@ use std::{
 
 #[derive(Default)]
 pub struct Tools {
+    pub library: crate::library::Library,
+    pub design_choice: Option<usize>,
+    pub sensors: crate::designs::Sensors,
+
     pub quota: crate::quota::Monitor,
     pub browser: crate::browser_tabs::Search,
     pub scenes: Vec<Arc<RenderImage>>,
@@ -745,6 +749,9 @@ impl Bar {
         .detach();
     }
     pub fn drop_paths(&mut self, paths: &ExternalPaths, cx: &mut Context<Self>) {
+        if self.tools.design_choice.is_some() || self.tools.library.open {
+            return;
+        }
         if self.tab == 7
             && self.tools.show_usage
             && let [file] = paths.paths()

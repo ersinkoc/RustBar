@@ -1,11 +1,11 @@
 # RustBar roadmap
 
-This checklist tracks the Windows 11 desktop experience in the shared working tree. The baseline is **0.3.26**. See [release automation](docs/RELEASING.md) and the [English screenshots](README.md). Publication of a catalog does not establish that the matching application build has shipped.
+This checklist tracks the Windows 11 desktop experience in the shared working tree. The baseline is **0.3.27**. See [release automation](docs/RELEASING.md) and the [English screenshots](README.md). Publication of a catalog does not establish that the matching application build has shipped.
 
 ## Progress
 
 <!-- progress:start -->
-**139 completed · 42 open · 181 tracked**
+**145 completed · 36 open · 181 tracked**
 
 | Area | Done | Next | Verify | Blocked | Later | Research | Open |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -20,19 +20,19 @@ This checklist tracks the Windows 11 desktop experience in the shared working tr
 | [Developer tools and agents](#developer-tools-and-agents) | 9 | 0 | 0 | 0 | 0 | 0 | 0 |
 | [Reliability and distribution](#reliability-and-distribution) | 11 | 0 | 0 | 1 | 1 | 0 | 2 |
 | [Launcher and quick access](#launcher-and-quick-access) | 3 | 0 | 1 | 0 | 0 | 0 | 1 |
-| [AI and developer widgets](#ai-and-developer-widgets) | 4 | 0 | 0 | 0 | 1 | 0 | 1 |
-| [Bar customization](#bar-customization) | 0 | 0 | 0 | 0 | 6 | 0 | 6 |
+| [AI and developer widgets](#ai-and-developer-widgets) | 5 | 0 | 0 | 0 | 0 | 0 | 0 |
+| [Bar customization](#bar-customization) | 5 | 0 | 0 | 0 | 1 | 0 | 1 |
 | [Desktop shortcuts and devices](#desktop-shortcuts-and-devices) | 0 | 0 | 0 | 0 | 6 | 0 | 6 |
 | [Daily widget catalog](#daily-widget-catalog) | 2 | 0 | 0 | 0 | 8 | 0 | 8 |
 | [Interactive website](#interactive-website) | 0 | 0 | 0 | 0 | 4 | 0 | 4 |
-| **Total** | 139 | 1 | 5 | 9 | 26 | 1 | 42 |
+| **Total** | 145 | 1 | 5 | 9 | 20 | 1 | 36 |
 <!-- progress:end -->
 
 The table counts individual outcomes. A hardware check and a new installer each count once, so the totals measure scope rather than hours or release readiness. The proposed order below carries no deadline or version commitment.
 
 ## What to do next
 
-Continue [product expansion](#product-expansion) with AID-05 and verify LCH-02 in isolated browser profiles. Continue the existing verification queue independently.
+Continue [product expansion](#product-expansion) with BAR-06 and verify LCH-02 in isolated browser profiles. Continue the existing verification queue independently.
 
 1. **Trace the remaining Windows stalls.** Repeat the clock and scheduler tests on a different Windows host. Capture a severe interval with the concurrent [wake measurements](docs/WAKE.md) and compare the standard queue against the optional event path under controlled background load.
 2. **Verify shell compatibility.** Repeat WIN-11 on a second Windows build and at the minimum supported version.
@@ -62,7 +62,7 @@ Continue [product expansion](#product-expansion) with AID-05 and verify LCH-02 i
 - [x] **VIS-10** Reuse the native Island surface during expansion, batch decorative paths and verify the click-through area at five DPI scales. See the [before/after trace](docs/ISLAND.md) and `desktop::island_region`.
 - [x] **VIS-11** Preserve transparent gaps in Island screenshots and recordings. The [English animation](docs/screenshots/island-motion.webp) passed pixel checks on 192 frames. The native region and PNG probes cover the exterior and dock gaps.
 - [x] **VIS-12** Separate worker wake delay, foreground dispatch and draw time. Move display enumeration to the background, reuse tray counts and share Island textures. The [60 Hz control](docs/TIMING.md) completed 1,440 scheduled draws with no misses.
-- [ ] **VIS-13** @Next Verify every frame at 120 Hz. The 0.3.26 default recorded 17 late intervals in 2,873 callbacks and 19 unseen markers in the separate capture. The default peak was 28.209 ms. The event option peaked at 67.297 ms. Repeat under controlled load on a second Windows host. See [measurements and analysis of the previous nine delays and five unseen IDs](docs/INSIGHTS-TIMING.md).
+- [ ] **VIS-13** @Next Verify every frame at 120 Hz. The 0.3.27 adaptive clock recorded 10 late intervals in 2,880 callbacks. Eight ended in the scheduler band. Two coincided with the first wide Island opening. A separate marked pass missed 23 IDs. Investigate the initial transition and repeat on another host. See [measurements and audit of the previous 17 intervals and 19 markers](docs/DESIGNS-TIMING.md).
 - [x] **VIS-40** Retain a compositor tick arriving before the UI waits. Test stale wakes, queued fallback and 2,048 concurrent ownership races. Compare both clock paths and preserve the original threshold.
 - [x] **VIS-41** Replayed all 35 late intervals and all 11 unobserved IDs from the 0.3.21 shipping comparison. Recorded return, wake, post, dequeue, paint and adjacent desktop timing.
 - [x] **VIS-38** Correlated a 120 Hz native pass with Windows thread scheduling, measured post completion and replaced the benchmark's shared trace lock. Replayed all 40 missing IDs from the final 0.3.20 comparisons against paint and adjacent desktop samples.
@@ -247,17 +247,17 @@ Work in the order below. Versions are planning targets. See [Barkeep](https://us
 - [x] **AID-02** Added [remaining capacity and reset clocks](docs/screenshots/island-quotas.png) to Agents and the dock. Windows follow provider data, including five-hour and seven-day limits when supplied. Verified 80% and 95% deduplication with `quota::tests::thresholds_once_per_window_and_provider`.
 - [x] **AID-03** Added [repository metrics and personal queues](docs/screenshots/insights.png) with original links. Verified the GitHub.com repository, review requests, assigned PRs and assigned issues with `insights::tests::live_github`. Only sample titles appear in the documentation.
 - [x] **AID-04** Added 28-day npm charts and three independent status widgets with manual refresh limits and [offline states](docs/screenshots/insights-offline.png). Tested scoped and unscoped packages and the GitHub, npm and Cloudflare feeds with `insights::tests::live_public`.
-- [ ] **AID-05** @Later Offer local searchable code snippets and a color format converter.
+- [x] **AID-05** Added [local code snippets](docs/screenshots/snippets.png) with title, tag and body search, explicit saves, conflict detection and [color conversion](docs/screenshots/colors.png). See `library::tests` and `color::tests`.
 
 ### Bar customization
 
 0.6.0
 
-- [ ] **BAR-01** @Later Preview, apply and undo complete bar presets during onboarding and in Studio. Preserve custom layouts.
-- [ ] **BAR-02** @Later Ship Minimal (apps, clock, tray), Classic Windows (taskbar) and macOS Style (centered floating dock with icon magnification).
-- [ ] **BAR-03** @Later Ship Developer (Git, terminal, Docker, CPU, RAM) and AI Engineer (providers, active agents and quotas).
-- [ ] **BAR-04** @Later Ship Creator (media, color picker, clipboard, Shelf), Focus (Pomodoro, tasks, quiet mode) and Productivity (calendar, meetings, notifications).
-- [ ] **BAR-05** @Later Ship Gaming (GPU, CPU, FPS, temperatures, sound) and System Monitor (live hardware graphs). Mark unsupported sensors unavailable.
+- [x] **BAR-01** Added a [first-launch and Studio gallery](docs/screenshots/designs.png) with preview, apply and one-step undo. The settings round trip preserves pins, boards and custom layouts in `designs::tests::presets_keep_custom_layout_and_undo_after_restart`.
+- [x] **BAR-02** Added [Minimal](docs/screenshots/bar-0.png), [Classic Windows](docs/screenshots/designs-classic.png) and [macOS Style](docs/screenshots/bar-2.png). Classic uses the existing session taskbar mode. The floating style increases the icon lift without changing pointer targets.
+- [x] **BAR-03** Added [Developer](docs/screenshots/bar-3.png) and [AI Engineer](docs/screenshots/bar-4.png) controls. Quotas and terminal sessions remain opt-in. Verified the dock layouts with `scripts/preview.ps1 -Designs`.
+- [x] **BAR-04** Added [Creator](docs/screenshots/bar-5.png), [Focus](docs/screenshots/bar-6.png) and [Productivity](docs/screenshots/bar-7.png) shortcuts. Rendered with isolated English profiles and sample windows.
+- [x] **BAR-05** Added [Gaming](docs/screenshots/bar-8.png) with CPU, NVIDIA load and temperature, mute and the RustBar UI frame meter, and [System Monitor](docs/screenshots/bar-9.png) with CPU and RAM traces. Unsupported sensors show dashes. Verified on Windows with `designs::tests::live_gpu`. Game frame rates are outside the UI meter.
 - [ ] **BAR-06** @Later Preview five distinct bar shapes, themes and wallpapers with correct pointer bounds and DPI scaling.
 
 ### Desktop shortcuts and devices

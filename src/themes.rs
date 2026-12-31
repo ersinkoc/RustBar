@@ -81,7 +81,7 @@ pub struct Style {
     pack: Option<Theme>,
 }
 impl Style {
-    fn capture(p: &Settings) -> Self {
+    pub(crate) fn capture(p: &Settings) -> Self {
         Self {
             scene: p.scene(),
             palette: p.theme,
@@ -92,7 +92,7 @@ impl Style {
             pack: p.pack.clone(),
         }
     }
-    fn restore(self, p: &mut Settings) {
+    pub(crate) fn restore(self, p: &mut Settings) {
         p.choose_scene(self.scene % 6);
         p.theme = self.palette % 6;
         p.material = self.material % 3;
@@ -223,6 +223,9 @@ impl Bar {
             "Previous appearance restored"
         });
         self.save();
+        self.refresh_hero(cx)
+    }
+    pub(crate) fn refresh_hero(&mut self, cx: &mut Context<Self>) {
         let wallpaper = self.prefs.wallpaper.clone();
         let scene = self.prefs.scene();
         cx.spawn(async move |this, cx| {

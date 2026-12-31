@@ -26,6 +26,8 @@ pub struct Settings {
     pub services: bool,
     pub accent: Option<u32>,
     pub density: usize,
+    pub design: Option<usize>,
+    pub before_design: Option<crate::designs::Backup>,
     pub boards: Vec<crate::boards::Board>,
     pub tasks: Vec<String>,
     pub layout: Vec<crate::desktop::Seat>,
@@ -75,6 +77,8 @@ impl Default for Settings {
             services: false,
             accent: None,
             density: 1,
+            design: None,
+            before_design: None,
             priority_sources: Default::default(),
             language: 0,
             boards: crate::boards::defaults(),
@@ -298,6 +302,17 @@ impl Settings {
         atomic_write(&pending, &data)?;
         fs::rename(pending, path)
     }
+    pub fn first_launch() -> bool {
+        file().is_ok_and(|p| {
+            [
+                &p,
+                &p.with_extension("good.json"),
+                &p.with_extension("pending"),
+            ]
+            .into_iter()
+            .all(|v| matches!(v.try_exists(), Ok(false)))
+        })
+    }
     pub fn load() -> Self {
         let mut s = file()
             .and_then(|path| Self::load_from(&path))
@@ -312,6 +327,7 @@ impl Settings {
                 crate::publisher::acknowledge(&dir, &s.store_receipts)
             }
         }
+        s.design = s.design.filter(|i| *i < crate::designs::NAMES.len());
         s.language %= 2;
         s.hide_mode %= 3;
         s.theme %= 6;

@@ -120,7 +120,7 @@ On displays with at least 850 logical pixels of dock space, RustBar uses three r
 
 On displays with enough vertical space, the floating dock reserves a 424 logical pixel surface for the Island so the first expansion can reuse the same window. In floating mode, Windows clips the area outside the Island and the gaps between the three dock sections. Clicks in those gaps reach the desktop or window behind RustBar. The panel and controls keep their own colors. The English PNG previews and animated WebP preserve the transparent areas, so a viewer's background can show through.
 
-RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. The initial 0.3.7 run had 17 intervals longer than 12.5 ms in 12 seconds. See the [0.3.26 frame timing](docs/INSIGHTS-TIMING.md) for newer results. These measurements track callbacks, not GPU presentation.
+RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. The initial 0.3.7 run had 17 intervals longer than 12.5 ms in 12 seconds. See the [0.3.27 frame timing](docs/DESIGNS-TIMING.md) for newer results. These measurements track callbacks, not GPU presentation.
 
 The compact view and expanded deck share a window surface. Only the visible panel and dock receive clicks. Drag the grip to resize. Power and download progress use segmented meters, with an independent animation for charging. Turn off **Motion** to keep the readouts without the moving highlights. See the [0.3.4 timing comparison](docs/ISLAND.md).
 
@@ -253,6 +253,43 @@ Select **Tabs** to request a snapshot of tab titles exposed through Windows UI A
 - Start up to four local ConPTY sessions with PowerShell, CMD, Codex, Claude or Gemini. Agent buttons launch the corresponding installed CLI from PATH. They use its existing account and settings. Opening the dashboard does not send prompts. Use Page Up / Down for scrollback and Ctrl+Shift+V to paste as a single line. The viewport is 94 × 23 cells with plain text output. Closing a session or quitting RustBar ends its process. Collapsing the dock leaves sessions running.
 - **Studio** offers Twilight, Aurora, Coast, Metro, Beacon and Orbit landscapes, an accent palette, three spacing levels and a custom landscape. Drop a PNG or JPEG up to 12 MiB onto Studio. Use the six scene selectors on Home to change landscapes. New profiles start in Orbit, a mountain observatory scene with animated radio waves and star trails. Beacon features a sweeping lantern and coastal reflections. The station clock shows local time alongside the UTC offset. The marker on the line above the shortcuts moves once per second. Existing scene choices are preserved. Coast features animated water reflections. Twilight, Aurora and Metro use a moving night sky. Motion effects are controlled in **Customize**. HTTPS data sources are disabled by default. See [PLUGINS.md](PLUGINS.md).
 
+### Code snippets and colors
+
+![Local snippet search and color conversion with sample code](docs/screenshots/snippets.png)
+
+Open **Developer → Snippets** or launch `rustbar.exe --snippets`. Type words to match any combination of title, language, tags and code. Use the arrow keys to select a result and Enter to copy its entire body. Choose **New snippet** or Ctrl+N, then Tab between the title, tags and code. Paste with Ctrl+V, use Ctrl+A to select a field for replacement and Ctrl+S to save. Escape cancels editing. Leaving the view discards unsaved work. Deleting a saved entry requires confirmation.
+
+RustBar stores up to 256 snippets as plain text in `%LOCALAPPDATA%\RustBar\snippets.json`. Keep secrets out of this library. The file is limited to 2 MiB and each body to 32 KiB. Preview shows the first 200 lines. A conflicting save or invalid file is refused. Reopen the library after another process edits it. Snippets are never executed or sent to external services.
+
+Start with `rustbar.exe --colors` or select the color input. Paste a hex value with 3, 4, 6 or 8 digits, RGB, RGBA, HSL or HSLA. Alpha follows the blue channel in hex. The [transparent color preview](docs/screenshots/colors.png) shows the same swatch against light and dark backgrounds. Select any output to copy its CSS value.
+
+### Bar designs
+
+![Studio design gallery with a Developer layout preview](docs/screenshots/designs.png)
+
+Open **Studio → Bar designs** or run `rustbar.exe --designs`. A new profile opens the gallery on its first launch without flags. Select a thumbnail to preview the scene and controls. Only **Apply design** changes the dock. **Undo design** restores the last saved appearance, widget visibility, motion and hide settings, including a previous custom wallpaper. Your pins, boards, tray preferences and saved window layout remain intact.
+
+| Design | Primary controls |
+| --- | --- |
+| Minimal | Apps, window overview and tray |
+| [Classic Windows](docs/screenshots/designs-classic.png) | Full primary taskbar using the existing session lease |
+| macOS Style | Centered floating apps with extra pointer magnification |
+| Developer | Git, terminal, Docker, CPU and RAM |
+| AI Engineer | Active sessions, quota controls and developer tools |
+| [Creator](docs/screenshots/designs-creator.png) | Media, color conversion and clipboard shelf |
+| Focus | Start or pause, tasks and an hour of quiet |
+| Productivity | Calendar, meeting controls and notifications |
+| Gaming | GPU load, temperature, CPU, sound and the RustBar UI frame meter |
+| System Monitor | Live CPU and memory graphs linked to System |
+
+![Developer dock](docs/screenshots/bar-3.png)
+![Focus dock](docs/screenshots/bar-6.png)
+![System Monitor dock](docs/screenshots/bar-9.png)
+
+Right-click the floating logo to open the Island. An active notification ticker takes precedence over preset shortcuts. Custom left controls use the split dock at 850 logical pixels or wider. Classic Windows enters taskbar mode for the session. The Windows shell is unchanged. Use `--taskbar` to request that mode again at startup. Other designs return to floating mode.
+
+Gaming reads adapter zero with the system NVIDIA utility at most once every five seconds while selected. Unavailable readings display a dash. Choose **UI FPS** to start a 12-second RustBar callback measurement. It does not collect game frame rates. Quota access, microphone access and clipboard reads remain independent of design selection.
+
 ### Developer insights
 
 ![Repository statistics, daily npm downloads, the review queue and service health with sample data](docs/screenshots/insights.png)
@@ -361,7 +398,7 @@ Open the wide Island, choose **System → Frame timing** or launch `rustbar.exe 
 
 The measurement requests callbacks while it runs, then stops. Switching pages, collapsing or closing the Island clears it. Results stay in memory. The graph measures callback timing including its own rendering cost. It cannot certify physical frame delivery. The screenshot replays the [first archived 0.3.21 native pass](docs/WAKE.md).
 
-The optional `--event-clock` path holds an early signal for the UI thread, including signals arriving while the previous frame renders. The next tick transfers an unconsumed signal back to the standard queue. Multiple windows continue to use queued clock messages. Omit the flag for the standard path. See the [paired measurements](docs/PACING-CLOCK.md).
+The adaptive clock offers events while a single UI thread is waiting. Busy or multiple windows use queued clock messages. Use `--queue-clock` for queue-only delivery or `--event-clock` to offer signals even during rendering. The next tick transfers an unconsumed signal back to the queue. See the [clock comparison](docs/DESIGNS-TIMING.md).
 
 ## Publisher verification
 

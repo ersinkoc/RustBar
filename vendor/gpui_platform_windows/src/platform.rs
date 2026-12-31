@@ -44,9 +44,21 @@ use windows::Win32::Graphics::Gdi::{RDW_INVALIDATE, RedrawWindow};
 struct ClockWait {
     handle: isize,
     ready: AtomicBool,
+    waiting: AtomicBool,
 }
 
 impl ClockWait {
+    fn queue_only() -> bool {
+        static QUEUE: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
+            std::env::args_os().any(|arg| arg == "--queue-clock")
+        });
+        *QUEUE
+    }
+
+    fn accepts(&self, eager: bool) -> bool {
+        eager || self.waiting.load(Ordering::Acquire)
+    }
+
     fn enabled() -> bool {
         static OPT_IN: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
             std::env::args_os().any(|arg| arg == "--event-clock")
@@ -61,6 +73,7 @@ impl ClockWait {
         Some(Arc::new(Self {
             handle: handle.0 as isize,
             ready: AtomicBool::new(false),
+            waiting: AtomicBool::new(false),
         }))
     }
 
@@ -596,7 +609,7 @@ impl WindowsPlatform {
                                 }
                                 #[cfg(feature = "test-support")]
                                 crate::frame_probe::record("fallback");
-                            } else if let Some(wait) = hwnd.clock_wait.as_ref().filter(|_| windows.len() == 1) {
+                            } else if let Some(wait) = hwnd.clock_wait.as_ref().filter(|w| windows.len() == 1 && w.accepts(ClockWait::enabled())) {
                                 #[cfg(feature = "test-support")]
                                 crate::frame_probe::record("offer");
                                 if wait.signal() {
@@ -725,13 +738,13 @@ impl Platform for WindowsPlatform {
         }
         on_finish_launching();
 
-        let event_clock = ClockWait::enabled();
+        let queue_only = ClockWait::queue_only();
         let mut msg = MSG::default();
         unsafe {
             loop {
                 // Peek before arming so pending input and quit are never starved.
                 // Do not hold the window list lock across a pump or a dispatch.
-                if !event_clock {
+                if queue_only {
                     if GetMessageW(&mut msg, None, 0, 0).0 <= 0 {
                         break;
                     }
@@ -744,9 +757,13 @@ impl Platform for WindowsPlatform {
                         }
                     };
                     if let Some((hwnd, wait)) = single {
+                        // Only offer the idle fast path while this thread can
+                        // consume a signal. A queue wake still wins through PeekMessage.
+                        wait.waiting.store(true, Ordering::Release);
                         let result = MsgWaitForMultipleObjectsEx(
                             Some(&[HANDLE(wait.handle as _)]), u32::MAX, QS_ALLINPUT, MWMO_INPUTAVAILABLE,
                         );
+                        wait.waiting.store(false, Ordering::Release);
                         // A queued fallback can leave a stale handle wake. Only a
                         // pending tick for this live window permits dispatch.
                         if result == WAIT_OBJECT_0 && wait.take() {
@@ -778,7 +795,7 @@ impl Platform for WindowsPlatform {
                     // RustBar: a signal can arrive while a foreground task is
                     // already queued. Claim that same tick before the batch.
                     // Never hold the window list across a reentrant dispatch.
-                    let direct = if event_clock {
+                    let direct = if !queue_only {
                         let windows = self.raw_window_handles.read();
                         match windows.as_slice() {
                             [w] if w.clock_wait.as_ref().is_some_and(|wait| wait.take()) => Some(w.as_raw()),
@@ -804,7 +821,7 @@ impl Platform for WindowsPlatform {
                         #[cfg(feature = "test-support")]
                         crate::frame_probe::record("promoted");
                         self.deliver_tick(&tick);
-                    } else if !event_clock {
+                    } else if !ClockWait::enabled() {
                         // RustBar: posting can still be in flight. PeekMessage may
                         // reenter the UI, so reacquire a current handle afterwards.
                         // The normal handler consumes the pending flag exactly once.
@@ -998,7 +1015,7 @@ impl Platform for WindowsPlatform {
         let window = WindowsWindow::new(handle, options, self.generate_creation_info()?)?;
         let handle = window.get_raw_handle();
         self.raw_window_handles.write().push(TrackedWindow {
-            clock_wait: ClockWait::enabled().then(ClockWait::new).flatten(),
+            clock_wait: (!ClockWait::queue_only()).then(ClockWait::new).flatten(),
             handle: handle.into(),
             frame_signal: window.state.frame_signal.clone(),
             frame_pending: window.state.frame_pending.clone(),
@@ -2337,6 +2354,20 @@ mod clock_wait_tests {
     use super::ClockWait;
     use std::sync::{Arc, Barrier};
     use windows::Win32::{Foundation::{HANDLE, WAIT_OBJECT_0, WAIT_TIMEOUT}, System::Threading::WaitForSingleObject};
+
+    #[test]
+    fn adaptive_offer_only_during_wait() {
+        let w = ClockWait::new().unwrap();
+        assert!(!w.accepts(false));
+        assert!(w.accepts(true));
+        w.waiting.store(true, std::sync::atomic::Ordering::Release);
+        assert!(w.accepts(false));
+        assert!(w.signal());
+        w.waiting.store(false, std::sync::atomic::Ordering::Release);
+        assert!(!w.accepts(false));
+        assert!(w.take());
+        assert!(!w.take());
+    }
 
     #[test]
     fn early_signal_and_stale_handle() {
