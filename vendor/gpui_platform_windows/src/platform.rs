@@ -39,11 +39,11 @@ use crate::*;
 use gpui::*;
 use windows::Win32::Graphics::Gdi::{RDW_INVALIDATE, RedrawWindow};
 
-// RustBar: offer a direct wake only while the UI is in its outer wait.
-// A queued or nested message loop always retains the standard clock path.
+// A single pending compositor tick survives the gap between rendering and
+// entering the next UI wait. The auto-reset handle is only a wake hint.
 struct ClockWait {
     handle: isize,
-    state: std::sync::atomic::AtomicU8,
+    ready: AtomicBool,
 }
 
 impl ClockWait {
@@ -54,45 +54,27 @@ impl ClockWait {
         *OPT_IN
     }
 
-    const IDLE: u8 = 0;
-    const WAITING: u8 = 1;
-    const SIGNALED: u8 = 2;
-
     fn new() -> Option<Arc<Self>> {
         let handle = unsafe {
             windows::Win32::System::Threading::CreateEventW(None, false, false, None)
         }.ok()?;
         Some(Arc::new(Self {
             handle: handle.0 as isize,
-            state: std::sync::atomic::AtomicU8::new(Self::IDLE),
+            ready: AtomicBool::new(false),
         }))
     }
 
-    fn arm(&self) {
-        self.state.store(Self::WAITING, Ordering::Release);
-    }
-
-    fn claim(&self) -> bool {
-        self.state.swap(Self::IDLE, Ordering::AcqRel) == Self::SIGNALED
-    }
-
-    // Only the clock producer may reclaim an unconsumed signal. An atomic
-    // exchange gives either the UI or the queued fallback ownership, never both.
-    fn reclaim(&self) -> bool {
-        self.state.compare_exchange(
-            Self::SIGNALED, Self::IDLE, Ordering::AcqRel, Ordering::Acquire,
-        ).is_ok()
+    // Only one of the UI consumer and the next tick's fallback can win.
+    fn take(&self) -> bool {
+        self.ready.swap(false, Ordering::AcqRel)
     }
 
     fn signal(&self) -> bool {
-        if self.state.compare_exchange(
-            Self::WAITING, Self::SIGNALED, Ordering::AcqRel, Ordering::Acquire,
-        ).is_err() {
-            return false;
-        }
+        self.ready.store(true, Ordering::Release);
         // The Arc keeps this private auto-reset event alive throughout the call.
+        // On failure post to the queue unless the UI already consumed the tick.
         unsafe { windows::Win32::System::Threading::SetEvent(HANDLE(self.handle as _)) }.is_ok()
-            || !self.reclaim()
+            || !self.take()
     }
 }
 
@@ -559,7 +541,8 @@ impl WindowsPlatform {
                     let now = std::time::Instant::now();
                     let refresh = last_visibility.is_none_or(|last| now.duration_since(last) >= std::time::Duration::from_millis(32));
                     if refresh { last_visibility = Some(now); }
-                    for hwnd in all_windows.read().iter() {
+                    let windows = all_windows.read();
+                    for hwnd in windows.iter() {
                         let presentable = if refresh || !hwnd.presentable.load(Ordering::Relaxed) {
                             is_window_presentable(hwnd.as_raw())
                         } else {
@@ -590,14 +573,14 @@ impl WindowsPlatform {
                         if presentable {
                             let pending = hwnd.frame_pending.swap(true, Ordering::AcqRel);
                             if pending {
-                                if !hwnd.clock_wait.as_ref().is_some_and(|wait| wait.reclaim()) {
+                                if !hwnd.clock_wait.as_ref().is_some_and(|wait| wait.take()) {
                                     #[cfg(feature = "test-support")]
                                     crate::frame_probe::record("merged");
                                     continue;
                                 }
                                 #[cfg(feature = "test-support")]
                                 crate::frame_probe::record("fallback");
-                            } else if let Some(wait) = &hwnd.clock_wait {
+                            } else if let Some(wait) = hwnd.clock_wait.as_ref().filter(|_| windows.len() == 1) {
                                 #[cfg(feature = "test-support")]
                                 crate::frame_probe::record("offer");
                                 if wait.signal() {
@@ -745,13 +728,12 @@ impl Platform for WindowsPlatform {
                         }
                     };
                     if let Some((hwnd, wait)) = single {
-                        wait.arm();
                         let result = MsgWaitForMultipleObjectsEx(
                             Some(&[HANDLE(wait.handle as _)]), u32::MAX, QS_ALLINPUT, MWMO_INPUTAVAILABLE,
                         );
-                        // An input message can race SetEvent. Claim the real tick
-                        // once even if the message signaled the wait first.
-                        if wait.claim() {
+                        // A queued fallback can leave a stale handle wake. Only a
+                        // pending tick for this live window permits dispatch.
+                        if result == WAIT_OBJECT_0 && wait.take() {
                             msg = MSG {
                                 hwnd,
                                 message: WM_GPUI_CLOCK_TICK,
@@ -2294,21 +2276,48 @@ mod tests {
 #[cfg(test)]
 mod clock_wait_tests {
     use super::ClockWait;
+    use std::sync::{Arc, Barrier};
+    use windows::Win32::{Foundation::{HANDLE, WAIT_OBJECT_0, WAIT_TIMEOUT}, System::Threading::WaitForSingleObject};
+
     #[test]
-    fn one_owner_and_queue_fallback() {
+    fn early_signal_and_stale_handle() {
         let w = ClockWait::new().unwrap();
-        assert!(!w.signal());
-        w.arm();
-        assert!(!w.claim());
-        assert!(!w.signal());
-        w.arm();
+        let poll = || unsafe { WaitForSingleObject(HANDLE(w.handle as _), 0) };
+        assert_eq!(poll(), WAIT_TIMEOUT);
         assert!(w.signal());
-        assert!(w.claim());
-        assert!(!w.reclaim());
-        w.arm();
+        assert_eq!(poll(), WAIT_OBJECT_0);
+        assert!(w.take());
+        assert!(!w.take());
         assert!(w.signal());
-        assert!(w.reclaim());
-        assert!(!w.claim());
-        assert!(!w.reclaim());
+        assert!(w.take()); // queued fallback wins before the UI waits
+        assert_eq!(poll(), WAIT_OBJECT_0);
+        assert!(!w.take());
+        assert_eq!(poll(), WAIT_TIMEOUT);
+    }
+
+    #[test]
+    fn concurrent_fallback_has_exactly_one_owner() {
+        let w = ClockWait::new().unwrap();
+        let barrier = Arc::new(Barrier::new(3));
+        let workers = [0, 1].map(|_| {
+            let w = w.clone();
+            let b = barrier.clone();
+            std::thread::spawn(move || {
+                let mut claimed = Vec::new();
+                for _ in 0..2048 {
+                    b.wait();
+                    claimed.push(w.take());
+                    b.wait();
+                }
+                claimed
+            })
+        });
+        for _ in 0..2048 {
+            assert!(w.signal());
+            barrier.wait();
+            barrier.wait();
+        }
+        let [a,b] = workers.map(|worker| worker.join().unwrap());
+        assert!(a.into_iter().zip(b).all(|(x,y)| x != y));
     }
 }

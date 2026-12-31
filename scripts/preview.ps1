@@ -139,6 +139,10 @@ try {
                 $agents=Get-Item 'target/live3-preview.png'
                 if($agents.LastWriteTimeUtc -lt $since){throw 'Stale agent preview'}
                 Copy-Item $agents.FullName "$dest/island-agents.png" -Force
+                $meter=Get-Item 'target/frame-meter-preview.png'
+                if($meter.LastWriteTimeUtc -lt $since){throw 'Stale timing preview'}
+                if((Get-FileHash $meter.FullName).Hash -eq (Get-FileHash 'target/live6-preview.png').Hash){throw 'Meter and system panels were identical'}
+                Copy-Item $meter.FullName "$dest/frame-meter.png" -Force
                 $system=Get-Item 'target/live6-preview.png'
                 if($system.LastWriteTimeUtc -lt $since){throw 'Stale telemetry preview'}
                 Copy-Item $system.FullName "$dest/island-system.png" -Force

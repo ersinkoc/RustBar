@@ -269,6 +269,72 @@ pub fn watch(cx: &mut gpui::Context<crate::Bar>) {
     .detach()
 }
 #[test]
+fn privacy_indicators_follow_independent_inputs() {
+    for mic in [None, Some(false), Some(true)] {
+        for camera in [None, Some(false), Some(true)] {
+            let state = Signals {
+                sampled: true,
+                mic,
+                camera,
+                ..Default::default()
+            };
+            assert_eq!(
+                state.privacy(),
+                [mic, camera].into_iter().flatten().any(|v| v)
+            );
+        }
+    }
+    let changes = [
+        (false, false),
+        (true, false),
+        (true, true),
+        (false, true),
+        (false, false),
+    ];
+    assert_eq!(
+        changes.map(|(mic, camera)| Signals {
+            sampled: true,
+            mic: Some(mic),
+            camera: Some(camera),
+            ..Default::default()
+        }
+        .privacy()),
+        [false, true, true, true, false]
+    );
+}
+
+#[test]
+fn bluetooth_recovery_does_not_duplicate_transitions() {
+    let mut previous = Signals::default();
+    let mut notices = Vec::new();
+    for (i, (connected, ble)) in [
+        (1, Some(2)),
+        (1, Some(2)),
+        (1, None),
+        (1, Some(2)),
+        (0, Some(1)),
+        (0, Some(1)),
+        (1, Some(2)),
+        (1, Some(2)),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let next = Signals {
+            connected,
+            ble,
+            sampled: true,
+            ..Default::default()
+        };
+        if next.bluetooth_changed(previous) {
+            notices.push(i)
+        }
+        previous = next;
+    }
+    assert_eq!(notices, [4, 6]);
+}
+
+#[test]
 fn connection_transitions() {
     let sample = |connected, ble| Signals {
         sampled: true,

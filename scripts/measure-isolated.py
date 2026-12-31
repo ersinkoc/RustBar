@@ -22,7 +22,7 @@ class Process(win.Structure):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--mode", choices=["visible", "hidden", "motion", "all", "portable", "displays", "missing-display", "transparency", "history", "meetings"], default="all")
+    parser.add_argument("--mode", choices=["visible", "hidden", "motion", "all", "portable", "displays", "missing-display", "meter", "transparency", "history", "meetings"], default="all")
     parser.add_argument("--reuse", action="store_true", help="Use target/rustbar-bench.exe")
     args = parser.parse_args()
     os.environ['RUSTBAR_PRIVATE_BENCH'] = '1'
@@ -48,7 +48,7 @@ def main():
             task = "./packaging/test-meeting.ps1 -Pair"
         elif args.mode == "missing-display":
             task = "./scripts/test-displays.ps1 -MissingDisplay"
-        elif args.mode in ("portable", "displays", "transparency", "history"):
+        elif args.mode in ("meter", "portable", "displays", "transparency", "history"):
             task = f"./scripts/test-{args.mode}.ps1"
         else:
             task = f"./scripts/measure.ps1 -Mode {args.mode}{reuse}"

@@ -628,5 +628,11 @@
   "Public key fingerprint": "Public key fingerprint",
   "Publisher key · SHA-256": "Publisher key · SHA-256",
   "Downloaded file · SHA-256": "Downloaded file · SHA-256",
-  "The catalog signature and file hash match. Review permissions before installing.": "The catalog signature and file hash match. Review permissions before installing."
+  "The catalog signature and file hash match. Review permissions before installing.": "The catalog signature and file hash match. Review permissions before installing.",
+  "Recording": "Recording",
+  "Result": "Result",
+  "Frame timing": "Frame timing",
+  "Callbacks / s": "Callbacks / s",
+  "Frame intervals": "Frame intervals",
+  "intervals": "intervals"
 }

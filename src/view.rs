@@ -14,6 +14,7 @@ mod live;
 mod meeting;
 mod motion;
 mod overview;
+mod pacing;
 mod pocket;
 mod prism;
 mod proof;
@@ -1672,6 +1673,7 @@ impl Render for Bar {
         let width = crate::perf::dashboard_scale().map_or(width, |s| 1360. - s * 320.);
         let enabled = self.prefs.motion && !self.tools.tucked && !matches!(self.tab, 11 | 12);
         let now = Instant::now();
+        self.schedule_meter(window, cx);
         let visual = self
             .tools
             .motion_clock

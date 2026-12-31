@@ -256,6 +256,37 @@ impl Bar {
         }
         let tabs = tabs
             .child(div().flex_1())
+            .when(wide && page == Activity::System, |r| {
+                r.child(
+                    button("frame-meter")
+                        .h(px(27.))
+                        .rounded_full()
+                        .px(px(11.))
+                        .gap(px(6.))
+                        .bg(rgba(if self.tools.island.meter.is_some() {
+                            0x73efd43d
+                        } else {
+                            0x73efd425
+                        }))
+                        .child(
+                            glyph(if self.tools.island.meter.is_some() {
+                                "\u{e76b}"
+                            } else {
+                                "\u{e9d9}"
+                            })
+                            .text_color(rgb(ink)),
+                        )
+                        .child(bold(self.tr("Frame timing"), 12., ink))
+                        .on_click(cx.listener(|s, _, _, cx| {
+                            let island = &mut s.tools.island;
+                            island.transient = None;
+                            if island.meter.take().is_none() {
+                                island.meter = Some(crate::frame_meter::Meter::on_display(s.id));
+                            }
+                            cx.notify()
+                        })),
+                )
+            })
             .when(page == Activity::Live && count > 0, |r| {
                 r.child(
                     row()
@@ -572,6 +603,11 @@ impl Bar {
                                 cx.notify()
                             })),
                     );
+            }
+            Activity::System if self.tools.island.meter.is_some() => {
+                if let Some(m) = self.tools.island.meter.as_ref() {
+                    body = body.child(self.pacing_panel(m, cx));
+                }
             }
             Activity::System => {
                 for (key, n, h, c, icon) in [

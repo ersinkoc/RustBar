@@ -14,6 +14,7 @@ try {
     $files = @('install.ps1','ROADMAP.md','scripts/roadmap.ps1','rustbar.exe','README.md','PLUGINS.md','TRAY.md','client/registration.rs','examples/handoff.rs','examples/handoff.exe','examples/direct_client.rs','examples/direct_client.exe','examples/system-drive.ps1','examples/load-meter.wat','examples/catalog.json','examples/publisher.hex','examples/headroom.wat','examples/peak-load.wat','examples/services/github-status.json','examples/services/rust.json')
     $files += @('examples/themes.json','sdk/Cargo.toml','sdk/Cargo.lock','sdk/src/lib.rs','sdk/starter/Cargo.toml','sdk/starter/src/lib.rs','sdk/README.md','sdk/build.ps1','sdk/new.ps1','sdk/pulse.wasm')
     $files += @('docs/PERFORMANCE.md','scripts/report.py')
+    $files += @('docs/PACING-CLOCK.md','scripts/pacing-clock-report.py','docs/benchmarks/pacing-0.3.22/runs.json.gz','docs/screenshots/frame-meter.png','examples/frame-sample.json')
     $files += @('docs/WAKE.md','scripts/wake-report.py','docs/benchmarks/wake-0.3.21/runs.json.gz','docs/screenshots/publisher-proof.png')
     $files += @('docs/HANDOFF.md','scripts/handoff-report.py','docs/benchmarks/handoff-0.3.20/runs.json.gz','docs/screenshots/usage.png','examples/usage.json')
     $files += @('docs/GROUPS.md','scripts/groups-report.py','docs/benchmarks/groups-0.3.19/runs.json.gz')

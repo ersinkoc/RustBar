@@ -9,6 +9,7 @@ mod docker;
 mod downloads;
 mod dynamics;
 mod extensions;
+mod frame_meter;
 mod groups;
 mod i18n;
 mod launcher;
@@ -583,13 +584,18 @@ impl Bar {
         }
         #[cfg(feature = "visual-tests")]
         perf::start(window, cx);
-        let initial_activity = std::env::args().find_map(|arg| match arg.as_str() {
-            "--island-downloads" => Some(dynamics::Activity::Downloads),
-            "--island-agents" => Some(dynamics::Activity::Agents),
-            "--island-power" => Some(dynamics::Activity::Power),
-            "--meeting" | "--island-wide" | "--island-live" => Some(dynamics::Activity::Live),
-            _ => None,
-        });
+        let frame_timing = std::env::args().any(|a| a == "--frame-timing");
+        let initial_activity = if frame_timing {
+            Some(dynamics::Activity::System)
+        } else {
+            std::env::args().find_map(|arg| match arg.as_str() {
+                "--island-downloads" => Some(dynamics::Activity::Downloads),
+                "--island-agents" => Some(dynamics::Activity::Agents),
+                "--island-power" => Some(dynamics::Activity::Power),
+                "--meeting" | "--island-wide" | "--island-live" => Some(dynamics::Activity::Live),
+                _ => None,
+            })
+        };
         if !expanded && (initial_activity.is_some() || std::env::args().any(|a| a == "--island")) {
             cx.spawn(async move |this, cx| {
                 cx.background_executor()
@@ -600,12 +606,17 @@ impl Bar {
                         if !s.expanded && s.tools.island.page.is_none() {
                             if let Some(page) = initial_activity {
                                 let meeting = std::env::args().any(|a| a == "--meeting");
-                                let wide =
-                                    meeting || std::env::args().any(|a| a == "--island-wide");
+                                let wide = frame_timing
+                                    || meeting
+                                    || std::env::args().any(|a| a == "--island-wide");
                                 if meeting {
                                     s.tools.island.pane = 3;
                                 }
                                 s.open_activity(page, wide);
+                                if frame_timing {
+                                    s.tools.island.meter =
+                                        Some(crate::frame_meter::Meter::on_display(s.id));
+                                }
                             } else {
                                 s.toggle_island();
                             }
@@ -948,6 +959,9 @@ impl Bar {
                             let position =
                                 3. - 3. * (frame as f32 * std::f32::consts::TAU / 120.).cos();
                             let slot = position.round() as usize;
+                            if live && (323..335).contains(&frame) {
+                                s.tools.island.meter = Some(crate::frame_meter::Meter::sample());
+                            }
                             s.tools.lens.point(slot, position - slot as f32);
                             cx.notify();
                             let mut pixels = w.render_to_image().expect("Render island");
@@ -965,6 +979,9 @@ impl Bar {
                                 pixels
                                     .save(format!("target/live{}-preview.png", frame / 48))
                                     .unwrap()
+                            }
+                            if live && frame == 331 {
+                                pixels.save("target/frame-meter-preview.png").unwrap();
                             }
                             if frame == 28 && live {
                                 pixels.save("target/live-preview.png").unwrap()

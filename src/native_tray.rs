@@ -381,9 +381,12 @@ pub struct Host {
 impl Host {
     pub fn start() -> Option<Self> {
         #[cfg(feature = "visual-tests")]
-        let endpoint = if std::env::args()
-            .any(|arg| matches!(arg.as_str(), "--bench-native" | "--visual-test"))
-        {
+        let endpoint = if std::env::args().any(|arg| {
+            matches!(
+                arg.as_str(),
+                "--bench-native" | "--bench-meter" | "--visual-test"
+            )
+        }) {
             w!("RustBarPreviewNotificationHost")
         } else {
             PRIVATE

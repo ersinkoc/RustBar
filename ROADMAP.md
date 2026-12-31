@@ -1,25 +1,25 @@
 # RustBar roadmap
 
-This checklist tracks the Windows 11 desktop experience in the shared working tree. The baseline is **0.3.21**. See [release automation](docs/RELEASING.md) and the [English screenshots](README.md). Publication of a catalog does not establish that the matching application build has shipped.
+This checklist tracks the Windows 11 desktop experience in the shared working tree. The baseline is **0.3.22**. See [release automation](docs/RELEASING.md) and the [English screenshots](README.md). Publication of a catalog does not establish that the matching application build has shipped.
 
 ## Progress
 
 <!-- progress:start -->
-**126 completed · 16 open · 142 tracked**
+**130 completed · 16 open · 146 tracked**
 
 | Area | Done | Next | Verify | Blocked | Later | Research | Open |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| [Dock and motion](#dock-and-motion) | 38 | 1 | 0 | 0 | 0 | 0 | 1 |
+| [Dock and motion](#dock-and-motion) | 40 | 1 | 0 | 0 | 0 | 0 | 1 |
 | [Windows and virtual desktops](#windows-and-virtual-desktops) | 15 | 0 | 1 | 1 | 0 | 0 | 2 |
 | [System tray](#system-tray) | 9 | 0 | 2 | 0 | 0 | 1 | 3 |
-| [Activity Island and devices](#activity-island-and-devices) | 9 | 0 | 1 | 2 | 0 | 0 | 3 |
+| [Activity Island and devices](#activity-island-and-devices) | 11 | 0 | 1 | 2 | 0 | 0 | 3 |
 | [Meetings](#meetings) | 6 | 0 | 0 | 3 | 0 | 0 | 3 |
 | [Notification center](#notification-center) | 8 | 0 | 0 | 2 | 0 | 0 | 2 |
 | [Boards and daily tools](#boards-and-daily-tools) | 7 | 0 | 0 | 0 | 0 | 0 | 0 |
 | [Extensions and themes](#extensions-and-themes) | 14 | 0 | 0 | 0 | 0 | 0 | 0 |
 | [Developer tools and agents](#developer-tools-and-agents) | 9 | 0 | 0 | 0 | 0 | 0 | 0 |
 | [Reliability and distribution](#reliability-and-distribution) | 11 | 0 | 0 | 1 | 1 | 0 | 2 |
-| **Total** | 126 | 1 | 4 | 9 | 1 | 1 | 16 |
+| **Total** | 130 | 1 | 4 | 9 | 1 | 1 | 16 |
 <!-- progress:end -->
 
 The table counts individual outcomes. A hardware check and a new installer each count once, so the totals measure scope rather than hours or release readiness. The proposed order below carries no deadline or version commitment.
@@ -54,7 +54,9 @@ The table counts individual outcomes. A hardware check and a new installer each 
 - [x] **VIS-10** Reuse the native Island surface during expansion, batch decorative paths and verify the click-through area at five DPI scales. See the [before/after trace](docs/ISLAND.md) and `desktop::island_region`.
 - [x] **VIS-11** Preserve transparent gaps in Island screenshots and recordings. The [English animation](docs/screenshots/island-motion.webp) passed pixel checks on 192 frames. The native region and PNG probes cover the exterior and dock gaps.
 - [x] **VIS-12** Separate worker wake delay, foreground dispatch and draw time. Move display enumeration to the background, reuse tray counts and share Island textures. The [60 Hz control](docs/TIMING.md) completed 1,440 scheduled draws with no misses.
-- [ ] **VIS-13** @Next Verify every frame at 120 Hz. The default 0.3.21 path had 35 late intervals in 2,868 callbacks versus 21 in 2,874 for 0.3.20. The marked runs missed 11 and 12 IDs respectively. The earlier 292.99 ms stall did not recur. Keep the event path optional until it wins repeatably. See the [wake report](docs/WAKE.md).
+- [ ] **VIS-13** @Next Verify every frame at 120 Hz. The default 0.3.22 path recorded eight long intervals in 2,878 callbacks and four unobserved IDs in its separate marked run. All eight intervals ended in the original scheduler band. The event option recorded 22 late intervals and nine unobserved IDs. Compare on another machine and keep the standard queue as the default. See [measurements](docs/PACING-CLOCK.md).
+- [x] **VIS-40** Retain a compositor tick arriving before the UI waits. Test stale wakes, queued fallback and 2,048 concurrent ownership races. Compare both clock paths and preserve the original threshold.
+- [x] **VIS-41** Replayed all 35 late intervals and all 11 unobserved IDs from the 0.3.21 shipping comparison. Recorded return, wake, post, dequeue, paint and adjacent desktop timing.
 - [x] **VIS-38** Correlated a 120 Hz native pass with Windows thread scheduling, measured post completion and replaced the benchmark's shared trace lock. Replayed all 40 missing IDs from the final 0.3.20 comparisons against paint and adjacent desktop samples.
 - [x] **VIS-39** Added an opt-in single-window event wake with a queued fallback after one unclaimed tick. Tested signal ownership, reversed run order and shipping defaults. Kept the standard message loop as default.
 - [x] **VIS-36** Traced both sides of the nine archived callback delays and compared the three missing 0.3.19 markers to adjacent paints and output timestamps. Tested restricted CPU placement and discarded it after regressions.
@@ -131,6 +133,8 @@ The table counts individual outcomes. A hardware check and a new installer each 
 - [ ] **ISL-09** @Blocked Observe a real accessory disconnect and reconnect using `signals::bluetooth_watch`. A spare device is needed. The last 120-second observation saw no physical transition.
 - [ ] **ISL-10** @Blocked Verify charging, unplugging and low-power visuals on a battery-powered PC. Compare against Windows and check for duplicate alerts.
 - [ ] **ISL-11** @Verify Compare privacy indicators with a user-controlled camera or microphone session. Record delay and missing indications without capturing media.
+- [x] **ISL-14** Tested simultaneous and unavailable camera and microphone states, plus paired Bluetooth disconnect and reconnect samples and missing BLE reads. These automated fixtures do not access capture devices. ISL-09 and ISL-11 remain open for hardware checks.
+- [x] **ISL-13** Added the on-demand [Frame timing panel](README.md#frame-timing). Verified the 12-second stop, display-rate detection, rate overrides and the English preview using archived callbacks.
 - [x] **ISL-12** Added separate [file operation cards](docs/screenshots/island-files.png) with foreground selection and stable identities across reordering. Tested early removal and independent completion with two off-screen progress windows and simulated foreground changes. A real Windows Shell copy reached 100% and all 4,096 files (128 MiB) passed digest verification. Disappearance alone cannot distinguish cancellation from completion. Grouped windows without independent range controls expose only aggregate progress.
 
 ### Meetings

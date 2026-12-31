@@ -118,7 +118,7 @@ On displays with at least 850 logical pixels of dock space, RustBar uses three r
 
 On displays with enough vertical space, the floating dock reserves a 424 logical pixel surface for the Island so the first expansion can reuse the same window. In floating mode, Windows clips the area outside the Island and the gaps between the three dock sections. Clicks in those gaps reach the desktop or window behind RustBar. The panel and controls keep their own colors. The English PNG previews and animated WebP preserve the transparent areas, so a viewer's background can show through.
 
-RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. The initial 0.3.7 run had 17 intervals longer than 12.5 ms in 12 seconds. See the [0.3.21 wake measurements](docs/WAKE.md) for newer results. These measurements track callbacks, not GPU presentation.
+RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. The initial 0.3.7 run had 17 intervals longer than 12.5 ms in 12 seconds. See the [0.3.22 frame timing](docs/PACING-CLOCK.md) for newer results. These measurements track callbacks, not GPU presentation.
 
 The compact view and expanded deck share a window surface. Only the visible panel and dock receive clicks. Drag the grip to resize. Power and download progress use segmented meters, with an independent animation for charging. Turn off **Motion** to keep the readouts without the moving highlights. See the [0.3.4 timing comparison](docs/ISLAND.md).
 
@@ -293,9 +293,15 @@ Choose **Developer → Docker** or launch with `rustbar.exe --docker`. The top c
 
 Select **Developer → Worktrees** or start `rustbar.exe --worktrees`. Each row shows the branch or detached commit, full directory and any lock. **Open PowerShell** starts a local terminal in that folder, keeping the dashboard project unchanged. RustBar reads `git worktree list --porcelain -z` without checking out branches or modifying files. Refresh after adding or removing a worktree. Prunable entries have no launch button.
 
-## Experimental frame wake
+## Frame timing
 
-Start `rustbar.exe --event-clock` to try the single-window event path. It signals the waiting UI thread on a compositor tick and uses the message queue if the UI has not consumed that signal by the following tick. It does not change Windows priorities or processor affinity. Restart without the flag to use the standard message loop. The trial did not consistently reduce long intervals, so the default remains unchanged.
+![Wide Island showing recorded 120 Hz callback intervals](docs/screenshots/frame-meter.png)
+
+Open the wide Island, choose **System → Frame timing** or launch `rustbar.exe --frame-timing`. The 12-second sample starts on the first frame callback. Each of the 96 columns represents the longest callback interval ending in that 125 ms window. Coral marks intervals over one and a half target periods. The target starts at the reported display rate, with a 60 Hz fallback. Common fractional rates reported as 59, 119, 143 or 239 use the next integer. Select the rate to cycle through 60, 90, 120, 144, 165 and 240 Hz and restart sampling. This only changes the comparison threshold. Windows display settings stay unchanged.
+
+The measurement requests callbacks while it runs, then stops. Switching pages, collapsing or closing the Island clears it. Results stay in memory. The graph measures callback timing including its own rendering cost. It cannot certify physical frame delivery. The screenshot replays the [first archived 0.3.21 native pass](docs/WAKE.md).
+
+The optional `--event-clock` path holds an early signal for the UI thread, including signals arriving while the previous frame renders. The next tick transfers an unconsumed signal back to the standard queue. Multiple windows continue to use queued clock messages. Omit the flag for the standard path. See the [paired measurements](docs/PACING-CLOCK.md).
 
 ## Publisher verification
 

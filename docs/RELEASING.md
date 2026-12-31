@@ -143,3 +143,7 @@ Run `./scripts/preview.ps1 -Usage` for the synthetic report, then `./scripts/pre
 Run `python -X utf8 scripts/wake-report.py` from the repository root to verify the recorded comparisons and the 40 earlier missing markers. Raw Windows traces and the local threads.txt file are excluded from the archive. Run `cargo test --locked --release -p gpui_platform_windows --lib -- clock_wait_tests vsync::tests` for message handoff and timing checks. Run `./scripts/preview.ps1 -Store` to capture both the widget and fingerprint views from the signed bundled catalog. The publisher tests exercise unknown and revoked keys, cross-publisher rejection and revision boundaries.
 
 Use `./scripts/check-refresh.ps1 -Binary target/rustbar-visual.exe -EventClock` to opt in on a prepared 4K 120 Hz secondary. Repeat without the switch for the default and with `-ObserveOutput` for the separate marked test. Compare multiple runs in both orders. The script does not change display settings.
+
+## Frame timing panel
+
+Build a visual fixture with `./scripts/preview.ps1 -Island`. Verify both clock paths with `python scripts/measure-isolated.py --mode meter`. This opens each meter on a private desktop and verifies that the count stops changing after the timed sample. The English preview replays the callback timestamps in examples/frame-sample.json. Replay the separate native and marked comparisons with `python -X utf8 scripts/pacing-clock-report.py`. The event ownership stress test is part of the Windows platform clock tests.

@@ -628,5 +628,11 @@
   "Public key fingerprint": "Açık anahtar parmak izi",
   "Publisher key · SHA-256": "Yayıncı anahtarı · SHA-256",
   "Downloaded file · SHA-256": "İndirilen dosya · SHA-256",
-  "The catalog signature and file hash match. Review permissions before installing.": "Katalog imzası ve dosya özeti eşleşiyor. Kurmadan önce izinleri inceleyin."
+  "The catalog signature and file hash match. Review permissions before installing.": "Katalog imzası ve dosya özeti eşleşiyor. Kurmadan önce izinleri inceleyin.",
+  "Recording": "Kaydediliyor",
+  "Result": "Sonuç",
+  "Frame timing": "Kare süreleri",
+  "Callbacks / s": "Çağrı / sn",
+  "Frame intervals": "Kare aralıkları",
+  "intervals": "aralık"
 }

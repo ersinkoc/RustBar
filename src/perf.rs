@@ -180,6 +180,39 @@ impl NativeRun {
     }
 }
 pub fn start(window: &mut Window, cx: &mut Context<Bar>) {
+    if std::env::args().any(|a| a == "--bench-meter") {
+        cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(Duration::from_secs(16))
+                .await;
+            let count = this
+                .update(cx, |bar, _| {
+                    let m = bar.tools.island.meter.as_ref().expect("Missing meter");
+                    assert!(m.finished && !m.pending && m.count() > 0 && m.p95 <= m.peak);
+                    eprintln!(
+                        "Meter intervals={} late={} peak_ns={} p95_ns={} hz={}",
+                        m.count(),
+                        m.late,
+                        m.peak,
+                        m.p95,
+                        m.hz
+                    );
+                    m.count()
+                })
+                .unwrap();
+            cx.background_executor().timer(Duration::from_secs(1)).await;
+            this.update(cx, |bar, _| {
+                let m = bar.tools.island.meter.as_ref().unwrap();
+                assert_eq!(m.count(), count);
+                assert!(!m.pending);
+                eprintln!("Completed meter stopped sampling");
+            })
+            .unwrap();
+            cx.update(|app| app.quit());
+        })
+        .detach();
+        return;
+    }
     if std::env::args().any(|a| a == "--bench-reentry") {
         use crate::BarTick;
         cx.spawn(async move |this, cx| {
