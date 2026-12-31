@@ -658,5 +658,22 @@
   "Copy": "Copy",
   "Dock ticker": "Dock ticker",
   "Ticker on": "Ticker on",
-  "Read notifications to enable the ticker": "Read notifications to enable the ticker"
+  "Read notifications to enable the ticker": "Read notifications to enable the ticker",
+  "Quotas": "Quotas",
+  "Sessions": "Sessions",
+  "Checking": "Checking",
+  "Stale": "Stale",
+  "Snapshot": "Snapshot",
+  "Left": "Left",
+  "Resets in": "Resets in",
+  "No quota data": "No quota data",
+  "Codex app server": "Codex app server",
+  "Claude status line": "Claude status line",
+  "Gemini quota export": "Gemini quota export",
+  "Session only": "Session only",
+  "Read file": "Read file",
+  "Disconnect": "Disconnect",
+  "Used": "Used",
+  "Age": "Age",
+  "Window": "Window"
 }

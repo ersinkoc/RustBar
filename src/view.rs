@@ -20,6 +20,7 @@ mod pacing;
 mod pocket;
 mod prism;
 mod proof;
+mod quota_panel;
 mod remove;
 mod runs;
 mod store;
@@ -358,6 +359,12 @@ impl Bar {
             } else {
                 0.
             };
+        let quota = if width >= 1040. {
+            self.tools.quota.strongest(crate::quota::now())
+        } else {
+            None
+        };
+        let reserve = reserve + if quota.is_some() { 152. } else { 0. };
         let update = self.tools.update.available.is_some();
         let reserve = reserve + if update { 40. } else { 0. };
         let limit = (((width - reserve - 45. - slots as f32 * 32.) / 46.) as usize).max(1);
@@ -647,6 +654,7 @@ impl Bar {
                         .on_click(cx.listener(|s, _, _, cx| s.navigate(3, cx))),
                 )
                 .when(update, |r| r.child(self.update_badge(cx)))
+                .when_some(quota, |r, (i, l)| r.child(self.quota_chip(i, l, cx)))
                 .child(apps);
             let end =
                 shell()
@@ -770,6 +778,7 @@ impl Bar {
             .when_some(feed, |r, data| {
                 r.child(self.dock_feed(data, feed_width, cx))
             })
+            .when_some(quota, |r, (i, l)| r.child(self.quota_chip(i, l, cx)))
             .child(apps)
             .child(self.dock_tray(slots, cx))
             .when(self.takeover.is_some(), |dock| {

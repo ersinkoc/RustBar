@@ -15,6 +15,7 @@ try {
     try {
         $required=@('install.ps1','rustbar.exe','README.md','ROADMAP.md','docs/PERFORMANCE.md','scripts/report.py','docs/benchmarks/motion/motion.csv','scripts/roadmap.ps1','examples/catalog.json','examples/themes.json','examples/publisher.hex','sdk/Cargo.lock','sdk/Cargo.toml','sdk/src/lib.rs','sdk/starter/src/lib.rs','sdk/starter/Cargo.toml','sdk/pulse.wasm','sdk/build.ps1')
         $catalog=(Get-Content examples/catalog.json -Raw|ConvertFrom-Json).payload|ConvertFrom-Json
+        $required += @('docs/QUOTA-TIMING.md','scripts/quota-timing.py','scripts/quota.ps1','scripts/test-quotas.ps1','docs/benchmarks/quota-0.3.25/runs.json.gz','docs/screenshots/island-quotas.png','docs/screenshots/quotas-stale.png','docs/screenshots/quotas-off.png')
         $required += @('docs/TICKER-TIMING.md','scripts/ticker-timing.py','docs/benchmarks/ticker-0.3.24/runs.json.gz','docs/screenshots/ticker.png','docs/screenshots/badges.png','docs/screenshots/feed-center.png','docs/screenshots/feed-bar.png')
         $required += @('docs/SHELF-TIMING.md','scripts/shelf-timing.py','docs/benchmarks/shelf-0.3.23/runs.json.gz','docs/screenshots/shelf.png','docs/screenshots/shelf-image.png','docs/screenshots/update-badge.png')
         $required += @('docs/PACING-CLOCK.md','scripts/pacing-clock-report.py','docs/benchmarks/pacing-0.3.22/runs.json.gz','docs/screenshots/frame-meter.png','examples/frame-sample.json')

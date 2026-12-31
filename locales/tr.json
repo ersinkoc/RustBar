@@ -658,5 +658,22 @@
   "Copy": "Kopyala",
   "Dock ticker": "Bildirim akışı",
   "Ticker on": "Akış açık",
-  "Read notifications to enable the ticker": "Akışı açmak için bildirimleri okuyun"
+  "Read notifications to enable the ticker": "Akışı açmak için bildirimleri okuyun",
+  "Quotas": "Kotalar",
+  "Sessions": "Oturumlar",
+  "Checking": "Kontrol ediliyor",
+  "Stale": "Güncel değil",
+  "Snapshot": "Anlık veri",
+  "Left": "Kalan",
+  "Resets in": "Sıfırlanma",
+  "No quota data": "Kota verisi yok",
+  "Codex app server": "Codex uygulama sunucusu",
+  "Claude status line": "Claude durum satırı",
+  "Gemini quota export": "Gemini kota aktarımı",
+  "Session only": "Bu oturum",
+  "Read file": "Dosyayı oku",
+  "Disconnect": "Bağlantıyı kes",
+  "Used": "Kullanılan",
+  "Age": "Veri yaşı",
+  "Window": "Dönem"
 }

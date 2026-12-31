@@ -1,6 +1,6 @@
 [package]
 name = "rustbar"
-version = "0.3.24"
+version = "0.3.25"
 edition = "2024"
 
 [dependencies]
@@ -21,6 +21,7 @@ sha2 = "0.11.3"
 p256 = { version = "0.14.0", default-features = false, features = ["ecdsa"] }
 winvd = "0.0.49"
 windows_vd = { version = "0.58", package = "windows", features = ["Win32_Foundation"] }
+time = { version = "0.3.55", features = ["parsing"] }
 
 [profile.dev]
 debug = 0

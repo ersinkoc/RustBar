@@ -16,3 +16,5 @@ In 0.3.15 one pending clock message can run before a foreground task batch. The 
 0.3.16 validates update regions on paint events before checking the draw guard. Compositor clock ticks and visibility notifications no longer consume independent paint invalidations.
 
 0.3.24 lets a single-window event signal run before one queued foreground batch under the same conditions as a queued tick. The UI atomically claims ownership against fallback, drops the window list lock before dispatch and ignores a subsequent stale wake. Input and quit keep their normal ordering.
+
+0.3.25 checks for one pending compositor tick when the standard single-window foreground batch cannot retrieve a clock message yet. After the filtered peek it rechecks the current window and pending bit under the window list lock. The dispatch occurs without that lock. The same atomic exchange gates both deliveries, so the later queued message has no work unless another signal has arrived. Multi-window and event dispatch retain their existing paths.

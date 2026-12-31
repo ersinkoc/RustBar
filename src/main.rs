@@ -27,6 +27,7 @@ mod packaged;
 mod perf;
 mod plugins;
 mod publisher;
+mod quota;
 mod removal;
 mod settings;
 mod shell;
@@ -404,6 +405,7 @@ impl Bar {
                             bar.tools.controls.refresh_power();
                         }
                         bar.tools.center.expire(Instant::now());
+                        bar.poll_quota(cx);
                         if !cfg!(feature = "visual-tests")
                             || !std::env::args().any(|a| a == "--visual-test")
                         {
@@ -598,7 +600,7 @@ impl Bar {
         } else {
             std::env::args().find_map(|arg| match arg.as_str() {
                 "--island-downloads" => Some(dynamics::Activity::Downloads),
-                "--island-agents" => Some(dynamics::Activity::Agents),
+                "--quotas" | "--island-agents" => Some(dynamics::Activity::Agents),
                 "--island-power" => Some(dynamics::Activity::Power),
                 "--meeting" | "--island-wide" | "--island-live" => Some(dynamics::Activity::Live),
                 _ => None,
@@ -614,13 +616,16 @@ impl Bar {
                         if !s.expanded && s.tools.island.page.is_none() {
                             if let Some(page) = initial_activity {
                                 let meeting = std::env::args().any(|a| a == "--meeting");
+                                let quotas = std::env::args().any(|a| a == "--quotas");
                                 let wide = frame_timing
+                                    || quotas
                                     || meeting
                                     || std::env::args().any(|a| a == "--island-wide");
                                 if meeting {
                                     s.tools.island.pane = 3;
                                 }
                                 s.open_activity(page, wide);
+                                s.tools.island.quotas = quotas;
                                 if frame_timing {
                                     s.tools.island.meter =
                                         Some(crate::frame_meter::Meter::on_display(s.id));
@@ -692,6 +697,19 @@ impl Bar {
                         s.workspace.store.items = items;
                         s.workspace.store.index = index;
                         s.workspace.store.connected = true;
+                        cx.notify()
+                    });
+                }
+                if std::env::args().any(|a| a == "--sample-quotas") {
+                    let _ = this.update_in(cx, |s, _, cx| {
+                        s.tools.quota = quota::sample();
+                        s.tools.island.quotas = true;
+                        if std::env::args().any(|a| a == "--sample-stale") {
+                            s.tools.quota.rows[0].as_mut().unwrap().at -= 1000;
+                            s.tools.quota.rows[1] = None;
+                            s.tools.quota.enabled[1] = false;
+                            s.tools.quota.failed[2] = true;
+                        }
                         cx.notify()
                     });
                 }
@@ -1294,6 +1312,8 @@ impl Bar {
                             .to_image()
                             .save(if s.takeover.is_some() {
                                 "target/taskbar-preview.png"
+                            } else if !s.expanded && s.tools.island.quotas {
+                                "target/quotas-preview.png"
                             } else if !s.expanded {
                                 "target/dock-preview.png"
                             } else if s.tab == 4 && s.workspace.import.is_some() {
@@ -2112,6 +2132,14 @@ fn main() {
         .and_then(|v| v.into_string().ok())
         .as_deref()
     {
+        Some("--quota-claude" | "--quota-gemini") => {
+            let i = if std::env::args_os().nth(1).unwrap() == "--quota-claude" {
+                1
+            } else {
+                2
+            };
+            std::process::exit(i32::from(!quota::receive(i)));
+        }
         Some("--finish-update" | "--restore-build") => {
             std::process::exit(i32::from(!update::worker(
                 std::env::args().nth(1).as_deref() == Some("--restore-build"),

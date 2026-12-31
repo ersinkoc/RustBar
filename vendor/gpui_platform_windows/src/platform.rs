@@ -788,6 +788,28 @@ impl Platform for WindowsPlatform {
                         #[cfg(feature = "test-support")]
                         crate::frame_probe::record("promoted");
                         DispatchMessageW(&tick);
+                    } else if !event_clock {
+                        // RustBar: posting can still be in flight. PeekMessage may
+                        // reenter the UI, so reacquire a current handle afterwards.
+                        // The normal handler consumes the pending flag exactly once.
+                        let pending = {
+                            let windows = self.raw_window_handles.read();
+                            match windows.as_slice() {
+                                [w] if w.frame_pending.load(Ordering::Acquire) => Some(w.as_raw()),
+                                _ => None,
+                            }
+                        };
+                        if let Some(hwnd) = pending {
+                            let early = MSG {
+                                hwnd,
+                                message: WM_GPUI_CLOCK_TICK,
+                                wParam: WPARAM(self.inner.validation_number),
+                                ..Default::default()
+                            };
+                            #[cfg(feature = "test-support")]
+                            crate::frame_probe::record("early");
+                            DispatchMessageW(&early);
+                        }
                     }
                 }
                 if msg.message == WM_GPUI_CLOCK_TICK {

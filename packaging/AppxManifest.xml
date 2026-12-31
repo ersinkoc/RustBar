@@ -4,7 +4,7 @@
  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
  IgnorableNamespaces="uap uap3 rescap">
- <Identity Name="RustBar.Desktop" Publisher="CN=RustBar" Version="0.3.24.0" ProcessorArchitecture="x64"/>
+ <Identity Name="RustBar.Desktop" Publisher="CN=RustBar" Version="0.3.25.0" ProcessorArchitecture="x64"/>
  <Properties><DisplayName>RustBar</DisplayName><PublisherDisplayName>RustBar</PublisherDisplayName><Logo>Assets\StoreLogo.png</Logo></Properties>
  <Dependencies><TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0" MaxVersionTested="10.0.26100.0"/></Dependencies>
  <Resources><Resource Language="en-US"/><Resource Language="tr-TR"/></Resources>

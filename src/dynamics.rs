@@ -239,6 +239,7 @@ impl Activity {
 }
 #[derive(Default)]
 pub struct Island {
+    pub quotas: bool,
     pub meter: Option<crate::frame_meter::Meter>,
     pub wide: bool,
     pub grip: Option<f32>,
@@ -255,6 +256,7 @@ pub struct Island {
 impl Island {
     pub fn resize(&mut self, wide: bool) {
         if !wide {
+            self.quotas = false;
             self.meter = None;
         }
         self.wide = wide;
@@ -272,6 +274,7 @@ impl Island {
     }
     pub fn select(&mut self, page: Activity) {
         self.meter = None;
+        self.quotas = false;
         self.page = Some(page);
         self.transient = None;
         self.notice = 0;

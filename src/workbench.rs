@@ -14,6 +14,7 @@ use std::{
 
 #[derive(Default)]
 pub struct Tools {
+    pub quota: crate::quota::Monitor,
     pub browser: crate::browser_tabs::Search,
     pub scenes: Vec<Arc<RenderImage>>,
     pub desks: crate::desks::Manager,

@@ -203,6 +203,7 @@ impl Bar {
             shade = super::motion::blend(color, BG, 0.46)
         }
         let wide = self.tools.island.wide;
+        let quotas = wide && page == Activity::Agents && self.tools.island.quotas;
         let count = self.live_count_island();
         let mut tabs = row().gap(px(5.)).h(px(32.)).flex_shrink_0();
         for p in Activity::ALL {
@@ -256,6 +257,32 @@ impl Bar {
         }
         let tabs = tabs
             .child(div().flex_1())
+            .when(page == Activity::Agents, |r| {
+                r.child(
+                    button("island-quotas")
+                        .rounded_full()
+                        .h(px(28.))
+                        .gap(px(5.))
+                        .px(px(8.))
+                        .bg(rgba(0x82eed32b))
+                        .child(glyph("\u{e9d9}").text_color(rgb(0x82eed3)))
+                        .when(wide, |r| {
+                            r.child(bold(
+                                self.tr(if quotas { "Sessions" } else { "Quotas" }),
+                                12.,
+                                TEXT,
+                            ))
+                        })
+                        .on_click(cx.listener(move |bar, _, _, cx| {
+                            if quotas {
+                                bar.tools.island.quotas = false;
+                                cx.notify()
+                            } else {
+                                bar.show_quota(cx)
+                            }
+                        })),
+                )
+            })
             .when(wide && page == Activity::System, |r| {
                 r.child(
                     button("frame-meter")
@@ -394,10 +421,12 @@ impl Bar {
                     })),
             );
         let mut body = row().relative().size_full().gap(px(15.));
-        if matches!(
-            page,
-            Activity::Downloads | Activity::Power | Activity::Agents | Activity::Focus
-        ) {
+        if !quotas
+            && matches!(
+                page,
+                Activity::Downloads | Activity::Power | Activity::Agents | Activity::Focus
+            )
+        {
             let index = match page {
                 Activity::Downloads => 2,
                 Activity::Power => 3,
@@ -413,6 +442,7 @@ impl Bar {
         }
         match page {
             Activity::Downloads => body = body.child(self.transfer_panel(cx)),
+            Activity::Agents if quotas => body = body.child(self.quota_panel(cx)),
             Activity::Agents => body = body.child(self.agent_panel(cx)),
             Activity::Power => body = body.child(self.power_panel()),
             Activity::Live if wide && self.tools.island.pane == 3 => {
@@ -812,7 +842,7 @@ impl Bar {
             .child(art)
             .child(tabs.on_scroll(cx.listener(|s, e: &ScrollEvent, _, cx| s.dock_scroll(e, cx))))
             .child(div().flex_1().min_h_0().child(content))
-            .when(wide, |d| d.child(self.deck(ink, cx)))
+            .when(wide && !quotas, |d| d.child(self.deck(ink, cx)))
             .child(
                 div()
                     .absolute()
