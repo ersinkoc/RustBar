@@ -1,15 +1,15 @@
 # RustBar roadmap
 
-This checklist tracks the Windows 11 desktop experience in the shared working tree. The baseline is **0.3.17**. See [release automation](docs/RELEASING.md) and the [English screenshots](README.md). Publication of a catalog does not establish that the matching application build has shipped.
+This checklist tracks the Windows 11 desktop experience in the shared working tree. The baseline is **0.3.18**. See [release automation](docs/RELEASING.md) and the [English screenshots](README.md). Publication of a catalog does not establish that the matching application build has shipped.
 
 ## Progress
 
 <!-- progress:start -->
-**111 completed · 21 open · 132 tracked**
+**114 completed · 20 open · 134 tracked**
 
 | Area | Done | Next | Verify | Blocked | Later | Research | Open |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| [Dock and motion](#dock-and-motion) | 30 | 1 | 0 | 0 | 0 | 0 | 1 |
+| [Dock and motion](#dock-and-motion) | 32 | 1 | 0 | 0 | 0 | 0 | 1 |
 | [Windows and virtual desktops](#windows-and-virtual-desktops) | 14 | 0 | 1 | 1 | 0 | 0 | 2 |
 | [System tray](#system-tray) | 8 | 0 | 2 | 0 | 1 | 1 | 4 |
 | [Activity Island and devices](#activity-island-and-devices) | 9 | 0 | 1 | 2 | 0 | 0 | 3 |
@@ -17,9 +17,9 @@ This checklist tracks the Windows 11 desktop experience in the shared working tr
 | [Notification center](#notification-center) | 7 | 0 | 0 | 3 | 0 | 0 | 3 |
 | [Boards and daily tools](#boards-and-daily-tools) | 7 | 0 | 0 | 0 | 0 | 0 | 0 |
 | [Extensions and themes](#extensions-and-themes) | 12 | 0 | 0 | 0 | 0 | 1 | 1 |
-| [Developer tools and agents](#developer-tools-and-agents) | 7 | 0 | 0 | 0 | 1 | 1 | 2 |
+| [Developer tools and agents](#developer-tools-and-agents) | 8 | 0 | 0 | 0 | 0 | 1 | 1 |
 | [Reliability and distribution](#reliability-and-distribution) | 11 | 0 | 0 | 1 | 1 | 0 | 2 |
-| **Total** | 111 | 1 | 4 | 10 | 3 | 3 | 21 |
+| **Total** | 114 | 1 | 4 | 10 | 2 | 3 | 20 |
 <!-- progress:end -->
 
 The table counts individual outcomes. A hardware check and a new installer each count once, so the totals measure scope rather than hours or release readiness. The proposed order below carries no deadline or version commitment.
@@ -54,7 +54,7 @@ The table counts individual outcomes. A hardware check and a new installer each 
 - [x] **VIS-10** Reuse the native Island surface during expansion, batch decorative paths and verify the click-through area at five DPI scales. See the [before/after trace](docs/ISLAND.md) and `desktop::island_region`.
 - [x] **VIS-11** Preserve transparent gaps in Island screenshots and recordings. The [English animation](docs/screenshots/island-motion.webp) passed pixel checks on 192 frames. The native region and PNG probes cover the exterior and dock gaps.
 - [x] **VIS-12** Separate worker wake delay, foreground dispatch and draw time. Move display enumeration to the background, reuse tray counts and share Island textures. The [60 Hz control](docs/TIMING.md) completed 1,440 scheduled draws with no misses.
-- [ ] **VIS-13** @Next Verify every frame at 120 Hz. The final 0.3.17 build recorded two long intervals (14.36 and 16.29 ms) in 1,439 callbacks. The separate marked run missed IDs 480, 500, 785 and 1213. See the [scheduler report](docs/SCHEDULER.md).
+- [ ] **VIS-13** @Next Verify every frame at 120 Hz. Under variable load 0.3.18 recorded eight long intervals in 1,440 callbacks and missed ten IDs in a separate marked run. A 0.3.17 repeat recorded six long intervals and also missed ten IDs. See the [service and processor comparisons](docs/GOVERNOR.md).
 - [x] **VIS-20** Reconstructed all 14 native gaps and 12 unconfirmed markers from 0.3.11. Added clock wake, dispatch, draw and return probes, a single pending frame request per visible window and a 2 ms foreground batch budget. Removed console writes from marker painting and checked IDs 20 and 600 again. See the [stage and marker tables](docs/PIPELINE.md).
 - [x] **VIS-21** Matched the two long intervals and five missing IDs from the 0.3.12 readback with dispatch and paint events. Removed forced Island repaint during clipping and recorded [paired measurements](docs/DELIVERY.md).
 - [x] **VIS-22** Clip the taskbar and dashboard separately. Check transparent dashboard wings, dock corners and Island hit regions across five scale factors and on packaged windows.
@@ -66,6 +66,8 @@ The table counts individual outcomes. A hardware check and a new installer each 
 - [x] **VIS-28** Traced callbacks 184, 540, 896 and 968 and output ID 298 from 0.3.15. Verified simultaneous counter gaps on alternate logical processors in 16 of 16 predicted windows with RustBar closed and zero of 16 controls. The exact trigger remains under investigation.
 - [x] **VIS-29** Shared spring coefficients across dock icons and added CPU and memory cards with rolling averages, peaks and valid sample counts. Verified the English [System Island](docs/screenshots/island-system.png) and a delayed spring step against three shorter steps.
 - [x] **VIS-30** Verified the kernel scheduling path in 21 complete periods across 32 logical processors. Matched 1,014 samples to quantum end and group-generation transition, with no raw call stacks published. Kept VIS-13 open.
+- [x] **VIS-33** Smoothed consecutive late spring steps without altering callback timing. Added a 24-sample Island download speed trace with reset on truncation or stale data and verified the English Island silhouettes.
+- [x] **VIS-32** Compared clock stalls before, during and after a supervised governor service stop. Traced the four missing 0.3.17 IDs against adjacent output timestamps and compared two orders of CPU preference tests. See [measurements](docs/GOVERNOR.md).
 - [x] **VIS-31** Added late-frame recovery to dock spring motion, a gradient agent activity chart and new English preview screens. Preserved raw callback timings and verified taskbar opacity and Island masks.
 - [x] **VIS-18** Matched all 33 archived marker IDs against adjacent output timestamps and paint intervals. Replaced the Windows signal wait with a bounded compositor clock wait and recorded [paired runs](docs/CLOCK.md) in both orders. Kept VIS-13 open for the remaining gaps.
 - [x] **VIS-19** Added the [Horizon player](docs/screenshots/horizon.png), persisted the selected layout and batched the Vinyl tick and reflection paths. Checked all three English views with `./scripts/preview.ps1 -Player`.
@@ -183,7 +185,7 @@ The table counts individual outcomes. A hardware check and a new installer each 
 - [x] **DEV-04** Verified Codex and Claude interactive startup through ConPTY with `cargo test --release --locked console::live_agents::interactive_startup -- --ignored --exact --nocapture`. Both rendered interactive UIs and produced session activity. No input, trust action or model request was sent.
 - [x] **DEV-05** Added native and npm Gemini CLI detection, a missing-installation state and agent session tracking. The ConPTY startup probe returned version 0.74.1 from an isolated npm installation without a prompt or sign-in.
 - [ ] **DEV-06** @Research Identify reliable per-provider token and cost data. Display unknown values when unavailable. Terminal output volume is not a usage measurement.
-- [ ] **DEV-07** @Later Show GitHub Actions run status for the selected project, with explicit account access, refresh controls and an offline state.
+- [x] **DEV-07** Added a project-scoped GitHub Actions dashboard with explicit CLI access, run links, refresh and offline states. Switching projects discards stale results.
 - [x] **DEV-08** Added [Git worktrees](README.md#git-worktrees) with branch names, paths, locks and per-folder PowerShell sessions. A disposable linked checkout with spaces in its path passed the terminal test and retained its uncommitted file.
 - [x] **DEV-09** Added [local Docker inventory](README.md#local-docker-inventory), running-only filtering and missing CLI and unavailable engine states. The read-only integration test returned 77 containers including 15 running. No state-changing operations are exposed.
 

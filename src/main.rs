@@ -1,4 +1,5 @@
 #![windows_subsystem = "windows"]
+mod actions;
 mod board_file;
 mod boards;
 mod center;
@@ -868,6 +869,12 @@ impl Bar {
                                         bytes: 1_048_576 * pct * 8,
                                         total: Some(1_048_576 * 800),
                                         rate: 32. * 1_048_576.,
+                                        history: [
+                                            4., 7., 6., 11., 16., 12., 13., 8., 9., 6., 5., 12.,
+                                            21., 27., 18., 16., 17., 13., 21., 25., 23., 31., 29.,
+                                            32.,
+                                        ]
+                                        .map(|x| x * 1_048_576.),
                                         state: "Downloading",
                                         bits: true,
                                     },
@@ -877,6 +884,7 @@ impl Bar {
                                         bytes: 2048000,
                                         total: None,
                                         rate: 0.,
+                                        history: [0.; 24],
                                         state: "Partial file",
                                         bits: false,
                                     },
@@ -1230,6 +1238,8 @@ impl Bar {
                                 "target/import-preview.png"
                             } else if s.tab == 4 {
                                 "target/widgets-preview.png"
+                            } else if s.tab == 7 && s.tools.show_actions {
+                                "target/actions-preview.png"
                             } else if s.tab == 7 && s.tools.show_docker {
                                 "target/docker-preview.png"
                             } else if s.tab == 7 {
@@ -1327,7 +1337,9 @@ impl Bar {
                 .any(|a| matches!(a.as_str(), "--plugins" | "--themes" | "--versions"))
             {
                 14
-            } else if std::env::args().any(|a| matches!(a.as_str(), "--worktrees" | "--docker")) {
+            } else if std::env::args()
+                .any(|a| matches!(a.as_str(), "--worktrees" | "--docker" | "--actions"))
+            {
                 7
             } else if std::env::args().any(|a| a == "--updates") {
                 15
@@ -2034,6 +2046,7 @@ fn main() {
                         | "--updates"
                         | "--worktrees"
                         | "--docker"
+                        | "--actions"
                 )
                 || matches!(a.as_str(), "--tray" | "--verify-tray" | "--arrange-tray")
         });
@@ -2135,13 +2148,18 @@ fn main() {
                     }
                     if bar.tab == 7 {
                         bar.tools.show_docker = std::env::args().any(|a| a == "--docker");
-                        bar.tools.show_worktrees = !bar.tools.show_docker;
+                        bar.tools.show_actions = std::env::args().any(|a| a == "--actions");
+                        bar.tools.show_worktrees =
+                            !bar.tools.show_docker && !bar.tools.show_actions;
                         if cfg!(feature = "visual-tests")
                             && std::env::args().any(|a| a == "--visual-test")
                         {
                             #[cfg(feature = "visual-tests")]
                             {
                                 bar.sample_worktrees();
+                                if bar.tools.show_actions {
+                                    bar.tools.actions = actions::sample();
+                                }
                                 if bar.tools.show_docker {
                                     bar.tools.docker = docker::sample();
                                 }

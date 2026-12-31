@@ -82,6 +82,8 @@ pub struct Tools {
     pub worktrees: Vec<Worktree>,
     pub worktree_epoch: u64,
     pub show_worktrees: bool,
+    pub show_actions: bool,
+    pub actions: crate::actions::Dashboard,
     pub show_docker: bool,
     pub gemini_available: Option<bool>,
     pub docker: crate::docker::Inventory,
@@ -241,10 +243,12 @@ impl Bar {
         self.tools.worktree_epoch = self.tools.worktree_epoch.wrapping_add(1);
         let epoch = self.tools.worktree_epoch;
         self.tools.worktrees.clear();
+        self.tools.actions = Default::default();
         cx.spawn(async move |this, cx| {
-            let (dir, branch, files, log, trees, gemini) = cx
+            let (dir, branch, files, log, trees, gemini, repo) = cx
                 .background_executor()
                 .spawn(async move {
+                    let dir_for_origin = dir.clone();
                     let b = git(&dir, &["branch", "--show-current"]).unwrap_or_default();
                     let files = git(&dir, &["status", "--short", "-uno"]);
                     let log = git(&dir, &["log", "-10", "--format=%h  %s"]).unwrap_or_default();
@@ -258,11 +262,24 @@ impl Bar {
                         log,
                         trees,
                         crate::console::gemini_available(),
+                        git(
+                            &dir_for_origin,
+                            &[
+                                "config",
+                                "--local",
+                                "--no-includes",
+                                "--get",
+                                "remote.origin.url",
+                            ],
+                        )
+                        .as_deref()
+                        .and_then(crate::actions::origin),
                     )
                 })
                 .await;
             let _ = this.update(cx, |s, cx| {
                 if dir == s.tools.project && epoch == s.tools.worktree_epoch {
+                    s.tools.actions.repo = repo;
                     s.tools.worktrees = trees;
                     s.tools.gemini_available = Some(gemini);
                     s.tools.branch = branch;

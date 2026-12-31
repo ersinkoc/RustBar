@@ -121,3 +121,7 @@ Replay `python scripts/phase-report.py` from the repository root. Compile the op
 Run `./scripts/preview.ps1 -StoreBoards` at 100% scale for the two reference boards. Inspect and copy catalog-data.png and catalog-wasm.png to docs/screenshots and rebuild before running `./scripts/preview.ps1 -Store`. Store detail tests verify the signed digest for each of the nine bundled cards and exercise changed and third-party data. The agent chart uses synthetic terminal activity.
 
 With Gemini CLI on PATH, run `cargo test --locked --release console::gemini_startup -- --ignored --exact --nocapture`. The test requests a version string without sending a prompt. Replay the scheduler report with `python scripts/scheduler-report.py`. Only aggregate kernel sample counts accompany the application timing traces. Keep raw Windows profiles local.
+
+## Actions and transfer history
+
+Use `./scripts/preview.ps1 -Actions` for the English workflow fixture and `./scripts/preview.ps1 -Island -Reuse` for the transfer trace. The fixture never contacts GitHub. With the GitHub CLI signed in, run `cargo test --release --locked actions::tests::live -- --ignored --exact` for a read-only check on RustBar. The timing report runs offline with `python -X utf8 scripts/governor-report.py`. Do not stop services in automated tests.

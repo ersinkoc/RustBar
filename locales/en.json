@@ -592,5 +592,21 @@
   "No matching ID": "No matching ID",
   "Unresolved GUID": "Unresolved GUID",
   "Location unresolved": "Location unresolved",
-  "Arrows hide or restore icons on this dock · Windows settings stay unchanged": "Arrows hide or restore icons on this dock · Windows settings stay unchanged"
+  "Arrows hide or restore icons on this dock · Windows settings stay unchanged": "Arrows hide or restore icons on this dock · Windows settings stay unchanged",
+  "Actions": "Actions",
+  "Passed": "Passed",
+  "Failed": "Failed",
+  "Cancelled": "Cancelled",
+  "Skipped": "Skipped",
+  "Other": "Other",
+  "Waiting": "Waiting",
+  "Refresh runs": "Refresh runs",
+  "Read via gh": "Read via gh",
+  "Recent workflow runs": "Recent workflow runs",
+  "Select a project with a GitHub origin": "Select a project with a GitHub origin",
+  "Use your signed-in GitHub CLI to read the latest 12 runs.": "Use your signed-in GitHub CLI to read the latest 12 runs.",
+  "No workflow runs": "No workflow runs",
+  "Reading workflow runs": "Reading workflow runs",
+  "Offline or no access. Check GitHub CLI sign-in.": "Offline or no access. Check GitHub CLI sign-in.",
+  "GitHub CLI not installed": "GitHub CLI not installed"
 }

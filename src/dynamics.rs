@@ -1,7 +1,7 @@
 //! Closed-form damped motion, sampled from the frame clock.
 use std::time::{Duration, Instant};
 
-/// Spread an isolated long/short pair across two visual spring steps.
+/// Smooth isolated and consecutive long steps without losing elapsed time.
 /// Neither the native callback trace nor any elapsed-time display uses this clock.
 #[derive(Default)]
 pub struct MotionClock {
@@ -36,10 +36,13 @@ impl MotionClock {
         let mut sorted = self.intervals;
         sorted.sort_unstable();
         let period = Duration::from_micros(u64::from(sorted[3]));
-        // Never delay an ordinary tick. Absorb up to half a period on
-        // a long step and return it at once if the next tick is short.
-        self.carry = if dt > period * 3 / 2 && self.carry.is_zero() {
-            (dt - period * 5 / 4).min(period / 2)
+        // A second stall should never repay the first one on top of it.
+        // Consume deferred time only when the step has room, with at most
+        // half a period of total lag and no changes to the platform clock.
+        self.carry = if !self.carry.is_zero() || dt > period * 3 / 2 {
+            (dt + self.carry)
+                .saturating_sub(period * 5 / 4)
+                .min(period / 2)
         } else {
             Duration::ZERO
         };
@@ -295,6 +298,21 @@ mod tests {
         }
         assert_eq!(clock.sample(idle, false), idle);
         assert!(clock.previous.is_none());
+    }
+    #[test]
+    fn consecutive_stalls_never_stack_debt_on_a_late_step() {
+        let mut clock = MotionClock::default();
+        let start = Instant::now();
+        for n in 0..=8 {
+            clock.sample(start + Duration::from_millis(8 * n), true);
+        }
+        let base = start + Duration::from_millis(64);
+        for (elapsed, visual) in [(15, 11), (31, 27), (39, 37), (47, 47)] {
+            assert_eq!(
+                clock.sample(base + Duration::from_millis(elapsed), true) - base,
+                Duration::from_millis(visual)
+            );
+        }
     }
     #[test]
     fn light_settles_and_reduced_motion_resets() {

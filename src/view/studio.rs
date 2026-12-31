@@ -786,7 +786,10 @@ impl Bar {
         }
         let trees = self.tools.show_worktrees;
         let docker = self.tools.show_docker;
-        if docker {
+        let actions = self.tools.show_actions;
+        if actions {
+            panes = self.actions_panel(cx);
+        } else if docker {
             panes = self.containers();
         } else if trees {
             let mut list = col()
@@ -861,11 +864,16 @@ impl Bar {
             panes = row().items_stretch().flex_1().min_h_0().child(list);
         }
         let mut switch = row().gap(px(6.)).p(px(4.)).rounded_full().bg(rgb(CARD));
-        for (i, name) in ["Changes", "Worktrees", "Docker"].into_iter().enumerate() {
-            let on = if docker {
+        for (i, name) in ["Changes", "Worktrees", "Docker", "Actions"]
+            .into_iter()
+            .enumerate()
+        {
+            let on = if actions {
+                i == 3
+            } else if docker {
                 i == 2
             } else {
-                trees == (i == 1) && i != 2
+                trees == (i == 1) && i < 2
             };
             switch = switch.child(
                 button(("repo-view", i))
@@ -876,6 +884,7 @@ impl Bar {
                     .child(bold(self.tr(name), 13., if on { BG } else { DIM }))
                     .on_click(cx.listener(move |s, _, _, cx| {
                         s.tools.show_worktrees = i == 1;
+                        s.tools.show_actions = i == 3;
                         s.tools.show_docker = i == 2;
                         if i == 2 {
                             s.refresh_docker(cx)
@@ -979,7 +988,28 @@ impl Bar {
                 row()
                     .justify_between()
                     .child(switch)
-                    .when(!docker, |r| {
+                    .when(actions, |r| {
+                        r.when_some(self.tools.actions.repo.clone(), |r, repo| {
+                            r.child(
+                                row()
+                                    .gap(px(10.))
+                                    .child(label(repo, 12., DIM).max_w(px(192.)).truncate())
+                                    .child(
+                                        action(
+                                            "load-runs",
+                                            self.tr(if self.tools.actions.result.is_some() {
+                                                "Refresh runs"
+                                            } else {
+                                                "Read via gh"
+                                            }),
+                                            b,
+                                        )
+                                        .on_click(cx.listener(|s, _, _, cx| s.load_actions(cx))),
+                                    ),
+                            )
+                        })
+                    })
+                    .when(!docker && !actions, |r| {
                         r.child(label(
                             format!("{}  {}", self.tools.worktrees.len(), self.tr("Worktrees")),
                             13.,

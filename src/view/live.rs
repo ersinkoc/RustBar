@@ -12,6 +12,64 @@ pub(super) fn duration(sec: u64) -> String {
     }
 }
 
+// A relative throughput trace. Never infer completion from download speed.
+fn throughput(samples: [f32; 24]) -> impl IntoElement {
+    canvas(
+        |_, _, _| (),
+        move |bounds, _, window, _| {
+            let peak = samples.iter().copied().fold(1_f32, f32::max);
+            let position = |i: usize| {
+                bounds.origin
+                    + point(
+                        bounds.size.width * i as f32 / 23.,
+                        bounds.size.height * (1. - samples[i] / peak),
+                    )
+            };
+            let mut area = PathBuilder::fill();
+            area.move_to(bounds.origin + point(px(0.), bounds.size.height));
+            for i in 0..24 {
+                area.line_to(position(i));
+            }
+            area.line_to(bounds.origin + point(bounds.size.width, bounds.size.height));
+            area.close();
+            if let Ok(mesh) = area.build() {
+                window.paint_path(
+                    mesh,
+                    linear_gradient(
+                        180.,
+                        linear_color_stop(rgba(0x71ffd694), 0.),
+                        linear_color_stop(rgba(0x5395ff08), 1.),
+                    ),
+                )
+            }
+            for (width, alpha) in [(5., 36), (1.6, 255)] {
+                let mut path = PathBuilder::stroke(px(width));
+                path.move_to(position(0));
+                for i in 1..24 {
+                    path.line_to(position(i));
+                }
+                if let Ok(mesh) = path.build() {
+                    window.paint_path(mesh, rgba((MINT << 8) | alpha))
+                }
+            }
+            for (r, alpha) in [(5., 55), (2.5, 255)] {
+                window.paint_quad(
+                    fill(
+                        Bounds::new(
+                            position(23) - point(px(r), px(r)),
+                            size(px(r * 2.), px(r * 2.)),
+                        ),
+                        rgba((MINT << 8) | alpha),
+                    )
+                    .corner_radii(px(r)),
+                )
+            }
+        },
+    )
+    .w(px(144.))
+    .h(px(23.))
+}
+
 fn transfer_meter(percent: u32) -> impl IntoElement {
     canvas(
         |_, _, _| (),
@@ -348,7 +406,7 @@ impl Bar {
             let mut details = col()
                 .min_w_0()
                 .flex_1()
-                .gap(px(9.))
+                .gap(px(7.))
                 .child(
                     row()
                         .gap(px(8.))
@@ -362,7 +420,27 @@ impl Bar {
                         .child(div().flex_1())
                         .child(label(format!("{} / {n}", i + 1), 12., TEXT)),
                 )
-                .child(bold(t.name.clone(), 20., TEXT).truncate())
+                .child(
+                    row()
+                        .gap(px(14.))
+                        .child(
+                            bold(t.name.clone(), 20., TEXT)
+                                .flex_1()
+                                .min_w_0()
+                                .truncate(),
+                        )
+                        .when(t.history.iter().any(|v| *v > 0.), |r| {
+                            r.child(
+                                row()
+                                    .flex_shrink_0()
+                                    .px(px(12.))
+                                    .h(px(32.))
+                                    .rounded(px(9.))
+                                    .bg(rgba(0x071126c8))
+                                    .child(throughput(t.history)),
+                            )
+                        }),
+                )
                 .child(label(progress, 13., TEXT).truncate());
             if let Some(v) = percent {
                 details = details.child(transfer_meter(v))

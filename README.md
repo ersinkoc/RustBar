@@ -118,7 +118,7 @@ On displays with at least 850 logical pixels of dock space, RustBar uses three r
 
 On displays with enough vertical space, the floating dock reserves a 424 logical pixel surface for the Island so the first expansion can reuse the same window. In floating mode, Windows clips the area outside the Island and the gaps between the three dock sections. Clicks in those gaps reach the desktop or window behind RustBar. The panel and controls keep their own colors. The English PNG previews and animated WebP preserve the transparent areas, so a viewer's background can show through.
 
-RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. The initial 0.3.7 run had 17 intervals longer than 12.5 ms in 12 seconds. See the [0.3.17 scheduler analysis](docs/SCHEDULER.md) for newer results. These measurements track callbacks, not GPU presentation.
+RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. The initial 0.3.7 run had 17 intervals longer than 12.5 ms in 12 seconds. See the [0.3.18 timing comparisons](docs/GOVERNOR.md) for newer results. These measurements track callbacks, not GPU presentation.
 
 The compact view and expanded deck share a window surface. Only the visible panel and dock receive clicks. Drag the grip to resize. Power and download progress use segmented meters, with an independent animation for charging. Turn off **Motion** to keep the readouts without the moving highlights. See the [0.3.4 timing comparison](docs/ISLAND.md).
 
@@ -239,6 +239,12 @@ Home shows local time, quick actions, live CPU history, the current focus sessio
 - Drop a folder on **Developer** to choose a project. Refresh reads the current branch, tracked changes and ten recent commits. New terminal sessions start in this directory.
 - Start up to four local ConPTY sessions with PowerShell, CMD, Codex, Claude or Gemini. Agent buttons launch the corresponding installed CLI from PATH. They use its existing account and settings. Opening the dashboard does not send prompts. Use Page Up / Down for scrollback and Ctrl+Shift+V to paste as a single line. The viewport is 94 × 23 cells with plain text output. Closing a session or quitting RustBar ends its process. Collapsing the dock leaves sessions running.
 - **Studio** offers Twilight, Aurora, Coast, Metro, Beacon and Orbit landscapes, an accent palette, three spacing levels and a custom landscape. Drop a PNG or JPEG up to 12 MiB onto Studio. Use the six scene selectors on Home to change landscapes. New profiles start in Orbit, a mountain observatory scene with animated radio waves and star trails. Beacon features a sweeping lantern and coastal reflections. The station clock shows local time alongside the UTC offset. The marker on the line above the shortcuts moves once per second. Existing scene choices are preserved. Coast features animated water reflections. Twilight, Aurora and Metro use a moving night sky. Motion effects are controlled in **Customize**. HTTPS data sources are disabled by default. See [PLUGINS.md](PLUGINS.md).
+
+![GitHub Actions with sample workflows and recent results](docs/screenshots/actions.png)
+
+**Developer → Actions** shows the GitHub.com repository from the selected project's local Git origin. Check the owner and repository, then choose **Read via gh** to request up to 12 runs using the installed GitHub CLI and its current account. Select a row to open the run on GitHub. **Refresh runs** makes a new request. Project refresh or switching folders clears the snapshot. There is no background polling. If access fails, check your connection and GitHub CLI sign-in.
+
+The Island download trace shows the last 24 speed samples relative to the fastest visible sample. Partial files can show speed even without a known total. Truncation or a gap longer than 15 seconds resets the chart.
 
 ![Three sample agent sessions and the terminal output chart](docs/screenshots/island-agents.png)
 

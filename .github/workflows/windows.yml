@@ -71,6 +71,7 @@ jobs:
       - run: python -X utf8 scripts/queue-report.py
       - run: python -X utf8 scripts/phase-report.py
       - run: python -X utf8 scripts/scheduler-report.py
+      - run: python -X utf8 scripts/governor-report.py
       - run: ./scripts/check-island-png.ps1
       - run: ./packaging/portable.ps1
       - name: Inspect portable archive and validate SDK starter

@@ -16,6 +16,7 @@ pub struct Transfer {
     pub bytes: u64,
     pub total: Option<u64>,
     pub rate: f64,
+    pub history: [f32; 24],
     pub state: &'static str,
     pub bits: bool,
 }
@@ -96,6 +97,7 @@ fn partials(dir: &Path, now: SystemTime) -> std::io::Result<Vec<Transfer>> {
             bytes: meta.len(),
             total: None,
             rate: 0.,
+            history: [0.; 24],
             state: "Partial file",
             bits: false,
         });
@@ -156,6 +158,7 @@ fn jobs() -> windows::core::Result<Vec<Transfer>> {
                 bytes: progress.BytesTransferred,
                 total: (total > 0 && total != u64::MAX).then_some(total),
                 rate: 0.,
+                history: [0.; 24],
                 state: label,
                 bits: true,
             });
@@ -203,9 +206,13 @@ impl Inventory {
                         .items
                         .iter()
                         .find(|v| t.bits == v.bits && t.key == v.key)
+                        && t.bytes >= old.bytes
                         && (!t.bits || t.state == "Downloading")
                     {
-                        t.rate = t.bytes.saturating_sub(old.bytes) as f64 / seconds;
+                        t.rate = (t.bytes - old.bytes) as f64 / seconds;
+                        t.history = old.history;
+                        t.history.rotate_left(1);
+                        t.history[23] = t.rate as f32;
                     }
                 }
             }
@@ -225,6 +232,7 @@ mod tests {
             bytes: 1024,
             total: Some(4096),
             rate: 512.,
+            history: [0.; 24],
             state: "Downloading",
             bits: true,
         };
@@ -260,11 +268,15 @@ mod tests {
         std::fs::write(&file, [0; 1088]).unwrap();
         list.replace(sample(2));
         assert_eq!(list.items[0].rate, 512.);
+        assert_eq!(list.items[0].history[23], 512.);
+        list.replace(sample(3));
+        assert_eq!(&list.items[0].history[22..], &[512., 0.]);
         assert_eq!(list.items[0].name, "sample.bin");
         assert!(list.items[0].percent().is_none());
         std::fs::write(&file, [0; 32]).unwrap();
         list.replace(sample(4));
         assert_eq!(list.items[0].rate, 0.);
+        assert_eq!(list.items[0].history, [0.; 24]);
         std::fs::rename(&file, &done).unwrap();
         assert!(sample(5).items.is_empty());
         std::fs::remove_file(done).unwrap();

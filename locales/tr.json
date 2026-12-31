@@ -592,5 +592,21 @@
   "No matching ID": "Kimlik eşleşmedi",
   "Unresolved GUID": "GUID doğrulanamadı",
   "Location unresolved": "Konum doğrulanamadı",
-  "Arrows hide or restore icons on this dock · Windows settings stay unchanged": "Oklarla bu çubuktaki simgeleri gizle veya göster · Windows ayarları değişmez"
+  "Arrows hide or restore icons on this dock · Windows settings stay unchanged": "Oklarla bu çubuktaki simgeleri gizle veya göster · Windows ayarları değişmez",
+  "Actions": "İş Akışları",
+  "Passed": "Başarılı",
+  "Failed": "Başarısız",
+  "Cancelled": "İptal edildi",
+  "Skipped": "Atlandı",
+  "Other": "Diğer",
+  "Waiting": "Bekliyor",
+  "Refresh runs": "Çalışmaları yenile",
+  "Read via gh": "gh ile oku",
+  "Recent workflow runs": "Son iş akışları",
+  "Select a project with a GitHub origin": "GitHub kaynağı olan bir proje seçin",
+  "Use your signed-in GitHub CLI to read the latest 12 runs.": "Son 12 iş akışını okumak için oturum açtığınız GitHub CLI aracını kullanın.",
+  "No workflow runs": "Çalıştırılmış iş akışı yok",
+  "Reading workflow runs": "İş akışları okunuyor",
+  "Offline or no access. Check GitHub CLI sign-in.": "Çevrimdışı veya erişim yok. GitHub CLI oturumunu kontrol edin.",
+  "GitHub CLI not installed": "GitHub CLI yüklü değil"
 }
