@@ -54,7 +54,7 @@ The table counts individual outcomes. A hardware check and a new installer each 
 - [x] **VIS-10** Reuse the native Island surface during expansion, batch decorative paths and verify the click-through area at five DPI scales. See the [before/after trace](docs/ISLAND.md) and `desktop::island_region`.
 - [x] **VIS-11** Preserve transparent gaps in Island screenshots and recordings. The [English animation](docs/screenshots/island-motion.webp) passed pixel checks on 192 frames. The native region and PNG probes cover the exterior and dock gaps.
 - [x] **VIS-12** Separate worker wake delay, foreground dispatch and draw time. Move display enumeration to the background, reuse tray counts and share Island textures. The [60 Hz control](docs/TIMING.md) completed 1,440 scheduled draws with no misses.
-- [ ] **VIS-13** @Next Verify every frame at 120 Hz. Both 0.3.19 fixed-deadline tests drew all 1,440 steps. Native 120 Hz callback and output checks remain open. See [CPU rate control experiments](docs/GROUPS.md).
+- [ ] **VIS-13** @Next Verify every frame at 120 Hz. The [live 4K check](#live-4k-check) recorded nine long intervals in 2,879 native callbacks and three unobserved IDs in the independent marked pass. See [CPU rate control experiments](docs/GROUPS.md).
 - [x] **VIS-20** Reconstructed all 14 native gaps and 12 unconfirmed markers from 0.3.11. Added clock wake, dispatch, draw and return probes, a single pending frame request per visible window and a 2 ms foreground batch budget. Removed console writes from marker painting and checked IDs 20 and 600 again. See the [stage and marker tables](docs/PIPELINE.md).
 - [x] **VIS-21** Matched the two long intervals and five missing IDs from the 0.3.12 readback with dispatch and paint events. Removed forced Island repaint during clipping and recorded [paired measurements](docs/DELIVERY.md).
 - [x] **VIS-22** Clip the taskbar and dashboard separately. Check transparent dashboard wings, dock corners and Island hit regions across five scale factors and on packaged windows.
@@ -224,3 +224,22 @@ cargo test --locked --manifest-path sdk/Cargo.toml --workspace
 ```
 
 See [optional integration tests](README.md#optional-integration-tests) for targeted Windows checks. Record the OS build, client version or hardware where relevant, the action exercised and the observed result. A sample screenshot validates layout only. Never infer live delivery from a fixture, or real device transitions from simulated input.
+
+## Live 4K check
+
+The 0.3.19 release check ran six 12-second passes on the same 3840 × 2160 secondary display at 120 Hz. The primary stayed at 60 Hz. Both displays were verified at 60 Hz afterwards. We ran the two builds in opposite orders, then sampled marked output with Desktop Duplication. CPU readings bracket each run. Late means above 12.5 ms. The band is 100–120 ms in the previously identified 593.75 ms period on this boot. All times are in milliseconds.
+
+| Build | Mode | CPU % | Median VBlank | Calls | p95 | Peak | Late | In band | Unseen |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.3.18 | native | 53/35 | 8.335 | 1439 | 8.60 | 21.74 | 4 | 4 | — |
+| 0.3.19 | native | 49/25 | 8.325 | 1439 | 8.71 | 17.96 | 5 | 5 | — |
+| 0.3.19 | native | 17/31 | 8.327 | 1440 | 8.62 | 15.56 | 4 | 4 | — |
+| 0.3.18 | native | 19/54 | 8.332 | 1440 | 8.84 | 15.16 | 4 | 3 | — |
+| 0.3.19 | marked | 30/28 | 8.335 | 1436 | 8.85 | 20.25 | 9 | 8 | 3 |
+| 0.3.18 | marked | 20/31 | 8.343 | 1440 | 8.67 | 16.47 | 3 | 3 | 3 |
+
+0.3.19 unobserved IDs — 443, 481, 723
+
+0.3.18 unobserved IDs — 105, 481, 960
+
+All three missing 0.3.19 markers reached paint. A missing marker does not establish a physical drop. The native passes recorded one more late interval in 0.3.19 than 0.3.18 across the same number of callbacks. With variable host load these results cannot establish a fix or isolate the source of the delays.
