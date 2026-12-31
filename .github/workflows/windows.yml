@@ -24,6 +24,7 @@ jobs:
       - name: Check package versions and tag
         id: identity
         env:
+          GH_TOKEN: ${{ github.token }}
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           $version = ./scripts/version.ps1
@@ -37,7 +38,18 @@ jobs:
             if ($paths -match '^(install\.ps1$|src/|vendor/|assets/|client/|examples/|sdk/|locales/|packaging/|Cargo\.(toml|lock)$|scripts/|\.github/workflows/)') {
               $old = git show "$($env:BASE):Cargo.toml" | Select-String '^version = "([0-9.]+)"' | Select-Object -First 1
               if (!$old) {throw 'Missing base version'}
-              ./scripts/version.ps1 -Previous $old.Matches[0].Groups[1].Value
+              $previous = $old.Matches[0].Groups[1].Value
+              # Allow one corrective commit for a tagged candidate that never shipped.
+              if ($previous -ceq $version -and $env:GITHUB_EVENT_NAME -eq 'push' -and $env:GITHUB_REF -eq 'refs/heads/main') {
+                $tagged = git rev-parse --verify "refs/tags/v$version^{}"
+                if ($LASTEXITCODE -or $tagged -ne $env:GITHUB_SHA -or (git rev-parse HEAD^) -ne $env:BASE) {throw 'Expected a tagged candidate retry'}
+                $latest = gh release view --repo $env:GITHUB_REPOSITORY --json tagName --jq .tagName
+                if ($LASTEXITCODE -or $latest -notmatch '^v(\d+\.\d+\.\d+)$') {throw 'Cannot determine latest release'}
+                $previous = $latest.Substring(1)
+                $released = git rev-parse --verify "refs/tags/$latest^{}"
+                if ($LASTEXITCODE -or $released -ne (git rev-parse "$($env:BASE)^")) {throw 'Retry must follow the first patch candidate'}
+              }
+              ./scripts/version.ps1 -Previous $previous
             }
           }
           "version=$version" >> $env:GITHUB_OUTPUT

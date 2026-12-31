@@ -316,9 +316,13 @@ mod tests {
                 let mut path = vec![0u16; 32768];
                 let n = DragQueryFileW(HDROP(medium.u.hGlobal.0), 0, Some(&mut path));
                 ReleaseStgMedium(&mut medium);
+                use std::os::windows::ffi::OsStringExt;
+                assert!(n > 0 && (n as usize) < path.len());
+                // Shell can expand an 8.3 profile component in the temporary directory.
+                let returned = PathBuf::from(std::ffi::OsString::from_wide(&path[..n as usize]));
                 assert_eq!(
-                    String::from_utf16_lossy(&path[..n as usize]),
-                    png.to_string_lossy()
+                    std::fs::canonicalize(returned).unwrap(),
+                    std::fs::canonicalize(&png).unwrap()
                 );
             }
             OleUninitialize()
