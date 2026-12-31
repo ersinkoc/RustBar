@@ -494,18 +494,6 @@ fn shape(hwnd: HWND, w: i32, h: i32, scale: f32, expanded: bool, full: bool, par
         };
         let h = h - reserved;
         let split = !full && !expanded && w >= scaled(850.);
-        let inset = if split { scaled(8.) } else { 0 };
-        let radius = if split { h - 2 * inset } else { scaled(42.) };
-        let make = |start, end| {
-            CreateRoundRectRgn(
-                x + start,
-                y + inset,
-                x + end + 1,
-                y + h - inset + 1,
-                radius,
-                radius,
-            )
-        };
         let region = if full && !GLANCE.get() {
             // Exclude the dashboard wings from both composition and hit testing.
             let bar = y + if expanded { scaled(582.) } else { 0 };
@@ -528,29 +516,34 @@ fn shape(hwnd: HWND, w: i32, h: i32, scale: f32, expanded: bool, full: bool, par
                 }
             }
             strip
+        } else if split {
+            let combined = CreateRectRgn(0, 0, 0, 0);
+            if combined.0.is_null() {
+                return;
+            }
+            for p in crate::forms::pieces(crate::forms::CURRENT.get(), w as f32 / scale) {
+                let radius = scaled(p.radius * 2.);
+                let part = CreateRoundRectRgn(
+                    x + scaled(p.left),
+                    y + scaled(p.top()),
+                    x + scaled(p.right) + 1,
+                    y + scaled(p.top() + p.height) + 1,
+                    radius,
+                    radius,
+                );
+                if part.0.is_null() {
+                    let _ = DeleteObject(combined.into());
+                    return;
+                }
+                let _ = CombineRgn(Some(combined), Some(combined), Some(part), RGN_OR);
+                let _ = DeleteObject(part.into());
+            }
+            combined
         } else {
-            make(0, if split { scaled(LEFT) } else { w })
+            CreateRoundRectRgn(x, y, x + w + 1, y + h + 1, scaled(42.), scaled(42.))
         };
         if region.0.is_null() {
             return;
-        }
-        if split {
-            for part in [
-                CreateRoundRectRgn(
-                    x + scaled(LEFT + GAP),
-                    y + scaled(1.),
-                    x + w - scaled(RIGHT + GAP) + 1,
-                    y + h - scaled(1.) + 1,
-                    h,
-                    h,
-                ),
-                make(w - scaled(RIGHT), w),
-            ] {
-                if !part.0.is_null() {
-                    let _ = CombineRgn(Some(region), Some(region), Some(part), RGN_OR);
-                    let _ = DeleteObject(part.into());
-                }
-            }
         }
         if let Some(top) = island {
             let width = scaled(island_width()).min(w - 2);
@@ -609,7 +602,9 @@ pub fn check_islands(id: isize, scale: f32, top: bool) {
             client.right - ((RIGHT + GAP / 2.) * scale) as i32,
         ];
         assert!(hit(50) && hit(client.right / 2) && hit(client.right - 50));
-        assert!(!hit(gaps[0]) && !hit(gaps[1]));
+        let form = crate::forms::CURRENT.get();
+        assert_eq!(hit(gaps[0]), matches!(form, 2 | 3));
+        assert_eq!(hit(gaps[1]), form == 2);
         let _ = DeleteObject(region.into());
     }
 }
@@ -1213,5 +1208,65 @@ fn island_region() {
         ISLAND.set(None);
         let _ = DeleteObject(region.into());
         let _ = DestroyWindow(h);
+    }
+}
+
+#[test]
+#[ignore = "Checks five dock silhouettes on a private native window"]
+fn dock_form_regions() {
+    use windows::core::w;
+    unsafe {
+        let window = CreateWindowExW(
+            WS_EX_TOOLWINDOW,
+            w!("STATIC"),
+            w!("RustBar shape fixture"),
+            WS_POPUP,
+            0,
+            0,
+            2160,
+            984,
+            None,
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+        let region = CreateRectRgn(0, 0, 0, 0);
+        let mut count = 0;
+        for form in 0..5 {
+            crate::forms::CURRENT.set(form);
+            for dpi in [1., 1.25, 1.5, 1.75, 2.] {
+                let at = |n: f32| (dpi * n).round() as i32;
+                for top in [true, false] {
+                    for panel in [None, Some(false), Some(true)] {
+                        ISLAND.set(panel.map(|_| top));
+                        WIDE.set(panel == Some(true));
+                        shape(window, at(1080.), at(492.), dpi, false, false, Some(top));
+                        let _ = GetWindowRgn(window, region);
+                        let hit = |x: f32, y: f32| {
+                            PtInRegion(region, at(x), at(if top { y } else { 492. - y })).as_bool()
+                        };
+                        for x in [24., 216., 279., 540., 742., 810., 1038.] {
+                            assert!(hit(x, 34.), "control {x} missing at {dpi}x in form {form}");
+                        }
+                        assert_eq!(hit(252., 34.), form == 2 || form == 3);
+                        assert_eq!(hit(776., 34.), form == 2);
+                        assert_eq!(hit(540., 2.), form == 4);
+                        assert_eq!(hit(110., 7.), matches!(form, 1..=3));
+                        assert!(!hit(2., 6.) && !hit(540., 69.) && !hit(34., 190.));
+                        assert_eq!(hit(540., 180.), panel.is_some());
+                        assert_eq!(hit(172., 230.), panel == Some(true));
+                        count += 1;
+                    }
+                }
+            }
+        }
+        crate::forms::CURRENT.set(0);
+        ISLAND.set(None);
+        WIDE.set(false);
+        let _ = DeleteObject(region.into());
+        let _ = DestroyWindow(window);
+        assert_eq!(count, 150);
+        println!("Verified {count} native region combinations");
     }
 }

@@ -72,6 +72,8 @@ pub struct Library {
 }
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Style {
+    #[serde(default)]
+    form: usize,
     scene: usize,
     palette: usize,
     material: usize,
@@ -83,6 +85,7 @@ pub struct Style {
 impl Style {
     pub(crate) fn capture(p: &Settings) -> Self {
         Self {
+            form: p.form,
             scene: p.scene(),
             palette: p.theme,
             material: p.material,
@@ -93,6 +96,7 @@ impl Style {
         }
     }
     pub(crate) fn restore(self, p: &mut Settings) {
+        p.form = self.form % crate::forms::NAMES.len();
         p.choose_scene(self.scene % 6);
         p.theme = self.palette % 6;
         p.material = self.material % 3;

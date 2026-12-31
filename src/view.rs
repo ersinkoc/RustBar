@@ -8,6 +8,7 @@ mod designs;
 mod desks;
 mod displays;
 mod feed;
+mod forms;
 mod gallery;
 mod glance;
 mod insights;
@@ -108,14 +109,7 @@ impl Bar {
     }
 
     fn colors(&self) -> (u32, u32, u32) {
-        let (a, b, tint) = [
-            (0xc4b3ff, 0x68ebcd, 0x39305e),
-            (0x76ebdd, 0xa7ceff, 0x123e4b),
-            (0xffbd92, 0xff8caf, 0x54283e),
-            (0x9bdcff, 0xff9f90, 0x243b62),
-            (0xffbc79, 0x68e4d7, 0x523526),
-            (0xffb594, 0xd3b3ff, 0x563044),
-        ][self.prefs.theme];
+        let (a, b, tint) = crate::forms::PALETTE[self.prefs.theme];
         if let Some(pack) = &self.prefs.pack {
             return (pack.colors[0], pack.colors[1], pack.colors[2]);
         }
@@ -508,21 +502,28 @@ impl Bar {
 
         if islands {
             let light = self.tools.light.x();
-            let shell = || {
-                row()
-                    .h(px(50.))
-                    .rounded_full()
-                    .border_1()
-                    .border_color(rgba(0xffffff21))
-                    .relative()
+            let form = self.prefs.form;
+            let peak = self.tools.lens.peak();
+            let shell = || row().h(px(50.)).relative();
+            let surfaces = crate::forms::pieces(form, width).map(|p| {
+                let color = if self.prefs.design.is_some() || form != 0 {
+                    motion::blend(0x171b28, a, 0.12)
+                } else {
+                    0x171b28
+                };
+                div()
+                    .absolute()
+                    .left(px(p.left - 1.))
+                    .top(px(p.top() - 1.))
+                    .w(px(p.right - p.left))
+                    .h(px(p.height))
+                    .rounded(px(p.radius))
                     .overflow_hidden()
-                    .bg(if self.prefs.design.is_some() {
-                        gradient(motion::blend(0x171b28, a, 0.12), 0x080b12)
-                    } else {
-                        gradient(0x171b28, 0x080b12)
-                    })
+                    .border_1()
+                    .border_color(rgba((a << 8) | (49 + (95. * peak) as u32)))
+                    .bg(gradient(color, 0x080b12))
                     .child(prism::glass(a, b, 0., light))
-            };
+            });
             let (volume, muted) = self.tools.controls.audio.unwrap_or((0, false));
             let mut action = button("pulse")
                 .on_scroll(cx.listener(|s, e: &ScrollEvent, _, cx| s.dock_scroll(e, cx)))
@@ -662,10 +663,7 @@ impl Bar {
                     }
                 });
             let center = shell()
-                .h(px(50. + 14. * self.tools.lens.peak()))
-                .border_color(rgba(
-                    (a << 8) | (35 + (95. * self.tools.lens.peak()) as u32),
-                ))
+                .h(px(60.))
                 .flex_1()
                 .min_w_0()
                 .px(px(6.))
@@ -723,6 +721,8 @@ impl Bar {
                 .h(px(66.))
                 .flex_shrink_0()
                 .gap(px(crate::desktop::GAP))
+                .relative()
+                .children(surfaces)
                 .child(start)
                 .child(center)
                 .child(end);
@@ -1809,7 +1809,11 @@ impl Render for Bar {
                 .len()
                 .saturating_sub(self.tools.groups.cursor / 6 * 6)
                 .min(6)
-        } else if !self.expanded && self.tools.island.wide && self.tools.island.pane == 0 {
+        } else if !self.expanded
+            && self.tools.island.wide
+            && !self.tools.island.quotas
+            && self.tools.island.pane == 0
+        {
             let n = self.peek_count();
             let start = self
                 .tools
@@ -1820,6 +1824,31 @@ impl Render for Bar {
             (n - start).min(3)
         } else {
             0
+        };
+        // A wide Island can need three DWM registrations. Show the controls
+        // immediately, then register at most one new thumbnail per frame.
+        let visible_windows = if self.expanded {
+            visible_windows
+        } else {
+            let island = &mut self.tools.island;
+            island.previews_ready = island.previews_ready.min(visible_windows);
+            if island.previews_ready < visible_windows && !island.preview_pending {
+                island.preview_pending = true;
+                let bar = cx.weak_entity();
+                window.on_next_frame(move |_, cx| {
+                    let _ = bar.update(cx, |bar, cx| {
+                        let island = &mut bar.tools.island;
+                        if island.preview_pending {
+                            island.preview_pending = false;
+                            if island.wide && island.pane == 0 && !island.quotas {
+                                island.previews_ready = (island.previews_ready + 1).min(3);
+                                cx.notify()
+                            }
+                        }
+                    });
+                });
+            }
+            island.previews_ready
         };
         for tile in &self.tools.window_tiles[visible_windows..] {
             tile.borrow_mut().clear()

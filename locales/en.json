@@ -751,5 +751,17 @@
   "Undo design": "Undo design",
   "Apply design": "Apply design",
   "Your pins, boards and saved window layout stay in place.": "Your pins, boards and saved window layout stay in place.",
-  "Apps": "Apps"
+  "Apps": "Apps",
+  "Capsules": "Capsules",
+  "Blocks": "Blocks",
+  "Ribbon": "Ribbon",
+  "Duet": "Duet",
+  "Stage": "Stage",
+  "Dock shapes": "Dock shapes",
+  "Apply": "Apply",
+  "Floating dock preview": "Floating dock preview",
+  "Switch to floating mode to see this shape": "Switch to floating mode to see this shape",
+  "Drop a PNG or JPEG to preview your own background": "Drop a PNG or JPEG to preview your own background",
+  "Palette": "Palette",
+  "Reset preview": "Reset preview"
 }

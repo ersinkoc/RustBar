@@ -16,6 +16,10 @@ use std::{
 pub struct Tools {
     pub library: crate::library::Library,
     pub design_choice: Option<usize>,
+    pub form: Option<crate::forms::Draft>,
+    pub form_art: Option<(PathBuf, Arc<RenderImage>)>,
+    pub form_epoch: u64,
+    pub form_loading: bool,
     pub sensors: crate::designs::Sensors,
 
     pub quota: crate::quota::Monitor,
@@ -118,24 +122,29 @@ pub struct Reply {
 /// Downsample bundled artwork once off the UI thread. The live deck shares
 /// these four textures instead of tessellating a background for every tile.
 pub fn island_scenes() -> Vec<Arc<RenderImage>> {
-    [
+    let mut panoramas = vec![];
+    let mut tiles = vec![];
+    for bytes in [
         include_bytes!("../assets/beacon.png").as_slice(),
         include_bytes!("../assets/coast.png").as_slice(),
         include_bytes!("../assets/metro.png").as_slice(),
         include_bytes!("../assets/aurora.png").as_slice(),
-    ]
-    .into_iter()
-    .filter_map(|bytes| {
-        let mut pixels = image::load_from_memory(bytes)
-            .ok()?
-            .thumbnail(960, 320)
-            .into_rgba8();
-        for p in pixels.pixels_mut() {
-            p.0.swap(0, 2)
-        }
-        Some(Arc::new(RenderImage::new([image::Frame::new(pixels)])))
-    })
-    .collect()
+    ] {
+        let Ok(scene) = image::load_from_memory(bytes) else {
+            return vec![];
+        };
+        let make = |w, h| {
+            let mut pixels = scene.thumbnail(w, h).into_rgba8();
+            for p in pixels.pixels_mut() {
+                p.0.swap(0, 2)
+            }
+            Arc::new(RenderImage::new([image::Frame::new(pixels)]))
+        };
+        panoramas.push(make(960, 320));
+        tiles.push(make(512, 256));
+    }
+    panoramas.extend(tiles);
+    panoramas
 }
 pub fn picture(data: &[u8]) -> Option<Arc<RenderImage>> {
     if data.len() > 12 * 1024 * 1024 {
@@ -749,7 +758,17 @@ impl Bar {
         .detach();
     }
     pub fn drop_paths(&mut self, paths: &ExternalPaths, cx: &mut Context<Self>) {
-        if self.tools.design_choice.is_some() || self.tools.library.open {
+        if self.tab == 10
+            && self.tools.form.is_some()
+            && let [path] = paths.paths()
+        {
+            self.preview_wallpaper(path.clone(), cx);
+            return;
+        }
+        if self.tools.form.is_some()
+            || self.tools.design_choice.is_some()
+            || self.tools.library.open
+        {
             return;
         }
         if self.tab == 7

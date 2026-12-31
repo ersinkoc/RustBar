@@ -239,6 +239,8 @@ impl Activity {
 }
 #[derive(Default)]
 pub struct Island {
+    pub previews_ready: usize,
+    pub preview_pending: bool,
     pub quotas: bool,
     pub meter: Option<crate::frame_meter::Meter>,
     pub wide: bool,
@@ -256,6 +258,7 @@ pub struct Island {
 impl Island {
     pub fn resize(&mut self, wide: bool) {
         if !wide {
+            self.previews_ready = 0;
             self.quotas = false;
             self.meter = None;
         }

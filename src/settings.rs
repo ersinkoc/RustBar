@@ -27,6 +27,8 @@ pub struct Settings {
     pub accent: Option<u32>,
     pub density: usize,
     pub design: Option<usize>,
+    pub form: usize,
+    pub before_form: Option<crate::themes::Style>,
     pub before_design: Option<crate::designs::Backup>,
     pub boards: Vec<crate::boards::Board>,
     pub tasks: Vec<String>,
@@ -78,6 +80,8 @@ impl Default for Settings {
             accent: None,
             density: 1,
             design: None,
+            form: 0,
+            before_form: None,
             before_design: None,
             priority_sources: Default::default(),
             language: 0,
@@ -327,6 +331,7 @@ impl Settings {
                 crate::publisher::acknowledge(&dir, &s.store_receipts)
             }
         }
+        s.form %= crate::forms::NAMES.len();
         s.design = s.design.filter(|i| *i < crate::designs::NAMES.len());
         s.language %= 2;
         s.hide_mode %= 3;

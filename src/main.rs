@@ -14,6 +14,7 @@ mod downloads;
 mod dynamics;
 mod extensions;
 mod feed;
+mod forms;
 mod frame_meter;
 mod groups;
 mod i18n;
@@ -705,6 +706,27 @@ impl Bar {
                     });
                 }
                 if let Some(i) = std::env::args()
+                    .find_map(|s| s.strip_prefix("--sample-form=")?.parse::<usize>().ok())
+                    .filter(|i| *i < forms::NAMES.len())
+                {
+                    let _ = this.update_in(cx, |bar, _, cx| {
+                        let scene = [2, 3, 4, 0, 5][i];
+                        let theme = [1, 3, 4, 0, 2][i];
+                        if bar.tab == 10 {
+                            bar.tools.form = Some(forms::Draft {
+                                form: i,
+                                scene: Some(scene),
+                                theme: Some(theme),
+                            })
+                        } else {
+                            bar.prefs.form = i;
+                            bar.prefs.theme = theme;
+                            bar.place()
+                        }
+                        cx.notify()
+                    });
+                }
+                if let Some(i) = std::env::args()
                     .find_map(|s| s.strip_prefix("--sample-design=")?.parse::<usize>().ok())
                     .filter(|i| *i < 10)
                 {
@@ -1338,6 +1360,8 @@ impl Bar {
                                 "target/import-preview.png"
                             } else if s.tab == 4 {
                                 "target/widgets-preview.png"
+                            } else if s.tab == 10 && s.tools.form.is_some() {
+                                "target/forms-preview.png"
                             } else if s.tab == 10 {
                                 "target/designs-preview.png"
                             } else if s.tab == 7 && s.tools.library.open {
@@ -1766,6 +1790,12 @@ impl Bar {
             self.library_key(key, cx);
             return;
         }
+        if self.expanded && self.tab == 10 && self.tools.form.is_some() && key.key == "escape" {
+            self.clear_form_art();
+            self.tools.form = None;
+            cx.notify();
+            return;
+        }
         if self.expanded
             && self.tab == 10
             && self.tools.design_choice.is_some()
@@ -1951,6 +1981,8 @@ impl Bar {
     }
     fn open_tab(&mut self, index: usize) {
         self.tools.design_choice = None;
+        self.clear_form_art();
+        self.tools.form = None;
         self.tools.library = Default::default();
         self.tools.insights.leave();
         self.tools.clear_usage();
@@ -1999,6 +2031,8 @@ impl Bar {
     fn toggle(&mut self) {
         self.tools.browser.clear();
         self.tools.design_choice = None;
+        self.clear_form_art();
+        self.tools.form = None;
         self.tools.library = Default::default();
         self.tools.insights.leave();
         self.tools.clear_usage();
@@ -2124,6 +2158,7 @@ impl Bar {
         }
     }
     fn place(&self) {
+        forms::CURRENT.set(self.prefs.form);
         desktop::WIDE.set(self.tools.island.wide);
         desktop::ISLAND.set(self.tools.island.page.map(|_| self.top));
         desktop::TUCKED.set(self.tools.tucked && self.takeover.is_none() && !self.expanded);
@@ -2275,6 +2310,7 @@ fn main() {
                         | "--updates"
                         | "--worktrees"
                         | "--docker"
+                        | "--forms"
                         | "--designs"
                         | "--snippets"
                         | "--colors"
@@ -2370,6 +2406,7 @@ fn main() {
                     unreachable!()
                 };
                 let id = handle.hwnd.get();
+                forms::CURRENT.set(prefs.form);
                 desktop::place(id, expanded, top, screen);
                 cx.new(|cx| {
                     let mut bar = Bar::new(window, id, expanded, prefs, cx);
@@ -2379,6 +2416,10 @@ fn main() {
                         sample.cells[3] = "plugin/wasm:solar".into();
                         sample.widths[0] = 2;
                         bar.workspace.import = Some(sample);
+                    }
+                    if std::env::args().any(|a| a == "--forms") {
+                        bar.tab = 10;
+                        bar.open_forms(cx)
                     }
                     if onboarding || std::env::args().any(|a| a == "--designs") {
                         bar.tab = 10;

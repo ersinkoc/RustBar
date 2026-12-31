@@ -1,11 +1,11 @@
 # RustBar roadmap
 
-This checklist tracks the Windows 11 desktop experience in the shared working tree. The baseline is **0.3.27**. See [release automation](docs/RELEASING.md) and the [English screenshots](README.md). Publication of a catalog does not establish that the matching application build has shipped.
+This checklist tracks the Windows 11 desktop experience in the shared working tree. The baseline is **0.3.28**. See [release automation](docs/RELEASING.md) and the [English screenshots](README.md). Publication of a catalog does not establish that the matching application build has shipped.
 
 ## Progress
 
 <!-- progress:start -->
-**145 completed · 36 open · 181 tracked**
+**146 completed · 35 open · 181 tracked**
 
 | Area | Done | Next | Verify | Blocked | Later | Research | Open |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -21,18 +21,18 @@ This checklist tracks the Windows 11 desktop experience in the shared working tr
 | [Reliability and distribution](#reliability-and-distribution) | 11 | 0 | 0 | 1 | 1 | 0 | 2 |
 | [Launcher and quick access](#launcher-and-quick-access) | 3 | 0 | 1 | 0 | 0 | 0 | 1 |
 | [AI and developer widgets](#ai-and-developer-widgets) | 5 | 0 | 0 | 0 | 0 | 0 | 0 |
-| [Bar customization](#bar-customization) | 5 | 0 | 0 | 0 | 1 | 0 | 1 |
+| [Bar customization](#bar-customization) | 6 | 0 | 0 | 0 | 0 | 0 | 0 |
 | [Desktop shortcuts and devices](#desktop-shortcuts-and-devices) | 0 | 0 | 0 | 0 | 6 | 0 | 6 |
 | [Daily widget catalog](#daily-widget-catalog) | 2 | 0 | 0 | 0 | 8 | 0 | 8 |
 | [Interactive website](#interactive-website) | 0 | 0 | 0 | 0 | 4 | 0 | 4 |
-| **Total** | 145 | 1 | 5 | 9 | 20 | 1 | 36 |
+| **Total** | 146 | 1 | 5 | 9 | 19 | 1 | 35 |
 <!-- progress:end -->
 
 The table counts individual outcomes. A hardware check and a new installer each count once, so the totals measure scope rather than hours or release readiness. The proposed order below carries no deadline or version commitment.
 
 ## What to do next
 
-Continue [product expansion](#product-expansion) with BAR-06 and verify LCH-02 in isolated browser profiles. Continue the existing verification queue independently.
+Continue [product expansion](#product-expansion) with DSK-01 and verify LCH-02 in isolated browser profiles. Continue the existing verification queue independently.
 
 1. **Trace the remaining Windows stalls.** Repeat the clock and scheduler tests on a different Windows host. Capture a severe interval with the concurrent [wake measurements](docs/WAKE.md) and compare the standard queue against the optional event path under controlled background load.
 2. **Verify shell compatibility.** Repeat WIN-11 on a second Windows build and at the minimum supported version.
@@ -62,7 +62,7 @@ Continue [product expansion](#product-expansion) with BAR-06 and verify LCH-02 i
 - [x] **VIS-10** Reuse the native Island surface during expansion, batch decorative paths and verify the click-through area at five DPI scales. See the [before/after trace](docs/ISLAND.md) and `desktop::island_region`.
 - [x] **VIS-11** Preserve transparent gaps in Island screenshots and recordings. The [English animation](docs/screenshots/island-motion.webp) passed pixel checks on 192 frames. The native region and PNG probes cover the exterior and dock gaps.
 - [x] **VIS-12** Separate worker wake delay, foreground dispatch and draw time. Move display enumeration to the background, reuse tray counts and share Island textures. The [60 Hz control](docs/TIMING.md) completed 1,440 scheduled draws with no misses.
-- [ ] **VIS-13** @Next Verify every frame at 120 Hz. The 0.3.27 adaptive clock recorded 10 late intervals in 2,880 callbacks. Eight ended in the scheduler band. Two coincided with the first wide Island opening. A separate marked pass missed 23 IDs. Investigate the initial transition and repeat on another host. See [measurements and audit of the previous 17 intervals and 19 markers](docs/DESIGNS-TIMING.md).
+- [ ] **VIS-13** @Next Verify every frame at 120 Hz. Both 0.3.28 adaptive wide Island opening sequences passed the 12-interval check. There were 11 late arrivals in 2,879 callbacks, all in the scheduler band. Nine IDs including 480 were absent in the separate marked capture. Repeat on another host. See [measurements and the previous 23 markers](docs/FORMS-TIMING.md).
 - [x] **VIS-40** Retain a compositor tick arriving before the UI waits. Test stale wakes, queued fallback and 2,048 concurrent ownership races. Compare both clock paths and preserve the original threshold.
 - [x] **VIS-41** Replayed all 35 late intervals and all 11 unobserved IDs from the 0.3.21 shipping comparison. Recorded return, wake, post, dequeue, paint and adjacent desktop timing.
 - [x] **VIS-38** Correlated a 120 Hz native pass with Windows thread scheduling, measured post completion and replaced the benchmark's shared trace lock. Replayed all 40 missing IDs from the final 0.3.20 comparisons against paint and adjacent desktop samples.
@@ -258,7 +258,7 @@ Work in the order below. Versions are planning targets. See [Barkeep](https://us
 - [x] **BAR-03** Added [Developer](docs/screenshots/bar-3.png) and [AI Engineer](docs/screenshots/bar-4.png) controls. Quotas and terminal sessions remain opt-in. Verified the dock layouts with `scripts/preview.ps1 -Designs`.
 - [x] **BAR-04** Added [Creator](docs/screenshots/bar-5.png), [Focus](docs/screenshots/bar-6.png) and [Productivity](docs/screenshots/bar-7.png) shortcuts. Rendered with isolated English profiles and sample windows.
 - [x] **BAR-05** Added [Gaming](docs/screenshots/bar-8.png) with CPU, NVIDIA load and temperature, mute and the RustBar UI frame meter, and [System Monitor](docs/screenshots/bar-9.png) with CPU and RAM traces. Unsupported sensors show dashes. Verified on Windows with `designs::tests::live_gpu`. Game frame rates are outside the UI meter.
-- [ ] **BAR-06** @Later Preview five distinct bar shapes, themes and wallpapers with correct pointer bounds and DPI scaling.
+- [x] **BAR-06** Added [five dock shapes](docs/screenshots/shape-4.png) with independent palette, scene and custom wallpaper previews. Verified 150 native region combinations at 100%, 125%, 150%, 175% and 200% with `desktop::dock_form_regions`. Checked visible gaps and controls with `scripts/check-forms.ps1`. Saved appearances can be undone after restart.
 
 ### Desktop shortcuts and devices
 

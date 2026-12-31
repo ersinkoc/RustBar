@@ -198,6 +198,10 @@ impl Bar {
                             })),
                     )
                     .child(bold(self.tr("Bar designs"), 22., TEXT).flex_1())
+                    .child(
+                        super::studio::action("forms", self.tr("Dock shapes"), ink)
+                            .on_click(cx.listener(|bar, _, _, cx| bar.open_forms(cx))),
+                    )
                     .when(self.prefs.before_design.is_some(), |r| {
                         r.child(
                             super::studio::action("undo-design", self.tr("Undo design"), TEXT)

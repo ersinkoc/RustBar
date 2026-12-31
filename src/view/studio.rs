@@ -1138,6 +1138,9 @@ impl Bar {
             )
     }
     pub(super) fn studio(&self, cx: &mut Context<Self>) -> Div {
+        if let Some(d) = self.tools.form {
+            return self.form_panel(d, cx);
+        }
         if let Some(i) = self.tools.design_choice {
             return self.design_gallery(i, cx);
         }
@@ -1300,6 +1303,10 @@ impl Bar {
                             row()
                                 .gap(px(18.))
                                 .child(bold(self.tr("Studio"), 32., TEXT))
+                                .child(
+                                    action("forms", self.tr("Dock shapes"), b)
+                                        .on_click(cx.listener(|bar, _, _, cx| bar.open_forms(cx))),
+                                )
                                 .child(
                                     action("designs", self.tr("Bar designs"), a)
                                         .on_click(cx.listener(|bar, _, _, cx| bar.designs(cx))),

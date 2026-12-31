@@ -120,7 +120,7 @@ On displays with at least 850 logical pixels of dock space, RustBar uses three r
 
 On displays with enough vertical space, the floating dock reserves a 424 logical pixel surface for the Island so the first expansion can reuse the same window. In floating mode, Windows clips the area outside the Island and the gaps between the three dock sections. Clicks in those gaps reach the desktop or window behind RustBar. The panel and controls keep their own colors. The English PNG previews and animated WebP preserve the transparent areas, so a viewer's background can show through.
 
-RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. The initial 0.3.7 run had 17 intervals longer than 12.5 ms in 12 seconds. See the [0.3.27 frame timing](docs/DESIGNS-TIMING.md) for newer results. These measurements track callbacks, not GPU presentation.
+RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. The initial 0.3.7 run had 17 intervals longer than 12.5 ms in 12 seconds. See the [0.3.28 frame timing](docs/FORMS-TIMING.md) for newer results. These measurements track callbacks, not GPU presentation.
 
 The compact view and expanded deck share a window surface. Only the visible panel and dock receive clicks. Drag the grip to resize. Power and download progress use segmented meters, with an independent animation for charging. Turn off **Motion** to keep the readouts without the moving highlights. See the [0.3.4 timing comparison](docs/ISLAND.md).
 
@@ -263,6 +263,22 @@ RustBar stores up to 256 snippets as plain text in `%LOCALAPPDATA%\RustBar\snipp
 
 Start with `rustbar.exe --colors` or select the color input. Paste a hex value with 3, 4, 6 or 8 digits, RGB, RGBA, HSL or HSLA. Alpha follows the blue channel in hex. The [transparent color preview](docs/screenshots/colors.png) shows the same swatch against light and dark backgrounds. Select any output to copy its CSS value.
 
+### Dock shapes
+
+![Studio showing the Stage shape, six color palettes and six landscapes](docs/screenshots/shape-4.png)
+
+Choose **Studio → Dock shapes** or launch `rustbar.exe --forms`. Select a shape, a palette and a landscape independently. The large preview uses illustrative shortcuts. Drop a local PNG or JPEG up to 12 MiB onto this page to preview a personal background. Only **Apply** saves changes. The path stays local and RustBar leaves the original image in place. **Reset preview** reloads your current settings. **Undo** restores the last saved appearance, even after restarting.
+
+| Shape | Layout | Floating dock |
+| --- | --- | --- |
+| [Capsules](docs/screenshots/shape-0.png) | Three rounded sections | ![Capsules](docs/screenshots/form-0.png) |
+| [Blocks](docs/screenshots/shape-1.png) | Three softly squared sections | ![Blocks](docs/screenshots/form-1.png) |
+| [Ribbon](docs/screenshots/shape-2.png) | One continuous surface | ![Ribbon](docs/screenshots/form-2.png) |
+| [Duet](docs/screenshots/shape-3.png) | Apps and shortcuts together, tray separate | ![Duet](docs/screenshots/form-3.png) |
+| Stage | Raised center with slim side sections | ![Stage](docs/screenshots/form-4.png) |
+
+Shapes apply to the floating dock at widths of at least 850 logical pixels. The full taskbar keeps its opaque edge and the dashboard keeps its own outline. Changing only the shape preserves the current wallpaper, palette, pins and shortcuts. The center surface stays fixed during magnification. Native pointer regions use the same boundaries as the rendered sections.
+
 ### Bar designs
 
 ![Studio design gallery with a Developer layout preview](docs/screenshots/designs.png)
@@ -398,7 +414,7 @@ Open the wide Island, choose **System → Frame timing** or launch `rustbar.exe 
 
 The measurement requests callbacks while it runs, then stops. Switching pages, collapsing or closing the Island clears it. Results stay in memory. The graph measures callback timing including its own rendering cost. It cannot certify physical frame delivery. The screenshot replays the [first archived 0.3.21 native pass](docs/WAKE.md).
 
-The adaptive clock offers events while a single UI thread is waiting. Busy or multiple windows use queued clock messages. Use `--queue-clock` for queue-only delivery or `--event-clock` to offer signals even during rendering. The next tick transfers an unconsumed signal back to the queue. See the [clock comparison](docs/DESIGNS-TIMING.md).
+The adaptive clock offers events while a single UI thread is waiting. Busy or multiple windows use queued clock messages. Use `--queue-clock` for queue-only delivery or `--event-clock` to offer signals even during rendering. The next tick transfers an unconsumed signal back to the queue. See the [clock comparison and first Island opening](docs/FORMS-TIMING.md).
 
 ## Publisher verification
 

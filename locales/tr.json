@@ -751,5 +751,17 @@
   "Undo design": "Geri al",
   "Apply design": "Tasarımı uygula",
   "Your pins, boards and saved window layout stay in place.": "Sabitlemeler, panolar ve kayıtlı pencere düzeni korunur.",
-  "Apps": "Uygulamalar"
+  "Apps": "Uygulamalar",
+  "Capsules": "Kapsüller",
+  "Blocks": "Bloklar",
+  "Ribbon": "Şerit",
+  "Duet": "İkili",
+  "Stage": "Sahne",
+  "Dock shapes": "Çubuk biçimleri",
+  "Apply": "Uygula",
+  "Floating dock preview": "Yüzen çubuk önizlemesi",
+  "Switch to floating mode to see this shape": "Biçimi görmek için yüzen moda geçin",
+  "Drop a PNG or JPEG to preview your own background": "Kendi arka planını önizlemek için PNG veya JPEG bırak",
+  "Palette": "Palet",
+  "Reset preview": "Önizlemeyi sıfırla"
 }

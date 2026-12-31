@@ -387,11 +387,12 @@ impl Bar {
             {
                 let t = &self.state.tasks[idx];
                 let (id, pid, host) = (t.id, t.pid, self.id);
+                let ready = slot < self.tools.island.previews_ready;
                 let preview = self.tools.window_tiles[slot].clone();
                 let area = canvas(
                     |_, _, _| (),
                     move |bounds, _, w, _| {
-                        if id != 0 {
+                        if ready && id != 0 {
                             preview
                                 .borrow_mut()
                                 .draw(host, id, bounds, w.scale_factor())
