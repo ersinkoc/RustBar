@@ -16,6 +16,7 @@ pub struct Store {
     pub connected: bool,
 }
 pub struct Review {
+    pub details: Option<crate::store_details::Details>,
     pub existing: bool,
     pub id: String,
     pub wasm: bool,
@@ -102,6 +103,7 @@ pub(crate) fn inspect(name: &str, data: Vec<u8>, source: String) -> Result<Revie
         boards::parse(&data).ok_or("Invalid plugin")?.title
     };
     Ok(Review {
+        details: None,
         existing: false,
         id: id.into(),
         wasm,
@@ -121,7 +123,9 @@ fn fetch(name: &str, index: Option<&publisher::Index>) -> Result<Review> {
             .ok_or("Publisher verification failed")?
             .check(name, &data)?
     }
-    inspect(name, data, repo)
+    let mut review = inspect(name, data, repo)?;
+    review.details = crate::store_details::describe(name, &review, index.map(|i| i.revision));
+    Ok(review)
 }
 pub fn local(path: &Path) -> Result<Review> {
     let file = std::fs::File::open(path).map_err(|_| "Invalid plugin")?;

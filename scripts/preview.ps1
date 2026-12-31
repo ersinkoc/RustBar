@@ -1,5 +1,5 @@
 # Render sample data in fresh profiles. This command never requests notification access.
-param([switch]$Reuse,[switch]$Dashboard,[switch]$Overview,[switch]$Launcher,[switch]$Player,[switch]$Island,[switch]$Updates,[switch]$Taskbar,[switch]$Worktrees,[switch]$Import,[switch]$Docker)
+param([switch]$Reuse,[switch]$Dashboard,[switch]$Overview,[switch]$Launcher,[switch]$Player,[switch]$Island,[switch]$Updates,[switch]$Taskbar,[switch]$Worktrees,[switch]$Import,[switch]$Docker,[switch]$Store,[switch]$StoreBoards)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
 $previous=$env:LOCALAPPDATA
@@ -16,7 +16,7 @@ try {
     $dest=Join-Path $root 'target/previews'
     New-Item -ItemType Directory -Force $dest|Out-Null
     $checks=@{}
-    $scenes=if($Docker){'docker'}elseif($Import){'import'}elseif($Worktrees){'worktrees'}elseif($Taskbar){'taskbar','compact'}elseif($Updates){'updates'}elseif($Island){'island'}elseif($Player){'media','halo','horizon'}elseif($Launcher){'commands','fallback'}elseif($Overview){'overview'}elseif($Dashboard){'home','layout-100','layout-150','layout-200'}else{'reentry','home','remove','denied','disabled','missing','unsupported','themes','versions','media','commands','wallpaper','strip','island'}
+    $scenes=if($StoreBoards){'catalog-data','catalog-wasm'}elseif($Store){'store-details'}elseif($Docker){'docker'}elseif($Import){'import'}elseif($Worktrees){'worktrees'}elseif($Taskbar){'taskbar','compact'}elseif($Updates){'updates'}elseif($Island){'island'}elseif($Player){'media','halo','horizon'}elseif($Launcher){'commands','fallback'}elseif($Overview){'overview'}elseif($Dashboard){'home','layout-100','layout-150','layout-200'}else{'reentry','home','remove','denied','disabled','missing','unsupported','themes','versions','media','commands','wallpaper','strip','island'}
     foreach($scene in $scenes){
         $env:LOCALAPPDATA=Join-Path $env:TEMP ("RustBar-Preview-"+[guid]::NewGuid().ToString("N"))
         $plugins=Join-Path $env:LOCALAPPDATA 'RustBar/plugins'
@@ -29,6 +29,19 @@ try {
             tasks=@('Review the new layout','Check notification filters','Publish local data')
             wasm_grants=@{'plugin/wasm:headroom'=$catalog.'headroom.wasm'}
             versions=@{'headroom.wasm'=@($catalog.'load-meter.wasm',$catalog.'peak-load.wasm')}
+        }
+        if($scene -like 'catalog-*'){
+            $prefs.motion=$false
+            $items=if($scene -eq 'catalog-data'){@('plugin/rustbar-cpu','plugin/rustbar-memory','plugin/rustbar-windows','plugin/rustbar-power','plugin/rustbar-agents','plugin/rustbar-downloads')}else{@('plugin/wasm:load-meter','plugin/wasm:headroom','plugin/wasm:peak-load')}
+            $prefs.boards=@(@{name='Widget samples';cells=@($items)})
+            foreach($key in $items){
+                $file=if($key.StartsWith('plugin/wasm:')){$key.Substring(12)+'.wasm'}else{$key.Substring(7)+'.json'}
+                Copy-Item "examples/plugins/$file" $plugins -Force
+                $copy=Join-Path $plugins $file
+                if($file.EndsWith('.json')){[IO.File]::WriteAllText($copy,[IO.File]::ReadAllText($copy).Replace("`r`n","`n"),[Text.UTF8Encoding]::new($false))}
+                if((Get-FileHash $copy).Hash -ne $catalog.$file){throw "Unexpected sample $file"}
+                if($file.EndsWith('.wasm')){$prefs.wasm_grants[$key]=$catalog.$file}
+            }
         }
         if($scene -eq 'horizon'){$prefs.horizon_player=$true}
         if($scene -eq 'halo'){$prefs.radial_player=$true}
@@ -62,6 +75,8 @@ try {
             elseif($mode -eq 'taskbar'){$options+=@('--taskbar','--panel','--sample-windows');$pic='taskbar'}
             elseif($mode -eq 'compact'){$options+=@('--taskbar','--sample-windows');$pic='taskbar'}
             elseif($mode -eq 'import'){$options+=@('--boards','--sample-import');$pic='import'}
+            elseif($mode -like 'catalog-*'){$options+='--boards';$pic='widgets'}
+            elseif($mode -eq 'store-details'){$options+=@('--plugins','--sample-store');$pic='gallery'}
             elseif($mode -eq 'docker'){$options+='--docker';$pic='docker'}
             elseif($mode -eq 'worktrees'){$options+='--worktrees';$pic='worktrees'}
             elseif($mode -eq 'updates'){$options+='--updates';$pic='updates'}
@@ -118,6 +133,9 @@ try {
                 $power=Get-Item 'target/live2-preview.png'
                 if($power.LastWriteTimeUtc -lt $since){throw 'Stale power preview'}
                 Copy-Item $power.FullName "$dest/island-power.png" -Force
+                $agents=Get-Item 'target/live3-preview.png'
+                if($agents.LastWriteTimeUtc -lt $since){throw 'Stale agent preview'}
+                Copy-Item $agents.FullName "$dest/island-agents.png" -Force
                 $system=Get-Item 'target/live6-preview.png'
                 if($system.LastWriteTimeUtc -lt $since){throw 'Stale telemetry preview'}
                 Copy-Item $system.FullName "$dest/island-system.png" -Force
@@ -131,7 +149,7 @@ try {
         }
         Write-Output "Passed $scene"
     }
-    if($Dashboard -or $Overview -or $Launcher -or $Player -or $Updates -or $Taskbar -or $Worktrees -or $Import -or $Docker){return}
+    if($Dashboard -or $Overview -or $Launcher -or $Player -or $Updates -or $Taskbar -or $Worktrees -or $Import -or $Docker -or $StoreBoards -or $Store){return}
     & "$PSScriptRoot/check-island-png.ps1" -Directory $dest
 } finally {
     $env:LOCALAPPDATA=$previous

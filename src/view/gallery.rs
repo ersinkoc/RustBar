@@ -79,6 +79,11 @@ impl Bar {
                     ),
             );
         if let Some(r) = &self.workspace.store.review {
+            if let Some(d) = &r.details
+                && !d.permissions
+            {
+                return self.widget_details(r, d, cx);
+            }
             return col()
                 .size_full()
                 .gap(px(12.))

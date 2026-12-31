@@ -1661,8 +1661,12 @@ impl Render for Bar {
         let width = crate::perf::dashboard_scale().map_or(width, |s| 1360. - s * 320.);
         let enabled = self.prefs.motion && !self.tools.tucked && !matches!(self.tab, 11 | 12);
         let now = Instant::now();
-        let light = self.tools.light.tick(now, enabled);
-        let moving = self.tools.lens.tick(now, enabled) || light;
+        let visual = self
+            .tools
+            .motion_clock
+            .sample(now, enabled && !self.expanded);
+        let light = self.tools.light.tick(visual, enabled);
+        let moving = self.tools.lens.tick(visual, enabled) || light;
 
         // Prioritize interactive rendering only while frames arrive in a burst.
         // Leave externally configured priorities alone and release at rest.

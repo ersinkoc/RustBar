@@ -193,18 +193,39 @@ fn battery_cells(pct: Option<u8>, charging: bool, motion: bool, color: u32) -> A
         layer.child(draw(0.)).into_any_element()
     }
 }
-fn stream_bars(samples: [u8; 24], ink: u32) -> Div {
-    let mut bars = row().items_end().gap(px(1.5)).w_full().h(px(30.));
-    for (i, s) in samples.into_iter().enumerate() {
-        bars = bars.child(
-            div()
-                .flex_1()
-                .rounded(px(2.))
-                .h(px(3. + s as f32 * 0.26))
-                .bg(rgba((ink << 8) | (90 + 6 * i as u32))),
-        );
-    }
-    bars
+fn stream_bars(samples: [u8; 24], ink: u32) -> impl IntoElement {
+    canvas(
+        |_, _, _| (),
+        move |bounds, _, window, _| {
+            let step = bounds.size.width / 24.;
+            let w = (step - px(1.5)).max(px(1.));
+            let h = bounds.size.height;
+            for (i, sample) in samples.iter().enumerate() {
+                let x = bounds.origin.x + step * i as f32;
+                let height = px(2.) + (h - px(3.)) * (*sample).min(100) as f32 / 100.;
+                let color = super::motion::blend(ink, MINT, i as f32 / 23.);
+                let origin = point(x, bounds.origin.y + h - height);
+                window.paint_quad(
+                    fill(
+                        Bounds::new(origin, size(w, height)),
+                        linear_gradient(
+                            180.,
+                            linear_color_stop(rgba((color << 8) | 235), 0.),
+                            linear_color_stop(rgba((color << 8) | 36), 1.),
+                        ),
+                    )
+                    .corner_radii(px(2.)),
+                );
+                if *sample > 0 {
+                    window.paint_quad(
+                        fill(Bounds::new(origin, size(w, px(2.))), rgb(color)).corner_radii(px(1.)),
+                    )
+                }
+            }
+        },
+    )
+    .w_full()
+    .h(px(36.))
 }
 fn number(n: Option<u32>) -> String {
     n.map(|p| format!("{p}%"))
@@ -479,14 +500,17 @@ impl Bar {
                         .on_click(cx.listener(|s, _, _, cx| s.navigate(7, cx))),
                 );
         };
-        let mut tabs = col().gap(px(5.)).w(px(150.));
+        let mut tabs = col().gap(px(4.)).w(px(150.));
         for (j, a) in self.tools.agents.iter().enumerate() {
             tabs = tabs.child(
                 button(("agent-tab", j))
                     .justify_start()
                     .gap(px(9.))
                     .px(px(11.))
-                    .h(px(31.))
+                    .h(px(30.))
+                    .rounded_full()
+                    .border_1()
+                    .border_color(rgba(if i == j { 0xd7b5ff84 } else { 0xffffff11 }))
                     .bg(if i == j {
                         rgba(0xd7b5ff39)
                     } else {
@@ -518,7 +542,14 @@ impl Bar {
                             bold(duration(agent.elapsed), 16., LILAC).font_family("Cascadia Mono"),
                         ),
                 )
-                .child(stream_bars(agent.history, LILAC))
+                .child(
+                    div()
+                        .rounded(px(11.))
+                        .bg(rgba(0x04081aa8))
+                        .px(px(9.))
+                        .py(px(6.))
+                        .child(stream_bars(agent.history, LILAC)),
+                )
                 .child(
                     row()
                         .justify_between()

@@ -2,6 +2,213 @@ use super::*;
 use crate::{extensions, plugins, store};
 
 impl Bar {
+    pub(super) fn widget_details(
+        &self,
+        r: &store::Review,
+        d: &crate::store_details::Details,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let ink = if r.wasm { 0xc2acff } else { 0x85ebd5 };
+        let filename = format!("{}.{}", r.id, if r.wasm { "wasm" } else { "json" });
+        let title = self.store_title(&filename);
+        let source = d.url.clone();
+        let kind = if r.wasm { "WebAssembly" } else { "JSON" };
+        let digest = extensions::digest(&r.data);
+        let mut image = col()
+            .relative()
+            .flex_1()
+            .min_w_0()
+            .items_center()
+            .justify_center()
+            .rounded(px(20.))
+            .overflow_hidden()
+            .bg(gradient(super::motion::blend(BG, ink, 0.22), BG))
+            .child(crate::art::contours(ink, 3));
+        if let Some(pic) = &d.image {
+            image = image
+                .child(
+                    img(pic.clone())
+                        .relative()
+                        .w_full()
+                        .h(px(231.))
+                        .object_fit(ObjectFit::Contain),
+                )
+                .child(label(self.tr("Board screenshot"), 12., DIM).mt(px(12.)));
+        } else {
+            image = image
+                .child(glyph("\u{e8b9}").text_size(px(44.)).text_color(rgb(ink)))
+                .child(label(self.tr("Preview unavailable"), 13., DIM).mt(px(12.)));
+        }
+        let details = card()
+            .flex_1()
+            .min_w_0()
+            .gap(px(11.))
+            .child(
+                col()
+                    .id("release-description")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .gap(px(10.))
+                    .child(bold(self.tr("Version notes"), 15., ink))
+                    .child(
+                        div().text_size(px(14.)).text_color(rgb(TEXT)).child(
+                            self.tr(d
+                                .notes
+                                .unwrap_or("The publisher has not supplied notes for this build.")),
+                        ),
+                    )
+                    .child(div().h(px(1.)).bg(rgb(LINE)))
+                    .child(
+                        row()
+                            .gap(px(8.))
+                            .child(glyph("\u{e73e}").text_color(rgb(0x87edc4)))
+                            .child(bold(self.tr("Compatible with this build"), 14., TEXT)),
+                    )
+                    .child(
+                        label(
+                            format!(
+                                "RustBar {}   /   {kind}   /   {} B",
+                                env!("CARGO_PKG_VERSION"),
+                                r.data.len()
+                            ),
+                            12.,
+                            DIM,
+                        )
+                        .truncate(),
+                    )
+                    .child(
+                        label(
+                            format!("SHA-256   {}…{}", &digest[..16], &digest[56..]),
+                            12.,
+                            DIM,
+                        )
+                        .font_family("Cascadia Mono")
+                        .truncate(),
+                    ),
+            )
+            .child(
+                button("widget-source")
+                    .h(px(38.))
+                    .rounded_full()
+                    .bg(rgb(LINE))
+                    .gap(px(8.))
+                    .child(glyph("\u{e8a7}"))
+                    .child(bold(self.tr("View source"), 13., TEXT))
+                    .on_click(cx.listener(move |s, _, _, cx| {
+                        if !crate::integrations::open(std::path::Path::new(&source)) {
+                            s.note(s.tr("Could not launch this app").into());
+                            cx.notify()
+                        }
+                    })),
+            );
+        col()
+            .size_full()
+            .gap(px(14.))
+            .child(
+                self.landscape()
+                    .h(px(157.))
+                    .flex_shrink_0()
+                    .child(crate::art::filaments(ink, 0x88f4ce))
+                    .child(
+                        div()
+                            .absolute()
+                            .inset_0()
+                            .rounded(px(20.))
+                            .bg(linear_gradient(
+                                90.,
+                                linear_color_stop(rgba(0x060918c9), 0.),
+                                linear_color_stop(rgba(0x06091818), 1.),
+                            )),
+                    )
+                    .child(
+                        col()
+                            .relative()
+                            .size_full()
+                            .justify_center()
+                            .px(px(24.))
+                            .gap(px(10.))
+                            .child(
+                                row()
+                                    .gap(px(7.))
+                                    .child(glyph("\u{e72e}").text_color(rgb(ink)))
+                                    .child(bold(
+                                        self.tr(if d.revision.is_some() {
+                                            "Verified publisher"
+                                        } else {
+                                            "Publisher not verified"
+                                        }),
+                                        13.,
+                                        ink,
+                                    ))
+                                    .when_some(d.revision, |v, n| {
+                                        v.child(label(
+                                            format!("  /  {} {n}", self.tr("Catalog revision")),
+                                            13.,
+                                            TEXT,
+                                        ))
+                                    }),
+                            )
+                            .child(bold(title, 31., TEXT).truncate())
+                            .child(
+                                label(format!("{}    /    {filename}", r.source), 14., TEXT)
+                                    .truncate(),
+                            ),
+                    ),
+            )
+            .child(
+                row()
+                    .items_stretch()
+                    .gap(px(14.))
+                    .flex_1()
+                    .min_h_0()
+                    .child(image)
+                    .child(details),
+            )
+            .child(
+                row()
+                    .h(px(43.))
+                    .gap(px(12.))
+                    .flex_shrink_0()
+                    .child(
+                        button("details-back")
+                            .h_full()
+                            .rounded_full()
+                            .bg(rgb(CARD))
+                            .gap(px(8.))
+                            .px(px(18.))
+                            .child(glyph("\u{e76b}"))
+                            .child(bold(self.tr("Store"), 13., TEXT))
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                s.workspace.store.review = None;
+                                cx.notify()
+                            })),
+                    )
+                    .child(div().flex_1())
+                    .child(
+                        button("details-next")
+                            .h_full()
+                            .rounded_full()
+                            .bg(rgb(ink))
+                            .gap(px(10.))
+                            .px(px(18.))
+                            .child(bold(self.tr("Review permissions"), 14., BG))
+                            .child(glyph("\u{e76c}").text_color(rgb(BG)))
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                if let Some(d) = s
+                                    .workspace
+                                    .store
+                                    .review
+                                    .as_mut()
+                                    .and_then(|r| r.details.as_mut())
+                                {
+                                    d.permissions = true;
+                                }
+                                cx.notify()
+                            })),
+                    ),
+            )
+    }
     pub(super) fn permissions(&self, r: &store::Review, cx: &mut Context<Self>) -> Div {
         let ink = if r.wasm { 0xcfafff } else { 0x79e5c4 };
         let hash = extensions::digest(&r.data);
@@ -321,7 +528,11 @@ impl Bar {
                                             rgba((ink << 8) | 255)
                                         })
                                         .child(bold(
-                                            self.tr(if installed { "Installed" } else { "Review" }),
+                                            self.tr(if installed {
+                                                "Installed"
+                                            } else {
+                                                "Details"
+                                            }),
                                             12.,
                                             if installed { ink } else { BG },
                                         ))

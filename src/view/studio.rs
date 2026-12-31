@@ -728,6 +728,7 @@ impl Bar {
             ("CMD", "cmd.exe"),
             ("Codex", "codex.exe"),
             ("Claude", "claude.exe"),
+            ("Gemini", "gemini.exe"),
         ]
         .into_iter()
         .enumerate()
@@ -743,6 +744,10 @@ impl Bar {
                     .bg(rgb(if i < 2 { LINE } else { tint }))
                     .child(glyph(if i < 2 { "\u{e756}" } else { "\u{e945}" }))
                     .child(bold(name, 13., a))
+                    .when(
+                        program == "gemini.exe" && self.tools.gemini_available == Some(false),
+                        |d| d.child(label(self.tr("Missing"), 11., 0xffbd91)),
+                    )
                     .on_click(cx.listener(move |s, _, _, cx| {
                         s.start_console(program);
                         cx.notify()

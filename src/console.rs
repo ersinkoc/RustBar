@@ -1,4 +1,5 @@
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
+use std::path::PathBuf;
 use std::{
     io::{Read, Write},
     num::NonZeroU16,
@@ -28,6 +29,48 @@ pub struct Console {
     _master: Box<dyn MasterPty + Send>,
     screen: Arc<Mutex<vt100::Parser>>,
 }
+pub const GEMINI_MISSING: &str =
+    "Gemini CLI not found. Install Gemini CLI and Node.js, then refresh.";
+fn gemini_command(paths: &[PathBuf]) -> Option<CommandBuilder> {
+    // Resolve only absolute PATH entries. Never interpolate a project path
+    // into cmd.exe or invoke a shim through a command string.
+    for dir in paths.iter().filter(|d| d.is_absolute()) {
+        let direct = dir.join("gemini.exe");
+        if direct.is_file() {
+            return Some(CommandBuilder::new(direct.as_os_str()));
+        }
+        if !dir.join("gemini.cmd").is_file() {
+            continue;
+        }
+        let modules = if dir.ends_with(".bin") {
+            dir.parent()?.to_owned()
+        } else {
+            dir.join("node_modules")
+        };
+        let bundle = modules.join("@google/gemini-cli/bundle/gemini.js");
+        if !bundle.is_file() {
+            continue;
+        }
+        if let Some(node) = paths
+            .iter()
+            .filter(|d| d.is_absolute())
+            .map(|p| p.join("node.exe"))
+            .find(|p| p.is_file())
+        {
+            let mut command = CommandBuilder::new(node.as_os_str());
+            command.arg(bundle.as_os_str());
+            return Some(command);
+        }
+    }
+    None
+}
+fn gemini() -> Option<CommandBuilder> {
+    gemini_command(&std::env::split_paths(&std::env::var_os("PATH")?).collect::<Vec<_>>())
+}
+pub fn gemini_available() -> bool {
+    gemini().is_some()
+}
+
 impl Console {
     pub fn running(&mut self) -> bool {
         !matches!(self.child.try_wait(), Ok(Some(_)))
@@ -36,6 +79,11 @@ impl Console {
         Self::start_args(program, dir, &[])
     }
     fn start_args(program: &str, dir: &Path, args: &[&str]) -> Result<Self, String> {
+        let mut command = if program == "gemini.exe" {
+            gemini().ok_or_else(|| GEMINI_MISSING.to_owned())?
+        } else {
+            CommandBuilder::new(program)
+        };
         let pair = native_pty_system()
             .openpty(PtySize {
                 rows: 23,
@@ -44,7 +92,6 @@ impl Console {
                 pixel_height: 0,
             })
             .map_err(|e| e.to_string())?;
-        let mut command = CommandBuilder::new(program);
         if program == "powershell.exe" {
             command.args(["-NoLogo", "-NoProfile"])
         }
@@ -121,6 +168,7 @@ impl Console {
         let name = match self.title.as_str() {
             "codex.exe" => "Codex",
             "claude.exe" => "Claude",
+            "gemini.exe" => "Gemini",
             _ => return None,
         };
         let elapsed = self.started.elapsed();
@@ -349,4 +397,34 @@ mod live_agents {
             ],
         )
     }
+}
+
+#[test]
+fn gemini_ignores_relative_search_paths() {
+    assert!(gemini_command(&[]).is_none());
+    assert!(gemini_command(&[PathBuf::from(".")]).is_none());
+}
+#[test]
+#[ignore = "Starts the detected Gemini CLI with --version only. No prompts."]
+fn gemini_startup() {
+    let mut cli = Console::start_args("gemini.exe", &std::env::temp_dir(), &["--version"]).unwrap();
+    for _ in 0..160 {
+        if let Some(exit) = cli.child.try_wait().unwrap() {
+            assert!(exit.success());
+            std::thread::sleep(std::time::Duration::from_millis(250));
+            let frame = cli.frame();
+            let version = frame
+                .split_whitespace()
+                .find(|word| {
+                    word.split('.').count() == 3
+                        && word.split('.').all(|part| part.parse::<u32>().is_ok())
+                })
+                .expect("Gemini version");
+            assert_eq!(cli.agent(0).unwrap().name, "Gemini");
+            eprintln!("Gemini CLI {version} started in ConPTY");
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(125));
+    }
+    panic!("Gemini version command did not finish")
 }

@@ -14,6 +14,7 @@ try {
     $files = @('install.ps1','ROADMAP.md','scripts/roadmap.ps1','rustbar.exe','README.md','PLUGINS.md','TRAY.md','client/registration.rs','examples/handoff.rs','examples/handoff.exe','examples/direct_client.rs','examples/direct_client.exe','examples/system-drive.ps1','examples/load-meter.wat','examples/catalog.json','examples/publisher.hex','examples/headroom.wat','examples/peak-load.wat','examples/services/github-status.json','examples/services/rust.json')
     $files += @('examples/themes.json','sdk/Cargo.toml','sdk/Cargo.lock','sdk/src/lib.rs','sdk/starter/Cargo.toml','sdk/starter/src/lib.rs','sdk/README.md','sdk/build.ps1','sdk/new.ps1','sdk/pulse.wasm')
     $files += @('docs/PERFORMANCE.md','scripts/report.py')
+    $files += @('docs/SCHEDULER.md','scripts/scheduler-report.py','docs/screenshots/catalog-data.png','docs/screenshots/catalog-wasm.png','docs/screenshots/store-details.png','docs/screenshots/island-agents.png','docs/benchmarks/scheduler-0.3.17/runs.json.gz','docs/benchmarks/scheduler-0.3.17/scheduler.csv')
     $files += @('docs/PHASE.md','scripts/phase-report.py','scripts/clock-control.cpp','docs/screenshots/docker.png','docs/screenshots/island-system.png','docs/benchmarks/phase-0.3.16/runs.json.gz','docs/benchmarks/phase-0.3.16/timer.json','docs/benchmarks/phase-0.3.16/cores-active.csv','docs/benchmarks/phase-0.3.16/cores-closed.csv')
     $files += @('docs/QUEUE.md','scripts/queue-report.py','docs/screenshots/import.png','docs/screenshots/worktrees.png','docs/benchmarks/queue-0.3.15/runs.json.gz','docs/benchmarks/queue-0.3.15/timer.json','scripts/test-clock-floor.ps1')
     $files += @('docs/DISPATCH.md','scripts/dispatch-report.py','scripts/test-live-glass.ps1','docs/benchmarks/dispatch-0.3.14/runs.json.gz')
@@ -39,6 +40,8 @@ try {
     $files += @(Get-ChildItem -LiteralPath 'examples/plugins' -File | Where-Object Extension -In '.json','.wasm' | ForEach-Object { "examples/plugins/$($_.Name)" })
     $catalog = (Get-Content -Raw examples/catalog.json | ConvertFrom-Json).payload | ConvertFrom-Json
     $temp = Join-Path $meta.target_directory "portable-$([guid]::NewGuid().ToString('N')).zip"
+    $duplicates = $files | Group-Object | Where-Object Count -GT 1
+    if ($duplicates) { throw "Duplicate portable paths: $($duplicates.Name -join ', ')" }
     $archive = [IO.Compression.ZipFile]::Open($temp, [IO.Compression.ZipArchiveMode]::Create)
     try{
         foreach ($file in $files) {

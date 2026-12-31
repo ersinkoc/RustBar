@@ -27,6 +27,7 @@ mod settings;
 mod shell;
 mod signals;
 mod store;
+mod store_details;
 mod surfaces;
 mod taskbar;
 mod themes;
@@ -673,6 +674,21 @@ impl Bar {
                         cx.notify()
                     });
                 }
+                if std::env::args().any(|a| a == "--sample-store") {
+                    let name = "load-meter.wasm";
+                    let data = include_bytes!("../examples/plugins/load-meter.wasm").to_vec();
+                    let index =
+                        publisher::verify(include_bytes!("../examples/catalog.json"), 0).unwrap();
+                    index.check(name, &data).unwrap();
+                    let mut r = store::inspect(name, data, publisher::OFFICIAL.into()).unwrap();
+                    r.details = store_details::describe(name, &r, Some(index.revision));
+                    let _ = this.update_in(cx, |s, _, cx| {
+                        s.workspace.gallery_filter = 3;
+                        s.workspace.store.index = Some(index);
+                        s.workspace.store.review = Some(r);
+                        cx.notify()
+                    });
+                }
                 if std::env::args().any(|a| a == "--wasm-preview") {
                     let r = store::local(std::path::Path::new("examples/plugins/load-meter.wasm"))
                         .unwrap();
@@ -839,7 +855,11 @@ impl Bar {
                                         Activity::Live,
                                     ][frame / 48],
                                 );
-                                s.tools.island.agent = usize::from(frame >= 288);
+                                s.tools.island.agent = if (144..192).contains(&frame) {
+                                    2
+                                } else {
+                                    usize::from(frame >= 288)
+                                };
                                 let pct = 28 + (frame as u64 * 61) / 384;
                                 s.tools.downloads.items = vec![
                                     downloads::Transfer {
@@ -864,7 +884,7 @@ impl Bar {
                                 s.tools.controls.battery = Some(68 + (frame / 120) as u8);
                                 s.tools.controls.power = Some("Plugged in");
                                 s.tools.controls.charging = true;
-                                s.tools.agents = ["Codex", "Claude"]
+                                s.tools.agents = ["Codex", "Claude", "Gemini"]
                                     .into_iter()
                                     .enumerate()
                                     .map(|(slot, name)| console::Agent {

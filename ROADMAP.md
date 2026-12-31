@@ -1,32 +1,32 @@
 # RustBar roadmap
 
-This checklist tracks the Windows 11 desktop experience in the shared working tree. The baseline is **0.3.16**. See [release automation](docs/RELEASING.md) and the [English screenshots](README.md). Publication of a catalog does not establish that the matching application build has shipped.
+This checklist tracks the Windows 11 desktop experience in the shared working tree. The baseline is **0.3.17**. See [release automation](docs/RELEASING.md) and the [English screenshots](README.md). Publication of a catalog does not establish that the matching application build has shipped.
 
 ## Progress
 
 <!-- progress:start -->
-**107 completed · 23 open · 130 tracked**
+**111 completed · 21 open · 132 tracked**
 
 | Area | Done | Next | Verify | Blocked | Later | Research | Open |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| [Dock and motion](#dock-and-motion) | 28 | 1 | 0 | 0 | 0 | 0 | 1 |
+| [Dock and motion](#dock-and-motion) | 30 | 1 | 0 | 0 | 0 | 0 | 1 |
 | [Windows and virtual desktops](#windows-and-virtual-desktops) | 14 | 0 | 1 | 1 | 0 | 0 | 2 |
 | [System tray](#system-tray) | 8 | 0 | 2 | 0 | 1 | 1 | 4 |
 | [Activity Island and devices](#activity-island-and-devices) | 9 | 0 | 1 | 2 | 0 | 0 | 3 |
 | [Meetings](#meetings) | 6 | 0 | 0 | 3 | 0 | 0 | 3 |
 | [Notification center](#notification-center) | 7 | 0 | 0 | 3 | 0 | 0 | 3 |
 | [Boards and daily tools](#boards-and-daily-tools) | 7 | 0 | 0 | 0 | 0 | 0 | 0 |
-| [Extensions and themes](#extensions-and-themes) | 11 | 0 | 0 | 0 | 1 | 1 | 2 |
-| [Developer tools and agents](#developer-tools-and-agents) | 6 | 0 | 0 | 0 | 2 | 1 | 3 |
+| [Extensions and themes](#extensions-and-themes) | 12 | 0 | 0 | 0 | 0 | 1 | 1 |
+| [Developer tools and agents](#developer-tools-and-agents) | 7 | 0 | 0 | 0 | 1 | 1 | 2 |
 | [Reliability and distribution](#reliability-and-distribution) | 11 | 0 | 0 | 1 | 1 | 0 | 2 |
-| **Total** | 107 | 1 | 4 | 10 | 5 | 3 | 23 |
+| **Total** | 111 | 1 | 4 | 10 | 3 | 3 | 21 |
 <!-- progress:end -->
 
 The table counts individual outcomes. A hardware check and a new installer each count once, so the totals measure scope rather than hours or release readiness. The proposed order below carries no deadline or version commitment.
 
 ## What to do next
 
-1. **Trace the remaining Windows stalls.** Correlate the simultaneous processor gaps with kernel interrupt events and repeat on another host. Use the [phase report](docs/PHASE.md) and an independent output measurement.
+1. **Trace the remaining Windows stalls.** Repeat the clock and scheduler tests on a different Windows host. Check the first expansion separately from the scheduling group transitions. Use the [scheduler report](docs/SCHEDULER.md) and an independent output measurement.
 2. **Verify shell compatibility.** Repeat WIN-11 on a second Windows build and at the minimum supported version.
 3. **Verify monitor behavior.** Use WIN-09 to confirm the tested display mapping with real disconnects and changing primary displays.
 4. **Resume live notification checks.** Start NTF-07 on a profile with notifications enabled before testing private chats. Keep live calls, personal messages and physical devices out of unattended tests.
@@ -54,7 +54,7 @@ The table counts individual outcomes. A hardware check and a new installer each 
 - [x] **VIS-10** Reuse the native Island surface during expansion, batch decorative paths and verify the click-through area at five DPI scales. See the [before/after trace](docs/ISLAND.md) and `desktop::island_region`.
 - [x] **VIS-11** Preserve transparent gaps in Island screenshots and recordings. The [English animation](docs/screenshots/island-motion.webp) passed pixel checks on 192 frames. The native region and PNG probes cover the exterior and dock gaps.
 - [x] **VIS-12** Separate worker wake delay, foreground dispatch and draw time. Move display enumeration to the background, reuse tray counts and share Island textures. The [60 Hz control](docs/TIMING.md) completed 1,440 scheduled draws with no misses.
-- [ ] **VIS-13** @Next Verify every frame at 120 Hz. The 0.3.16 paint run recorded three long intervals in 1,439 callbacks (peak 17.62 ms). The separate marked pass saw 1,436 of 1,439 IDs. IDs 9, 73 and 1423 remain unobserved. See the [phase report](docs/PHASE.md).
+- [ ] **VIS-13** @Next Verify every frame at 120 Hz. The final 0.3.17 build recorded two long intervals (14.36 and 16.29 ms) in 1,439 callbacks. The separate marked run missed IDs 480, 500, 785 and 1213. See the [scheduler report](docs/SCHEDULER.md).
 - [x] **VIS-20** Reconstructed all 14 native gaps and 12 unconfirmed markers from 0.3.11. Added clock wake, dispatch, draw and return probes, a single pending frame request per visible window and a 2 ms foreground batch budget. Removed console writes from marker painting and checked IDs 20 and 600 again. See the [stage and marker tables](docs/PIPELINE.md).
 - [x] **VIS-21** Matched the two long intervals and five missing IDs from the 0.3.12 readback with dispatch and paint events. Removed forced Island repaint during clipping and recorded [paired measurements](docs/DELIVERY.md).
 - [x] **VIS-22** Clip the taskbar and dashboard separately. Check transparent dashboard wings, dock corners and Island hit regions across five scale factors and on packaged windows.
@@ -65,6 +65,8 @@ The table counts individual outcomes. A hardware check and a new installer each 
 - [x] **VIS-27** Added activity-specific taskbar indicators and progress arcs, richer Island ribbons and new English worktree and board review screens. Verified the dock and Island alpha masks.
 - [x] **VIS-28** Traced callbacks 184, 540, 896 and 968 and output ID 298 from 0.3.15. Verified simultaneous counter gaps on alternate logical processors in 16 of 16 predicted windows with RustBar closed and zero of 16 controls. The exact trigger remains under investigation.
 - [x] **VIS-29** Shared spring coefficients across dock icons and added CPU and memory cards with rolling averages, peaks and valid sample counts. Verified the English [System Island](docs/screenshots/island-system.png) and a delayed spring step against three shorter steps.
+- [x] **VIS-30** Verified the kernel scheduling path in 21 complete periods across 32 logical processors. Matched 1,014 samples to quantum end and group-generation transition, with no raw call stacks published. Kept VIS-13 open.
+- [x] **VIS-31** Added late-frame recovery to dock spring motion, a gradient agent activity chart and new English preview screens. Preserved raw callback timings and verified taskbar opacity and Island masks.
 - [x] **VIS-18** Matched all 33 archived marker IDs against adjacent output timestamps and paint intervals. Replaced the Windows signal wait with a bounded compositor clock wait and recorded [paired runs](docs/CLOCK.md) in both orders. Kept VIS-13 open for the remaining gaps.
 - [x] **VIS-19** Added the [Horizon player](docs/screenshots/horizon.png), persisted the selected layout and batched the Vinyl tick and reflection paths. Checked all three English views with `./scripts/preview.ps1 -Player`.
 - [x] **VIS-17** Investigated all six long callbacks and 27 missing output IDs in 0.3.9. Added marker paint timing, a three-texture reader and CI replay. Five of the 27 IDs preceded an accumulated update. The earlier capture cannot resolve individual causes. See the [per-ID tables](docs/INTERVALS.md).
@@ -170,7 +172,7 @@ The table counts individual outcomes. A hardware check and a new installer each 
 - [x] **EXT-09** Recover from interruption between writing a backup, replacing a widget and saving its receipt. Inject failures at each step and verify a consistent restart. `restart_at_widget_commit_boundaries` covers backup, journal, replacement, receipt and subsequent local edits.
 - [x] **EXT-10** Verified the packaged Versions screen with `python scripts/measure-isolated.py --mode history`. Six managed updates from local test fixtures retained five backups. Confirmed rollback, update pause and resume, grant revocation, fresh WebAssembly approval and persistence across restart.
 - [x] **EXT-11** Add uninstall with a list of affected boards, pins, approvals and backups. Preserve unrelated files and offer a choice about keeping backups. `removal_checks_impact_and_preserves_neighbors` covers both backup choices, changed files and failed preference writes. Checked the GPUI review screen.
-- [ ] **EXT-12** @Later Add store detail pages with screenshots, version notes, compatibility and source links before installation.
+- [x] **EXT-12** Added [pre-install details](README.md#widget-details) with board screenshots, revision notes, compatibility and source links. Verified all nine signed widgets and checked that a changed digest cannot inherit the original artwork or notes.
 - [ ] **EXT-13** @Research Design independent publisher identities, key rotation and revocation. Test an unknown signer and a revoked publisher before enabling community updates. Custom catalogs currently support manual installs only.
 
 ### Developer tools and agents
@@ -179,7 +181,7 @@ The table counts individual outcomes. A hardware check and a new installer each 
 - [x] **DEV-02** Run up to four local ConPTY sessions, switch tabs and keep sessions alive while the dock is collapsed. Shell round-trip tests passed.
 - [x] **DEV-03** Launch installed Codex and Claude CLIs and display session duration, state and output activity without sending terminal text to the Island.
 - [x] **DEV-04** Verified Codex and Claude interactive startup through ConPTY with `cargo test --release --locked console::live_agents::interactive_startup -- --ignored --exact --nocapture`. Both rendered interactive UIs and produced session activity. No input, trust action or model request was sent.
-- [ ] **DEV-05** @Later Add Gemini CLI detection and launch with a clear missing-installation state and a startup test.
+- [x] **DEV-05** Added native and npm Gemini CLI detection, a missing-installation state and agent session tracking. The ConPTY startup probe returned version 0.74.1 from an isolated npm installation without a prompt or sign-in.
 - [ ] **DEV-06** @Research Identify reliable per-provider token and cost data. Display unknown values when unavailable. Terminal output volume is not a usage measurement.
 - [ ] **DEV-07** @Later Show GitHub Actions run status for the selected project, with explicit account access, refresh controls and an offline state.
 - [x] **DEV-08** Added [Git worktrees](README.md#git-worktrees) with branch names, paths, locks and per-folder PowerShell sessions. A disposable linked checkout with spaces in its path passed the terminal test and retained its uncommitted file.
@@ -204,7 +206,7 @@ The table counts individual outcomes. A hardware check and a new installer each 
 
 ## Verification notes
 
-The baseline was reviewed against the local code, [README](README.md), [tray guide](TRAY.md), [plugin guide](PLUGINS.md) and available test results. The default application suite passed 87 tests with 51 ignored entries. The hidden-window Island and taskbar region tests passed separately, along with three compositor clock tests. The SDK workspace passed two tests. Ignored entries include interactive probes, helpers and a fixture generator. Their count is independent of the open work above.
+The baseline was reviewed against the local code, [README](README.md), [tray guide](TRAY.md), [plugin guide](PLUGINS.md) and available test results. The default application suite passed 90 tests with 52 ignored entries. The hidden-window Island and taskbar region tests passed separately, along with three compositor clock tests. The SDK workspace passed two tests. Ignored entries include interactive probes, helpers and a fixture generator. Their count is independent of the open work above.
 
 Run these from the source checkout for a routine update.
 

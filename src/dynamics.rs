@@ -1,5 +1,51 @@
 //! Closed-form damped motion, sampled from the frame clock.
-use std::time::Instant;
+use std::time::{Duration, Instant};
+
+/// Spread an isolated long/short pair across two visual spring steps.
+/// Neither the native callback trace nor any elapsed-time display uses this clock.
+#[derive(Default)]
+pub struct MotionClock {
+    previous: Option<Instant>,
+    intervals: [u32; 7],
+    count: usize,
+    carry: Duration,
+}
+impl MotionClock {
+    pub fn sample(&mut self, now: Instant, enabled: bool) -> Instant {
+        if !enabled {
+            *self = Self::default();
+            return now;
+        }
+        let Some(last) = self.previous.replace(now) else {
+            return now;
+        };
+        let dt = now.saturating_duration_since(last);
+        if dt >= Duration::from_millis(32) {
+            self.count = 0;
+            self.carry = Duration::ZERO;
+            return now;
+        }
+        let micros = dt.as_micros() as u32;
+        if micros >= 3000 {
+            self.intervals[self.count % 7] = micros;
+            self.count = self.count.wrapping_add(1);
+        }
+        if self.count < 7 {
+            return now;
+        }
+        let mut sorted = self.intervals;
+        sorted.sort_unstable();
+        let period = Duration::from_micros(u64::from(sorted[3]));
+        // Never delay an ordinary tick. Absorb up to half a period on
+        // a long step and return it at once if the next tick is short.
+        self.carry = if dt > period * 3 / 2 && self.carry.is_zero() {
+            (dt - period * 5 / 4).min(period / 2)
+        } else {
+            Duration::ZERO
+        };
+        now - self.carry
+    }
+}
 
 #[derive(Default, Clone, Copy)]
 struct Spring {
@@ -227,6 +273,29 @@ impl Island {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn isolated_stall_preserves_elapsed_time_and_resets_after_idle() {
+        let mut clock = MotionClock::default();
+        let mut t = Instant::now();
+        for _ in 0..10 {
+            assert_eq!(clock.sample(t, true), t);
+            t += Duration::from_millis(8);
+        }
+        let start = clock.sample(t, true);
+        let late = clock.sample(t + Duration::from_millis(15), true);
+        let early = clock.sample(t + Duration::from_millis(16), true);
+        assert_eq!(late - start, Duration::from_millis(11));
+        assert_eq!(early - late, Duration::from_millis(5));
+        assert_eq!(early - start, Duration::from_millis(16));
+        let idle = t + Duration::from_secs(2);
+        assert_eq!(clock.sample(idle, true), idle);
+        for i in 1..=12 {
+            let now = idle + Duration::from_millis(i * 16);
+            assert_eq!(clock.sample(now, true), now);
+        }
+        assert_eq!(clock.sample(idle, false), idle);
+        assert!(clock.previous.is_none());
+    }
     #[test]
     fn light_settles_and_reduced_motion_resets() {
         let mut light = Light {

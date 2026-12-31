@@ -15,7 +15,7 @@
 
 Home adapts to narrow displays. Use the palette to edit the dashboard and the close button to return to the dock. The illuminated 24-hour scale follows local time. The CPU graph leaves unobserved samples empty.
 
-[100% layout](docs/screenshots/layout-100.png) · [150% layout](docs/screenshots/layout-150.png) · [200% layout](docs/screenshots/layout-200.png) · [120 Hz delivery and remaining stalls](docs/PHASE.md) · [Paired clock measurements](docs/CLOCK.md) · [Earlier interval audit](docs/INTERVALS.md) · [Earlier output markers](docs/OUTPUT.md) · [4K presentation trace](docs/PRESENTATION.md)
+[100% layout](docs/screenshots/layout-100.png) · [150% layout](docs/screenshots/layout-150.png) · [200% layout](docs/screenshots/layout-200.png) · [120 Hz scheduling and remaining stalls](docs/SCHEDULER.md) · [Paired clock measurements](docs/CLOCK.md) · [Earlier interval audit](docs/INTERVALS.md) · [Earlier output markers](docs/OUTPUT.md) · [4K presentation trace](docs/PRESENTATION.md)
 
 Screenshots use the English interface and sample activities. English is the default language.
 
@@ -118,7 +118,7 @@ On displays with at least 850 logical pixels of dock space, RustBar uses three r
 
 On displays with enough vertical space, the floating dock reserves a 424 logical pixel surface for the Island so the first expansion can reuse the same window. In floating mode, Windows clips the area outside the Island and the gaps between the three dock sections. Clicks in those gaps reach the desktop or window behind RustBar. The panel and controls keep their own colors. The English PNG previews and animated WebP preserve the transparent areas, so a viewer's background can show through.
 
-RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. The initial 0.3.7 run had 17 intervals longer than 12.5 ms in 12 seconds. See the [0.3.16 timing controls](docs/PHASE.md) for newer results. These measurements track callbacks, not GPU presentation.
+RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. The initial 0.3.7 run had 17 intervals longer than 12.5 ms in 12 seconds. See the [0.3.17 scheduler analysis](docs/SCHEDULER.md) for newer results. These measurements track callbacks, not GPU presentation.
 
 The compact view and expanded deck share a window surface. Only the visible panel and dock receive clicks. Drag the grip to resize. Power and download progress use segmented meters, with an independent animation for charging. Turn off **Motion** to keep the readouts without the moving highlights. See the [0.3.4 timing comparison](docs/ISLAND.md).
 
@@ -127,7 +127,7 @@ Click the dock status or launch with --island. The capsule opens above a bottom 
 - **Live** brings downloads, power, agent sessions, media, focus and recent activity into one view. Select any tile to inspect it. The dock count includes individual active transfers and agent sessions, playback, a running focus timer, charging or low battery, and unread activity. When several are active, opening the status area starts here. A manual selection stays in place.
 - **Downloads** shows current-user Windows BITS downloads and recent partial files in the Windows Downloads folder. Cycle through entries with the arrow. The open button opens the Downloads folder, which may differ from a BITS job's destination.
 - **Power** shows Windows battery capacity, charging status, battery saver and the remaining time when reported. The animation uses the Windows charging flag. Connecting AC power alone does not trigger it. The open button goes to Windows power settings.
-- **Agents** lists Codex and Claude sessions started inside RustBar. Select a session and choose **Terminal** to return to it. The chart shows recent terminal output volume on a logarithmic scale. A redraw can produce output. The chart cannot establish task completion or token usage. The island receives output counts, elapsed time and process state without terminal text.
+- **Agents** lists Codex, Claude and Gemini sessions started inside RustBar. Select a session and choose **Terminal** to return to it. The chart shows recent terminal output volume on a logarithmic scale. A redraw can produce output. The chart cannot establish task completion or token usage. The island receives output counts, elapsed time and process state without terminal text.
 - **Media** uses the current Windows playback session for artwork, position and transport controls. If artwork is unavailable, the current scene appears instead.
 - **Focus** shares the dashboard timer. Start, pause, resume or reset without opening the dashboard.
 - **System** compares the latest CPU and memory samples.
@@ -237,8 +237,12 @@ Home shows local time, quick actions, live CPU history, the current focus sessio
 - Drop files and folders onto **Shelf** to retain up to 40 references. Clicking a reference uses its Windows default handler. Removing it leaves the original intact.
 - **Load history** reads up to 25 text items from Windows clipboard history if available. Clicking a row copies the text. **Hide** clears the list in RustBar. The dashboard clears the list on navigation and close. RustBar does not log or persist clipboard content.
 - Drop a folder on **Developer** to choose a project. Refresh reads the current branch, tracked changes and ten recent commits. New terminal sessions start in this directory.
-- Start up to four local ConPTY sessions with PowerShell, CMD, Codex or Claude. Agent buttons launch the corresponding installed CLI from PATH. They use its existing account and settings. Opening the dashboard does not send prompts. Use Page Up / Down for scrollback and Ctrl+Shift+V to paste as a single line. The viewport is 94 × 23 cells with plain text output. Closing a session or quitting RustBar ends its process. Collapsing the dock leaves sessions running.
+- Start up to four local ConPTY sessions with PowerShell, CMD, Codex, Claude or Gemini. Agent buttons launch the corresponding installed CLI from PATH. They use its existing account and settings. Opening the dashboard does not send prompts. Use Page Up / Down for scrollback and Ctrl+Shift+V to paste as a single line. The viewport is 94 × 23 cells with plain text output. Closing a session or quitting RustBar ends its process. Collapsing the dock leaves sessions running.
 - **Studio** offers Twilight, Aurora, Coast, Metro, Beacon and Orbit landscapes, an accent palette, three spacing levels and a custom landscape. Drop a PNG or JPEG up to 12 MiB onto Studio. Use the six scene selectors on Home to change landscapes. New profiles start in Orbit, a mountain observatory scene with animated radio waves and star trails. Beacon features a sweeping lantern and coastal reflections. The station clock shows local time alongside the UTC offset. The marker on the line above the shortcuts moves once per second. Existing scene choices are preserved. Coast features animated water reflections. Twilight, Aurora and Metro use a moving night sky. Motion effects are controlled in **Customize**. HTTPS data sources are disabled by default. See [PLUGINS.md](PLUGINS.md).
+
+![Three sample agent sessions and the terminal output chart](docs/screenshots/island-agents.png)
+
+**Developer → Gemini** detects a native `gemini.exe` or the standard npm installation with `gemini.cmd`, Node.js and the bundled Gemini entry point. The npm path starts Node directly without passing the project directory through a command string. RustBar does not install a CLI or sign in. Refresh after changing the installation. Restart RustBar after changing the system PATH.
 
 ## Notification center 2.0
 
@@ -264,6 +268,14 @@ Choose **Developer → Docker** or launch with `rustbar.exe --docker`. The top c
 ![Developer view showing three sample worktrees and a locked branch](docs/screenshots/worktrees.png)
 
 Select **Developer → Worktrees** or start `rustbar.exe --worktrees`. Each row shows the branch or detached commit, full directory and any lock. **Open PowerShell** starts a local terminal in that folder, keeping the dashboard project unchanged. RustBar reads `git worktree list --porcelain -z` without checking out branches or modifying files. Refresh after adding or removing a worktree. Prunable entries have no launch button.
+
+## Widget details
+
+![The signed Load meter widget before permission review](docs/screenshots/store-details.png)
+
+Choose **Plugins → Store → Details** to see a widget before installing it. The nine bundled catalog entries include English board screenshots and notes for the exact signed content. Different builds and other publishers show a fallback when no matching preview is available. The source link opens the repository on its current main branch. Check the SHA-256 on the permission screen to identify the downloaded bytes.
+
+**Review permissions** is a separate step. Viewing a listing does not grant access or execute the downloaded widget.
 
 ## Boards
 

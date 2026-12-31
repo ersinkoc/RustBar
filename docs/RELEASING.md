@@ -115,3 +115,9 @@ Use `./scripts/preview.ps1 -Import` and `./scripts/preview.ps1 -Reuse -Worktrees
 Replay `python scripts/phase-report.py` from the repository root. Compile the optional x64 control using the command in `scripts/clock-control.cpp`. Its phase is specific to the original capture. The probe temporarily runs one thread per alternate logical processor in 40 ms bursts. It makes no system-wide scheduling changes. Redirect the CSV into a new local file and check the exit code before analysis. The control requires a 10 MHz performance counter.
 
 `./scripts/preview.ps1 -Docker` uses English fixture data. `cargo test --locked --release docker::tests::local_engine -- --ignored --exact --nocapture` reads local Docker state and prints aggregate counts only.
+
+## Widget screens and agents
+
+Run `./scripts/preview.ps1 -StoreBoards` at 100% scale for the two reference boards. Inspect and copy catalog-data.png and catalog-wasm.png to docs/screenshots and rebuild before running `./scripts/preview.ps1 -Store`. Store detail tests verify the signed digest for each of the nine bundled cards and exercise changed and third-party data. The agent chart uses synthetic terminal activity.
+
+With Gemini CLI on PATH, run `cargo test --locked --release console::gemini_startup -- --ignored --exact --nocapture`. The test requests a version string without sending a prompt. Replay the scheduler report with `python scripts/scheduler-report.py`. Only aggregate kernel sample counts accompany the application timing traces. Keep raw Windows profiles local.

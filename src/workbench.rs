@@ -31,6 +31,7 @@ pub struct Tools {
     pub overview_pid: Option<u32>,
     pub motion_pending: bool,
     pub last_draw: Option<std::time::Instant>,
+    pub motion_clock: crate::dynamics::MotionClock,
     pub motion_priority: Option<MotionPriority>,
     pub island: crate::dynamics::Island,
     pub tucked: bool,
@@ -82,6 +83,7 @@ pub struct Tools {
     pub worktree_epoch: u64,
     pub show_worktrees: bool,
     pub show_docker: bool,
+    pub gemini_available: Option<bool>,
     pub docker: crate::docker::Inventory,
     pub branch: String,
     pub commits: String,
@@ -240,7 +242,7 @@ impl Bar {
         let epoch = self.tools.worktree_epoch;
         self.tools.worktrees.clear();
         cx.spawn(async move |this, cx| {
-            let (dir, branch, files, log, trees) = cx
+            let (dir, branch, files, log, trees, gemini) = cx
                 .background_executor()
                 .spawn(async move {
                     let b = git(&dir, &["branch", "--show-current"]).unwrap_or_default();
@@ -249,12 +251,20 @@ impl Bar {
                     let trees = git_output(&dir, &["worktree", "list", "--porcelain", "-z"])
                         .map(|bytes| worktrees(&bytes))
                         .unwrap_or_default();
-                    (dir, b, files, log, trees)
+                    (
+                        dir,
+                        b,
+                        files,
+                        log,
+                        trees,
+                        crate::console::gemini_available(),
+                    )
                 })
                 .await;
             let _ = this.update(cx, |s, cx| {
                 if dir == s.tools.project && epoch == s.tools.worktree_epoch {
                     s.tools.worktrees = trees;
+                    s.tools.gemini_available = Some(gemini);
                     s.tools.branch = branch;
                     s.tools.commits = log;
                     s.tools.git = match files {
@@ -285,6 +295,9 @@ impl Bar {
                 self.tools.sessions.push(t);
                 self.tools.active = self.tools.sessions.len() - 1;
                 self.open_tab(8)
+            }
+            Err(e) if e == crate::console::GEMINI_MISSING => {
+                self.note(self.tr(crate::console::GEMINI_MISSING).into())
             }
             Err(e) => self.note(e),
         }
