@@ -1,25 +1,25 @@
 # RustBar roadmap
 
-This checklist tracks the Windows 11 desktop experience in the shared working tree. The baseline is **0.3.19**. See [release automation](docs/RELEASING.md) and the [English screenshots](README.md). Publication of a catalog does not establish that the matching application build has shipped.
+This checklist tracks the Windows 11 desktop experience in the shared working tree. The baseline is **0.3.20**. See [release automation](docs/RELEASING.md) and the [English screenshots](README.md). Publication of a catalog does not establish that the matching application build has shipped.
 
 ## Progress
 
 <!-- progress:start -->
-**118 completed · 19 open · 137 tracked**
+**122 completed · 17 open · 139 tracked**
 
 | Area | Done | Next | Verify | Blocked | Later | Research | Open |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| [Dock and motion](#dock-and-motion) | 34 | 1 | 0 | 0 | 0 | 0 | 1 |
+| [Dock and motion](#dock-and-motion) | 36 | 1 | 0 | 0 | 0 | 0 | 1 |
 | [Windows and virtual desktops](#windows-and-virtual-desktops) | 15 | 0 | 1 | 1 | 0 | 0 | 2 |
 | [System tray](#system-tray) | 9 | 0 | 2 | 0 | 0 | 1 | 3 |
 | [Activity Island and devices](#activity-island-and-devices) | 9 | 0 | 1 | 2 | 0 | 0 | 3 |
 | [Meetings](#meetings) | 6 | 0 | 0 | 3 | 0 | 0 | 3 |
-| [Notification center](#notification-center) | 7 | 0 | 0 | 3 | 0 | 0 | 3 |
+| [Notification center](#notification-center) | 8 | 0 | 0 | 2 | 0 | 0 | 2 |
 | [Boards and daily tools](#boards-and-daily-tools) | 7 | 0 | 0 | 0 | 0 | 0 | 0 |
 | [Extensions and themes](#extensions-and-themes) | 12 | 0 | 0 | 0 | 0 | 1 | 1 |
-| [Developer tools and agents](#developer-tools-and-agents) | 8 | 0 | 0 | 0 | 0 | 1 | 1 |
+| [Developer tools and agents](#developer-tools-and-agents) | 9 | 0 | 0 | 0 | 0 | 0 | 0 |
 | [Reliability and distribution](#reliability-and-distribution) | 11 | 0 | 0 | 1 | 1 | 0 | 2 |
-| **Total** | 118 | 1 | 4 | 10 | 1 | 3 | 19 |
+| **Total** | 122 | 1 | 4 | 9 | 1 | 2 | 17 |
 <!-- progress:end -->
 
 The table counts individual outcomes. A hardware check and a new installer each count once, so the totals measure scope rather than hours or release readiness. The proposed order below carries no deadline or version commitment.
@@ -29,7 +29,7 @@ The table counts individual outcomes. A hardware check and a new installer each 
 1. **Trace the remaining Windows stalls.** Repeat the clock and scheduler tests on a different Windows host. Check the first expansion separately from the scheduling group transitions. Use the [scheduler report](docs/SCHEDULER.md) and an independent output measurement.
 2. **Verify shell compatibility.** Repeat WIN-11 on a second Windows build and at the minimum supported version.
 3. **Verify monitor behavior.** Use WIN-09 to confirm the tested display mapping with real disconnects and changing primary displays.
-4. **Resume live notification checks.** Start NTF-07 on a profile with notifications enabled before testing private chats. Keep live calls, personal messages and physical devices out of unattended tests.
+4. **Resume live notification checks.** Use NTF-08 and NTF-09 only with the approved self-chat markers and a unique verified target. Keep live calls, personal messages and physical devices out of unattended tests.
 
 ## How to maintain this file
 
@@ -54,7 +54,9 @@ The table counts individual outcomes. A hardware check and a new installer each 
 - [x] **VIS-10** Reuse the native Island surface during expansion, batch decorative paths and verify the click-through area at five DPI scales. See the [before/after trace](docs/ISLAND.md) and `desktop::island_region`.
 - [x] **VIS-11** Preserve transparent gaps in Island screenshots and recordings. The [English animation](docs/screenshots/island-motion.webp) passed pixel checks on 192 frames. The native region and PNG probes cover the exterior and dock gaps.
 - [x] **VIS-12** Separate worker wake delay, foreground dispatch and draw time. Move display enumeration to the background, reuse tray counts and share Island textures. The [60 Hz control](docs/TIMING.md) completed 1,440 scheduled draws with no misses.
-- [ ] **VIS-13** @Next Verify every frame at 120 Hz. The [live 4K check](#live-4k-check) recorded nine long intervals in 2,879 native callbacks and three unobserved IDs in the independent marked pass. See [CPU rate control experiments](docs/GROUPS.md).
+- [ ] **VIS-13** @Next Verify every frame at 120 Hz. The final 0.3.20 build logged 29 and 25 late intervals across two pairs of native passes. One interval reached 292.99 ms and the repeat peaked at 21.83 ms. The two separate marked passes missed 25 and 15 IDs. Investigate the 284.95 ms post-to-retrieval gap with simultaneous Windows tracing. See the [handoff report](docs/HANDOFF.md).
+- [x] **VIS-36** Traced both sides of the nine archived callback delays and compared the three missing 0.3.19 markers to adjacent paints and output timestamps. Tested restricted CPU placement and discarded it after regressions.
+- [x] **VIS-37** Cached case-preserving launch paths and normalized identifiers for dock pins. Streamed running groups and checked reordering, case changes, removal and unchanged pin sets.
 - [x] **VIS-20** Reconstructed all 14 native gaps and 12 unconfirmed markers from 0.3.11. Added clock wake, dispatch, draw and return probes, a single pending frame request per visible window and a 2 ms foreground batch budget. Removed console writes from marker painting and checked IDs 20 and 600 again. See the [stage and marker tables](docs/PIPELINE.md).
 - [x] **VIS-21** Matched the two long intervals and five missing IDs from the 0.3.12 readback with dispatch and paint events. Removed forced Island repaint during clipping and recorded [paired measurements](docs/DELIVERY.md).
 - [x] **VIS-22** Clip the taskbar and dashboard separately. Check transparent dashboard wings, dock corners and Island hit regions across five scale factors and on packaged windows.
@@ -149,7 +151,7 @@ The table counts individual outcomes. A hardware check and a new installer each 
 - [x] **NTF-04** Verify four real local Windows alerts, refuse a stale dismissal, remove only the selected alert and confirm three remained.
 - [x] **NTF-05** Match a direct reply to a current Windows snapshot and a unique visible card. Reject replacements, duplicates and mismatched recipients in `direct_reply_rejects_replaced_or_ambiguous_alerts`.
 - [x] **NTF-06** Provide separate WhatsApp and Telegram self-chat checks with an exact marker, a timeout and a review step. Discovery never sends a message.
-- [ ] **NTF-07** @Blocked Repeat the final direct-reply flow with Windows notifications enabled. Run `packaging/test-toast.ps1` with the panel initially closed and with `-KeepCenterOpen`. Require the local callback in both cases. Earlier runs passed before the last refactor. The final run returned `DisabledForUser`. The 0.3.12 preflight still reported `ToastEnabled=0`.
+- [x] **NTF-07** Fixed the oldest-first cutoff that could omit new notifications. On a 50-card snapshot both local toast tests verified the callback with Notification Center initially closed and held open. One initial open-panel pass lost the control before confirmation. The individual retry and the final two-case run passed. No external message was sent.
 - [ ] **NTF-08** @Blocked Verify a unique WhatsApp self-chat notification containing `RustBar test`. Confirm the recipient, send only the approved test reply and verify receipt in that chat.
 - [ ] **NTF-09** @Blocked Repeat the recipient and delivery check for Telegram Saved Messages. The last live checks for both messengers found zero matching Windows cards.
 - [x] **NTF-10** Show a distinct in-product explanation for denied listener access, disabled Windows notifications, an absent card and an unsupported reply field. Verify each failure path without changing Windows settings. `distinct_notification_diagnostics` plus four isolated GPUI previews. No account or system settings changed.
@@ -187,7 +189,7 @@ The table counts individual outcomes. A hardware check and a new installer each 
 - [x] **DEV-03** Launch installed Codex and Claude CLIs and display session duration, state and output activity without sending terminal text to the Island.
 - [x] **DEV-04** Verified Codex and Claude interactive startup through ConPTY with `cargo test --release --locked console::live_agents::interactive_startup -- --ignored --exact --nocapture`. Both rendered interactive UIs and produced session activity. No input, trust action or model request was sent.
 - [x] **DEV-05** Added native and npm Gemini CLI detection, a missing-installation state and agent session tracking. The ConPTY startup probe returned version 0.74.1 from an isolated npm installation without a prompt or sign-in.
-- [ ] **DEV-06** @Research Identify reliable per-provider token and cost data. Display unknown values when unavailable. Terminal output volume is not a usage measurement.
+- [x] **DEV-06** Added [local usage reports](README.md#provider-usage) for Codex, Claude and Gemini with explicit unknown values for missing data. Checked provider-shaped fixtures and separated terminal byte activity from token and cost displays. No account data is fetched automatically.
 - [x] **DEV-07** Added a project-scoped GitHub Actions dashboard with explicit CLI access, run links, refresh and offline states. Switching projects discards stale results.
 - [x] **DEV-08** Added [Git worktrees](README.md#git-worktrees) with branch names, paths, locks and per-folder PowerShell sessions. A disposable linked checkout with spaces in its path passed the terminal test and retained its uncommitted file.
 - [x] **DEV-09** Added [local Docker inventory](README.md#local-docker-inventory), running-only filtering and missing CLI and unavailable engine states. The read-only integration test returned 77 containers including 15 running. No state-changing operations are exposed.

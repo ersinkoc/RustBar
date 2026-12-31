@@ -787,7 +787,10 @@ impl Bar {
         let trees = self.tools.show_worktrees;
         let docker = self.tools.show_docker;
         let actions = self.tools.show_actions;
-        if actions {
+        let usage = self.tools.show_usage;
+        if usage {
+            panes = self.usage_panel();
+        } else if actions {
             panes = self.actions_panel(cx);
         } else if docker {
             panes = self.containers();
@@ -864,11 +867,13 @@ impl Bar {
             panes = row().items_stretch().flex_1().min_h_0().child(list);
         }
         let mut switch = row().gap(px(6.)).p(px(4.)).rounded_full().bg(rgb(CARD));
-        for (i, name) in ["Changes", "Worktrees", "Docker", "Actions"]
+        for (i, name) in ["Changes", "Worktrees", "Docker", "Actions", "Usage"]
             .into_iter()
             .enumerate()
         {
-            let on = if actions {
+            let on = if usage {
+                i == 4
+            } else if actions {
                 i == 3
             } else if docker {
                 i == 2
@@ -884,6 +889,10 @@ impl Bar {
                     .child(bold(self.tr(name), 13., if on { BG } else { DIM }))
                     .on_click(cx.listener(move |s, _, _, cx| {
                         s.tools.show_worktrees = i == 1;
+                        if i != 4 {
+                            s.tools.clear_usage()
+                        }
+                        s.tools.show_usage = i == 4;
                         s.tools.show_actions = i == 3;
                         s.tools.show_docker = i == 2;
                         if i == 2 {
@@ -943,7 +952,11 @@ impl Bar {
                                             .truncate(),
                                     )
                                     .child(label(
-                                        self.tr("Drop a project folder to change directory"),
+                                        self.tr(if usage {
+                                            "Drop one JSON or JSONL usage report"
+                                        } else {
+                                            "Drop a project folder to change directory"
+                                        }),
                                         12.,
                                         DIM,
                                     )),
@@ -1009,7 +1022,17 @@ impl Bar {
                             )
                         })
                     })
-                    .when(!docker && !actions, |r| {
+                    .when(usage, |r| {
+                        r.when(self.tools.usage.is_some(), |r| {
+                            r.child(action("clear-usage", self.tr("Clear report"), b).on_click(
+                                cx.listener(|s, _, _, cx| {
+                                    s.tools.clear_usage();
+                                    cx.notify()
+                                }),
+                            ))
+                        })
+                    })
+                    .when(!docker && !actions && !usage, |r| {
                         r.child(label(
                             format!("{}  {}", self.tools.worktrees.len(), self.tr("Worktrees")),
                             13.,

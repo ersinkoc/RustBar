@@ -133,3 +133,7 @@ Run `python -X utf8 scripts/groups-report.py` to replay the archive. Build the x
 For the isolated rendering benchmark, set RUSTBAR_PIN_FIXTURE to 1 and RUSTBAR_HZ to 120 and use `python scripts/measure-isolated.py --mode motion --reuse` with each visual build copied to target/rustbar-bench.exe. Save target/measure/motion/motion.csv between passes. This tests drawing deadlines independently of display refresh.
 
 With one physical display and a portable build, `python scripts/measure-isolated.py --mode missing-display` checks startup at both edges with a saved secondary monitor preference. Use the existing displays mode with two or more monitors. Neither mode changes display settings.
+
+## Usage and callback handoff
+
+Run `./scripts/preview.ps1 -Usage` for the synthetic report, then `./scripts/preview.ps1 -Island -Reuse` for the PTY sample. Validate imports with `cargo test --release --locked usage::tests`. Replay the archived CPU comparisons and frame markers offline with `python -X utf8 scripts/handoff-report.py`. The placement experiment restricted only a disposable benchmark process. Release builds do not set processor affinity.

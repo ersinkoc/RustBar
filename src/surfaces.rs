@@ -1170,13 +1170,21 @@ mod tests {
                 Ok(())
             });
         let _failure_token = toast.Failed(&failure)?;
-        let setting = sender.Setting()?;
-        if setting != windows::UI::Notifications::NotificationSetting::Enabled {
-            eprintln!(
-                "Native notification fixture unavailable: Windows notification setting {setting:?}"
-            );
-            let _ = toast.RemoveActivated(token);
-            return Err(missing());
+        // A newly registered fixture may have no per-app entry until its first
+        // delivery. Windows still decides whether to accept the silent toast.
+        match sender.Setting() {
+            Ok(windows::UI::Notifications::NotificationSetting::Enabled) => {}
+            Err(e) if e.code().0 as u32 == 0x8007_0490 => {
+                eprintln!("No per-app setting for this fresh test identity");
+            }
+            Ok(setting) => {
+                eprintln!(
+                    "Native notification fixture unavailable: Windows notification setting {setting:?}"
+                );
+                let _ = toast.RemoveActivated(token);
+                return Err(missing());
+            }
+            Err(e) => return Err(e),
         }
         sender.Show(&toast)?;
         std::thread::sleep(std::time::Duration::from_millis(900));
@@ -1191,11 +1199,23 @@ mod tests {
                 None
             };
             let snapshot = crate::integrations::notices(None)?;
+            eprintln!(
+                "Snapshot count={}, fixture ID matches={}, marker matches={}",
+                snapshot.len(),
+                snapshot.iter().filter(|n| n.app_id == name).count(),
+                snapshot
+                    .iter()
+                    .filter(|n| n.message.contains(&marker))
+                    .count()
+            );
             let exact = snapshot
                 .iter()
                 .find(|n| n.app_id == name && n.message.contains(&marker))
                 .ok_or_else(missing)?;
-            let (_, confirmed) = prepare_notice(exact).map_err(|_| missing())?;
+            let (_, confirmed) = prepare_notice(exact).map_err(|why| {
+                eprintln!("Preparation failed: {}", why.copy().0);
+                missing()
+            })?;
             eprintln!("Matched test notification and Windows snapshot");
             eprintln!("Confirmed reply field");
             std::thread::sleep(std::time::Duration::from_millis(800));

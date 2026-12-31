@@ -1,0 +1,10 @@
+{
+  "type": "result",
+  "subtype": "success",
+  "usage": {
+    "input_tokens": 18420,
+    "output_tokens": 7460,
+    "cache_read_input_tokens": 12900
+  },
+  "total_cost_usd": 0.2842
+}

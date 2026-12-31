@@ -106,6 +106,23 @@ fn notification_watch_detects_replacement_but_ignores_removal() {
     assert!(has_new_card(&old, &[vec![1, 3], vec![3]]));
 }
 
+fn newest_first<T>(rows: &mut Vec<(i64, T)>) {
+    rows.sort_by_key(|(created, _)| std::cmp::Reverse(*created));
+    rows.truncate(50);
+}
+#[test]
+fn rank_before_limiting_notification_history() {
+    for mut rows in [
+        (1..=90).map(|i| (i, i)).collect::<Vec<_>>(),
+        (1..=90).rev().map(|i| (i, i)).collect::<Vec<_>>(),
+    ] {
+        newest_first(&mut rows);
+        assert_eq!(rows.len(), 50);
+        assert_eq!(rows[0], (90, 90));
+        assert_eq!(rows[49], (41, 41));
+    }
+}
+
 pub fn notices(dismiss: Option<crate::center::NoticeKey>) -> Result<Vec<Notice>> {
     let _apt = Apartment::enter()?;
     let listener = Listener::Current()?;
@@ -127,12 +144,22 @@ pub fn notices(dismiss: Option<crate::center::NoticeKey>) -> Result<Vec<Notice>>
         listener.RemoveNotification(key.id)?
     }
     let mut items = vec![];
-    for n in listener
+    // Windows can return the oldest entries first. Rank inexpensive timestamps
+    // before fetching bindings and app metadata for the visible snapshot.
+    let mut ranked: Vec<_> = listener
         .GetNotificationsAsync(NotificationKinds::Toast)?
         .join()?
         .into_iter()
-        .take(50)
-    {
+        .map(|n| {
+            let created = n
+                .CreationTime()
+                .map(|t| t.universal_time)
+                .unwrap_or_default();
+            (created, n)
+        })
+        .collect();
+    newest_first(&mut ranked);
+    for (created, n) in ranked {
         let Some(binding) = n
             .Notification()
             .and_then(|v| v.Visual())
@@ -157,10 +184,7 @@ pub fn notices(dismiss: Option<crate::center::NoticeKey>) -> Result<Vec<Notice>>
             .join("  ·  ");
         if let Ok(id) = n.Id() {
             items.push(Notice {
-                created: n
-                    .CreationTime()
-                    .map(|t| t.universal_time)
-                    .unwrap_or_default(),
+                created,
                 id,
                 app,
                 message,

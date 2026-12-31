@@ -24,6 +24,7 @@ mod surfaces;
 mod themes;
 mod turntable;
 mod updates;
+mod usage_panel;
 mod versions;
 use super::Bar;
 use crate::{desktop::Task, model::Focus};
@@ -334,14 +335,15 @@ impl Bar {
             .justify_center()
             .overflow_hidden();
         let pins = self.prefs.pins.len().min(limit.saturating_sub(2));
-        let keys: Vec<_> = self
-            .prefs
+        let keys = &self.tools.pins.keys[..pins];
+        for (i, (path, key)) in self
+            .tools
             .pins
+            .paths
             .iter()
-            .take(pins)
-            .map(|p| crate::groups::Key::path(p))
-            .collect();
-        for (i, (path, key)) in self.prefs.pins.iter().zip(keys.iter().cloned()).enumerate() {
+            .zip(keys.iter().cloned())
+            .enumerate()
+        {
             let p = path.clone();
             let running = self.tools.groups.members.get(&key).map_or(0, Vec::len);
             let right = key.clone();
@@ -411,7 +413,7 @@ impl Bar {
         if pins > 0 {
             apps = apps.child(div().w(px(1.)).h(px(23.)).mx(px(3.)).bg(rgb(LINE)))
         }
-        apps = self.running_groups(apps, &keys, limit - pins, cx);
+        apps = self.running_groups(apps, keys, limit - pins, cx);
         if count == 0 && pins == 0 {
             apps = apps.child(label(self.tr("Desktop"), 13., DIM))
         }
@@ -1750,6 +1752,7 @@ impl Render for Bar {
                     }))),
             )
         } else {
+            self.tools.pins.sync(&self.prefs.pins);
             self.dock(width, slots, cx)
         };
         let mut root = col()

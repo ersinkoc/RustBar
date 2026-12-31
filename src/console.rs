@@ -13,6 +13,7 @@ pub struct Agent {
     pub name: &'static str,
     pub elapsed: u64,
     pub output: bool,
+    pub sample_bytes: u64,
     pub ended: bool,
     pub history: [u8; 24],
 }
@@ -185,6 +186,7 @@ impl Console {
             slot,
             name,
             history: self.activity_history,
+            sample_bytes: count,
             elapsed: self.stopped.unwrap_or(elapsed.as_secs()),
             ended: self.stopped.is_some(),
             output: self.stopped.is_none()

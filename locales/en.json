@@ -609,5 +609,18 @@
   "Reading workflow runs": "Reading workflow runs",
   "Offline or no access. Check GitHub CLI sign-in.": "Offline or no access. Check GitHub CLI sign-in.",
   "GitHub CLI not installed": "GitHub CLI not installed",
-  "pp": "pp"
+  "pp": "pp",
+  "Usage": "Usage",
+  "Clear report": "Clear report",
+  "Drop one JSON or JSONL usage report": "Drop one JSON or JSONL usage report",
+  "Drop a provider report here": "Drop a provider report here",
+  "Reading report": "Reading report",
+  "Input tokens": "Input tokens",
+  "Output tokens": "Output tokens",
+  "Cache reads": "Cache reads",
+  "Reported cost": "Reported cost",
+  "Invalid usage report": "Invalid usage report",
+  "Terminal activity does not measure tokens or cost.": "Terminal activity does not measure tokens or cost.",
+  "Imported snapshot · Cache reads are shown separately. Costs are provider estimates.": "Imported snapshot · Cache reads are shown separately. Costs are provider estimates.",
+  "Unknown": "Unknown"
 }

@@ -38,13 +38,10 @@ impl Bar {
         }
         let (a, _, tint) = self.colors();
         let groups = &self.tools.groups;
-        let visible: Vec<_> = groups
-            .order
-            .iter()
-            .filter(|k| !pinned.contains(k))
-            .collect();
-        let shown = limit.saturating_sub(usize::from(visible.len() > limit));
-        for (i, key) in visible.iter().take(shown).copied().enumerate() {
+        let mut visible = groups.order.iter().filter(|k| !pinned.contains(k));
+        let total = visible.clone().count();
+        let shown = limit.saturating_sub(usize::from(total > limit));
+        for (i, key) in visible.by_ref().take(shown).enumerate() {
             let slot = pinned.len() + i;
             let ids = &groups.members[key];
             let first = &self.state.tasks[ids[0]];
@@ -131,12 +128,11 @@ impl Bar {
                 .on_click(cx.listener(move |s, _, _, cx| s.group_click(&left, cx))),
             );
         }
-        if visible.len() > shown {
-            let first = visible[shown].clone();
+        if let Some(first) = visible.next().cloned() {
             apps = apps.child(
                 button("more")
                     .size(px(42.))
-                    .child(bold(format!("+{}", visible.len() - shown), 13., a))
+                    .child(bold(format!("+{}", total - shown), 13., a))
                     .on_click(cx.listener(move |s, _, _, cx| {
                         s.open_group(None, cx);
                         if let Some(position) = s

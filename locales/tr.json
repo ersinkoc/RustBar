@@ -609,5 +609,18 @@
   "Reading workflow runs": "İş akışları okunuyor",
   "Offline or no access. Check GitHub CLI sign-in.": "Çevrimdışı veya erişim yok. GitHub CLI oturumunu kontrol edin.",
   "GitHub CLI not installed": "GitHub CLI yüklü değil",
-  "pp": "puan"
+  "pp": "puan",
+  "Usage": "Kullanım",
+  "Clear report": "Raporu temizle",
+  "Drop one JSON or JSONL usage report": "Bir JSON veya JSONL kullanım raporu bırakın",
+  "Drop a provider report here": "Sağlayıcı raporunu buraya bırakın",
+  "Reading report": "Rapor okunuyor",
+  "Input tokens": "Girdi tokenları",
+  "Output tokens": "Çıktı tokenları",
+  "Cache reads": "Önbellekten okunan",
+  "Reported cost": "Bildirilen maliyet",
+  "Invalid usage report": "Geçersiz kullanım raporu",
+  "Terminal activity does not measure tokens or cost.": "Terminal etkinliği token veya maliyet ölçmez.",
+  "Imported snapshot · Cache reads are shown separately. Costs are provider estimates.": "İçe aktarılan rapor · Önbellek okumaları ayrı gösterilir. Maliyetler sağlayıcı tahminidir.",
+  "Unknown": "Bilinmiyor"
 }

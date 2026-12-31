@@ -37,6 +37,7 @@ pub struct Tools {
     pub tucked: bool,
     pub hide_since: Option<std::time::Instant>,
     pub groups: crate::groups::Groups,
+    pub pins: crate::groups::Pins,
     pub window_tiles: [std::rc::Rc<std::cell::RefCell<crate::shell::Preview>>; 6],
     #[cfg(feature = "visual-tests")]
     pub sample_windows: Vec<Arc<RenderImage>>,
@@ -82,6 +83,10 @@ pub struct Tools {
     pub worktrees: Vec<Worktree>,
     pub worktree_epoch: u64,
     pub show_worktrees: bool,
+    pub show_usage: bool,
+    pub usage: Option<crate::usage::Report>,
+    pub reading_usage: bool,
+    pub usage_epoch: u64,
     pub show_actions: bool,
     pub actions: crate::actions::Dashboard,
     pub show_docker: bool,
@@ -671,6 +676,40 @@ impl Bar {
         .detach();
     }
     pub fn drop_paths(&mut self, paths: &ExternalPaths, cx: &mut Context<Self>) {
+        if self.tab == 7
+            && self.tools.show_usage
+            && let [file] = paths.paths()
+            && !file.is_dir()
+        {
+            self.tools.clear_usage();
+            self.tools.reading_usage = true;
+            let epoch = self.tools.usage_epoch;
+            let path = file.clone();
+            cx.notify();
+            cx.spawn(async move |this, cx| {
+                let report = cx
+                    .background_executor()
+                    .spawn(async move { crate::usage::load(&path) })
+                    .await;
+                let _ = this.update(cx, |bar, cx| {
+                    if !bar.expanded
+                        || bar.tab != 7
+                        || !bar.tools.show_usage
+                        || bar.tools.usage_epoch != epoch
+                    {
+                        return;
+                    }
+                    bar.tools.reading_usage = false;
+                    bar.tools.usage = report;
+                    if report.is_none() {
+                        bar.note(bar.tr("Invalid usage report").into());
+                    }
+                    cx.notify()
+                });
+            })
+            .detach();
+            return;
+        }
         if self.tab == 4
             && let Some(file) = paths.paths().iter().find(|p| {
                 p.extension()
@@ -730,6 +769,7 @@ impl Bar {
         if self.tab == 7
             && let Some(path) = paths.paths().iter().find(|p| p.is_dir())
         {
+            self.tools.clear_usage();
             self.tools.project = path.clone();
             self.prefs.project = Some(path.clone());
             self.inspect(cx)
@@ -1177,4 +1217,12 @@ fn worktree_terminal() {
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
     panic!("Unexpected terminal working directory")
+}
+
+impl Tools {
+    pub fn clear_usage(&mut self) {
+        self.usage = None;
+        self.reading_usage = false;
+        self.usage_epoch = self.usage_epoch.wrapping_add(1);
+    }
 }

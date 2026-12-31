@@ -34,6 +34,7 @@ mod taskbar;
 mod themes;
 mod tray_catalog;
 mod update;
+mod usage;
 mod view;
 mod workbench;
 use settings::Settings;
@@ -902,6 +903,7 @@ impl Bar {
                                             + frame as u64 / 24,
                                         ended: false,
                                         output: true,
+                                        sample_bytes: 18245,
                                         history: std::array::from_fn(|i| {
                                             (((i * 19 + frame / 3 + slot * 7) as f32 * 0.71)
                                                 .sin()
@@ -1238,6 +1240,8 @@ impl Bar {
                                 "target/import-preview.png"
                             } else if s.tab == 4 {
                                 "target/widgets-preview.png"
+                            } else if s.tab == 7 && s.tools.show_usage {
+                                "target/usage-preview.png"
                             } else if s.tab == 7 && s.tools.show_actions {
                                 "target/actions-preview.png"
                             } else if s.tab == 7 && s.tools.show_docker {
@@ -1337,9 +1341,12 @@ impl Bar {
                 .any(|a| matches!(a.as_str(), "--plugins" | "--themes" | "--versions"))
             {
                 14
-            } else if std::env::args()
-                .any(|a| matches!(a.as_str(), "--worktrees" | "--docker" | "--actions"))
-            {
+            } else if std::env::args().any(|a| {
+                matches!(
+                    a.as_str(),
+                    "--worktrees" | "--docker" | "--actions" | "--usage"
+                )
+            }) {
                 7
             } else if std::env::args().any(|a| a == "--updates") {
                 15
@@ -1742,6 +1749,7 @@ impl Bar {
         }
     }
     fn open_tab(&mut self, index: usize) {
+        self.tools.clear_usage();
         if !self.expanded {
             self.toggle()
         }
@@ -1784,6 +1792,7 @@ impl Bar {
         }
     }
     fn toggle(&mut self) {
+        self.tools.clear_usage();
         self.query.clear();
         self.page = 0;
         self.workspace.edit = None;
@@ -2047,6 +2056,7 @@ fn main() {
                         | "--worktrees"
                         | "--docker"
                         | "--actions"
+                        | "--usage"
                 )
                 || matches!(a.as_str(), "--tray" | "--verify-tray" | "--arrange-tray")
         });
@@ -2149,14 +2159,20 @@ fn main() {
                     if bar.tab == 7 {
                         bar.tools.show_docker = std::env::args().any(|a| a == "--docker");
                         bar.tools.show_actions = std::env::args().any(|a| a == "--actions");
-                        bar.tools.show_worktrees =
-                            !bar.tools.show_docker && !bar.tools.show_actions;
+                        bar.tools.show_usage = std::env::args().any(|a| a == "--usage");
+                        bar.tools.show_worktrees = !bar.tools.show_docker
+                            && !bar.tools.show_actions
+                            && !bar.tools.show_usage;
                         if cfg!(feature = "visual-tests")
                             && std::env::args().any(|a| a == "--visual-test")
                         {
                             #[cfg(feature = "visual-tests")]
                             {
                                 bar.sample_worktrees();
+                                if bar.tools.show_usage {
+                                    bar.tools.usage =
+                                        usage::parse(include_bytes!("../examples/usage.json"));
+                                }
                                 if bar.tools.show_actions {
                                     bar.tools.actions = actions::sample();
                                 }

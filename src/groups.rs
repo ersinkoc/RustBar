@@ -24,6 +24,32 @@ impl Key {
     }
 }
 
+/// Keep launch spelling separate from the case-folded group identity.
+/// Refresh is allocation-free while the pin order and spelling are unchanged.
+#[derive(Default)]
+pub struct Pins {
+    pub paths: Vec<std::sync::Arc<str>>,
+    pub keys: Vec<Key>,
+}
+impl Pins {
+    pub fn sync(&mut self, paths: &[String]) {
+        if paths.len() == self.paths.len()
+            && paths
+                .iter()
+                .zip(&self.paths)
+                .all(|(path, saved)| path.as_str() == saved.as_ref())
+        {
+            return;
+        }
+        self.paths.clear();
+        self.keys.clear();
+        for path in paths {
+            self.paths.push(path.as_str().into());
+            self.keys.push(Key::path(path));
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct Groups {
     count: usize,
@@ -205,6 +231,24 @@ mod tests {
         g.refresh(&tasks[3..]);
         assert_eq!(g.preview_count(Some(&a)), 0);
         assert_eq!(g.preview_count(None), 1);
+    }
+    #[test]
+    fn pin_cache_preserves_launch_paths_and_reuses_stable_keys() {
+        let mut pins = Pins::default();
+        let mut paths = vec!["C:/Tools/Alpha.exe".to_string(), "B".to_string()];
+        pins.sync(&paths);
+        let first = pins.paths[0].clone();
+        pins.sync(&paths);
+        assert!(std::sync::Arc::ptr_eq(&first, &pins.paths[0]));
+        paths.swap(0, 1);
+        pins.sync(&paths);
+        assert_eq!(pins.keys[1], Key::path("c:/tools/alpha.exe"));
+        assert_eq!(pins.paths[1].as_ref(), paths[1]);
+        paths[1].make_ascii_uppercase();
+        pins.sync(&paths);
+        assert_eq!(pins.paths[1].as_ref(), paths[1]);
+        pins.sync(&[]);
+        assert!(pins.keys.is_empty() && pins.paths.is_empty());
     }
     #[test]
     fn saved_order_omits_transient_handles() {

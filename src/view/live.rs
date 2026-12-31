@@ -616,6 +616,22 @@ impl Bar {
                     row()
                         .justify_between()
                         .child(bold(agent.name, 21., TEXT))
+                        .when(self.tools.island.wide, |r| {
+                            r.child(
+                                row()
+                                    .h(px(24.))
+                                    .rounded_full()
+                                    .px(px(11.))
+                                    .gap(px(7.))
+                                    .bg(rgba(0x74efd623))
+                                    .child(div().size(px(6.)).rounded_full().bg(rgb(MINT)))
+                                    .child(bold(
+                                        format!("PTY  ·  {}", bytes(agent.sample_bytes)),
+                                        12.,
+                                        MINT,
+                                    )),
+                            )
+                        })
                         .child(
                             bold(duration(agent.elapsed), 16., LILAC).font_family("Cascadia Mono"),
                         ),
