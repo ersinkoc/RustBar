@@ -120,7 +120,7 @@ On displays with at least 850 logical pixels of dock space, RustBar uses three r
 
 On displays with enough vertical space, the floating dock reserves a 424 logical pixel surface for the Island so the first expansion can reuse the same window. In floating mode, Windows clips the area outside the Island and the gaps between the three dock sections. Clicks in those gaps reach the desktop or window behind RustBar. The panel and controls keep their own colors. The English PNG previews and animated WebP preserve the transparent areas, so a viewer's background can show through.
 
-RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. The initial 0.3.7 run had 17 intervals longer than 12.5 ms in 12 seconds. See the [0.3.28 frame timing](docs/FORMS-TIMING.md) for newer results. These measurements track callbacks, not GPU presentation.
+RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. The initial 0.3.7 run had 17 intervals longer than 12.5 ms in 12 seconds. See the [0.3.29 frame timing](docs/DESKTOP-TIMING.md) for newer results. These measurements track callbacks, not GPU presentation.
 
 The compact view and expanded deck share a window surface. Only the visible panel and dock receive clicks. Drag the grip to resize. Power and download progress use segmented meters, with an independent animation for charging. Turn off **Motion** to keep the readouts without the moving highlights. See the [0.3.4 timing comparison](docs/ISLAND.md).
 
@@ -262,6 +262,30 @@ Open **Developer → Snippets** or launch `rustbar.exe --snippets`. Type words t
 RustBar stores up to 256 snippets as plain text in `%LOCALAPPDATA%\RustBar\snippets.json`. Keep secrets out of this library. The file is limited to 2 MiB and each body to 32 KiB. Preview shows the first 200 lines. A conflicting save or invalid file is refused. Reopen the library after another process edits it. Snippets are never executed or sent to external services.
 
 Start with `rustbar.exe --colors` or select the color input. Paste a hex value with 3, 4, 6 or 8 digits, RGB, RGBA, HSL or HSLA. Alpha follows the blue channel in hex. The [transparent color preview](docs/screenshots/colors.png) shows the same swatch against light and dark backgrounds. Select any output to copy its CSS value.
+
+### Pull to peek
+
+![The pull handle beside Search and the temporary Shelf shortcut](docs/screenshots/recent-dock.png)
+
+On the collapsed floating dock, hold the [mint chevron beside Search](docs/screenshots/pull-grip.png) and pull 18 logical pixels toward the center of the screen. On the full taskbar the handle is beside Home. Release the mouse or press Escape to return. Losing capture, switching focus or cancelling the gesture also removes the overlay.
+
+RustBar composes [live Windows thumbnails](https://learn.microsoft.com/en-us/windows/win32/dwm/thumbnail-ovw) on the dock monitor with the front eligible window omitted. The original windows stay in place. The preview is read-only and stays in memory. Protected surfaces, tool windows, minimized applications, other desktops and shell backgrounds unavailable to the compositor may be absent. Without a usable source RustBar leaves the original display visible.
+
+### Temporary Shelf
+
+![Temporary Shelf with synthetic downloads and a screenshot](docs/screenshots/recent.png)
+
+Choose **Shelf → Recent files → Watch folders** or open the panel with `rustbar.exe --recent`. Watching is off by default. Windows Downloads and Screenshots folders are checked about every four seconds on a worker. Initial and rediscovered folders establish a baseline. Files in subfolders, zero-length files and common partial-download names are excluded. Screenshots are recognized by folder and image extension. Two consecutive matching size and modification observations indicate a likely finished file. A paused writer can still look complete.
+
+The counter on a collapsed dock at least 970 logical pixels wide opens the temporary list. RustBar keeps up to twelve cards for ten minutes. Hold **Drag to copy** and drop onto an application that accepts Windows files. RustBar offers [a native Shell copy](https://learn.microsoft.com/en-us/windows/win32/api/shlobj_core/nf-shlobj_core-shdodragdrop). Dismissing an item, stopping the watcher or closing RustBar discards references without deleting originals. Only the opt-in preference persists. The existing pinned Shelf remains separate. Use `--no-downloads` to skip folder monitoring for this launch.
+
+### Bluetooth batteries
+
+![Example charge cards including a low battery and an unknown reading](docs/screenshots/batteries.png)
+
+Open the wide Island and select **Devices → Batteries**, or launch `rustbar.exe --batteries`. Scroll sideways for more accessories. Windows Plug and Play device containers group multiple services for the same accessory. The minimum valid battery reading is shown when a device reports several values. Names and device categories help identify headphones, keyboards, mice and controllers. **Unknown** means the driver did not expose a compatible reading. A Windows property can be cached and does not establish a current connection.
+
+The reader checks reported metadata every 30 seconds while Devices or Batteries is visible, or when Island alerts are enabled. A reading at or below 20% issues a low-battery alert once, rearmed above 25% or after removal. No discovery, pairing or connection changes are requested. Screenshots use synthetic names and percentages.
 
 ### Dock shapes
 
@@ -414,7 +438,7 @@ Open the wide Island, choose **System → Frame timing** or launch `rustbar.exe 
 
 The measurement requests callbacks while it runs, then stops. Switching pages, collapsing or closing the Island clears it. Results stay in memory. The graph measures callback timing including its own rendering cost. It cannot certify physical frame delivery. The screenshot replays the [first archived 0.3.21 native pass](docs/WAKE.md).
 
-The adaptive clock offers events while a single UI thread is waiting. Busy or multiple windows use queued clock messages. Use `--queue-clock` for queue-only delivery or `--event-clock` to offer signals even during rendering. The next tick transfers an unconsumed signal back to the queue. See the [clock comparison and first Island opening](docs/FORMS-TIMING.md).
+The adaptive clock offers events while a single UI thread is waiting. Busy or multiple windows use queued clock messages. Use `--queue-clock` for queue-only delivery or `--event-clock` to offer signals even during rendering. A waiting UI has one extra tick to claim a delivered signal before queue fallback. See the [clock comparison and first Island opening](docs/DESKTOP-TIMING.md).
 
 ## Publisher verification
 

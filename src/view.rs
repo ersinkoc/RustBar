@@ -1,3 +1,4 @@
+mod activity_tools;
 mod arrange;
 mod board;
 mod center;
@@ -369,6 +370,9 @@ impl Bar {
             None
         };
         let reserve = reserve + if quota.is_some() { 152. } else { 0. };
+        let grip = !self.expanded;
+        let recent = grip && !self.tools.recent.files.is_empty() && width >= 970.;
+        let reserve = reserve + if grip { 32. } else { 0. } + if recent { 56. } else { 0. };
         let update = self.tools.update.available.is_some();
         let reserve = reserve + if update { 40. } else { 0. };
         let limit = (((width - reserve - 45. - slots as f32 * 32.) / 46.) as usize).max(1);
@@ -674,6 +678,8 @@ impl Bar {
                         .child(glyph("\u{e721}"))
                         .on_click(cx.listener(|s, _, _, cx| s.navigate(3, cx))),
                 )
+                .when(grip, |r| r.child(self.pull_grip()))
+                .when(recent, |r| r.child(self.recent_chip(cx)))
                 .when(update, |r| r.child(self.update_badge(cx)))
                 .when_some(quota, |r, (i, l)| r.child(self.quota_chip(i, l, cx)))
                 .child(apps);
@@ -797,6 +803,8 @@ impl Bar {
                         cx.notify()
                     })),
             )
+            .when(grip, |r| r.child(self.pull_grip()))
+            .when(recent, |r| r.child(self.recent_chip(cx)))
             .when(update, |r| r.child(self.update_badge(cx)))
             .when_some(feed, |r, data| {
                 r.child(self.dock_feed(data, feed_width, cx))
@@ -1853,6 +1861,7 @@ impl Render for Bar {
         for tile in &self.tools.window_tiles[visible_windows..] {
             tile.borrow_mut().clear()
         }
+        crate::pull::clear_grip();
         let dock = if self.tools.tucked && !self.expanded && self.takeover.is_none() {
             let (a, b, _) = self.colors();
             row().size_full().justify_center().child(

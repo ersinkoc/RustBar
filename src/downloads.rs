@@ -51,7 +51,7 @@ pub fn bytes(n: u64) -> String {
     }
 }
 
-unsafe fn take_string(s: windows::core::PWSTR) -> String {
+pub(crate) unsafe fn take_string(s: windows::core::PWSTR) -> String {
     let value = unsafe { s.to_string() }.unwrap_or_default();
     unsafe { CoTaskMemFree(Some(s.0.cast())) };
     value

@@ -264,7 +264,7 @@ impl Bar {
             (2, "Devices", "\u{e772}"),
             (3, "Meeting", "\u{e716}"),
         ] {
-            let on = i == state.pane;
+            let on = i == state.pane || (i == 2 && matches!(state.pane, 4 | 5));
             bar = bar.child(
                 button(("shelf-tab", i))
                     .px(px(11.))
@@ -335,6 +335,28 @@ impl Bar {
         }
         if state.pane == 3 {
             bar = self.call_tabs(bar, cx)
+        }
+        if matches!(state.pane, 2 | 5) {
+            bar = bar.child(
+                button("charge-pane")
+                    .h_full()
+                    .rounded_full()
+                    .px(px(11.))
+                    .gap(px(7.))
+                    .bg(rgba(if state.pane == 5 {
+                        0x89edcd32
+                    } else {
+                        0xffffff12
+                    }))
+                    .child(glyph("\u{e702}").text_color(rgb(0x89edcd)))
+                    .child(bold(self.tr("Batteries"), 12., TEXT))
+                    .on_click(cx.listener(|s, _, _, cx| {
+                        s.tools.island.pane = if s.tools.island.pane == 5 { 2 } else { 5 };
+                        s.tools.island.transient = None;
+                        s.poll_accessories(cx);
+                        cx.notify()
+                    })),
+            );
         }
         if state.pane == 2 || state.pane == 4 {
             bar = bar.child(
@@ -699,6 +721,8 @@ impl Bar {
                 );
             }
             tiles = tiles.child(list);
+        } else if state.pane == 5 {
+            tiles = self.battery_tiles(tiles)
         } else if state.pane == 3 {
             tiles = self.call_tiles(tiles, cx)
         } else {

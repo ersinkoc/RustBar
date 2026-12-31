@@ -45,6 +45,7 @@ struct ClockWait {
     handle: isize,
     ready: AtomicBool,
     waiting: AtomicBool,
+    retained: AtomicBool,
 }
 
 impl ClockWait {
@@ -74,6 +75,7 @@ impl ClockWait {
             handle: handle.0 as isize,
             ready: AtomicBool::new(false),
             waiting: AtomicBool::new(false),
+            retained: AtomicBool::new(false),
         }))
     }
 
@@ -82,7 +84,23 @@ impl ClockWait {
         self.ready.swap(false, Ordering::AcqRel)
     }
 
+    // A successful SetEvent may have woken the UI but it may not yet
+    // have resumed. Do not steal that wake to post another message.
+    // Bound the grace period to a single compositor tick.
+    fn transfer(&self) -> bool {
+        if self.ready.load(Ordering::Acquire)
+            && self.waiting.load(Ordering::Acquire)
+            && !self.retained.swap(true, Ordering::AcqRel)
+        {
+            #[cfg(feature = "test-support")]
+            crate::frame_probe::record("retained");
+            return false;
+        }
+        self.take()
+    }
+
     fn signal(&self) -> bool {
+        self.retained.store(false, Ordering::Release);
         self.ready.store(true, Ordering::Release);
         // The Arc keeps this private auto-reset event alive throughout the call.
         // On failure post to the queue unless the UI already consumed the tick.
@@ -602,7 +620,7 @@ impl WindowsPlatform {
                         if presentable {
                             let pending = hwnd.frame_pending.swap(true, Ordering::AcqRel);
                             if pending {
-                                if !hwnd.clock_wait.as_ref().is_some_and(|wait| wait.take()) {
+                                if !hwnd.clock_wait.as_ref().is_some_and(|wait| wait.transfer()) {
                                     #[cfg(feature = "test-support")]
                                     crate::frame_probe::record("merged");
                                     continue;
@@ -2354,6 +2372,23 @@ mod clock_wait_tests {
     use super::ClockWait;
     use std::sync::{Arc, Barrier};
     use windows::Win32::{Foundation::{HANDLE, WAIT_OBJECT_0, WAIT_TIMEOUT}, System::Threading::WaitForSingleObject};
+
+    #[test]
+    fn delivered_wake_has_one_tick_grace_and_bounded_fallback() {
+        let w = ClockWait::new().unwrap();
+        w.waiting.store(true, std::sync::atomic::Ordering::Release);
+        assert!(w.signal());
+        assert!(!w.transfer());
+        assert!(w.take());
+        assert!(!w.transfer());
+        assert!(w.signal());
+        assert!(!w.transfer());
+        assert!(w.transfer());
+        assert!(!w.take());
+        w.waiting.store(false, std::sync::atomic::Ordering::Release);
+        assert!(w.signal());
+        assert!(w.transfer());
+    }
 
     #[test]
     fn adaptive_offer_only_during_wait() {

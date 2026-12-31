@@ -1,4 +1,5 @@
 #![windows_subsystem = "windows"]
+mod accessory;
 mod actions;
 mod board_file;
 mod boards;
@@ -31,7 +32,9 @@ mod packaged;
 mod perf;
 mod plugins;
 mod publisher;
+mod pull;
 mod quota;
+mod recent;
 mod removal;
 mod settings;
 mod shell;
@@ -180,6 +183,7 @@ impl Bar {
                 .await;
         })
         .detach();
+        pull::install(id);
         signals::watch(cx);
         update::watch(cx);
         let (media, updates) = media::start();
@@ -411,6 +415,8 @@ impl Bar {
                         bar.tools.center.expire(Instant::now());
                         bar.poll_quota(cx);
                         bar.sensor_tick(cx);
+                        bar.poll_shelf(cx);
+                        bar.poll_accessories(cx);
                         if !cfg!(feature = "visual-tests")
                             || !std::env::args().any(|a| a == "--visual-test")
                         {
@@ -607,7 +613,9 @@ impl Bar {
                 "--island-downloads" => Some(dynamics::Activity::Downloads),
                 "--quotas" | "--island-agents" => Some(dynamics::Activity::Agents),
                 "--island-power" => Some(dynamics::Activity::Power),
-                "--meeting" | "--island-wide" | "--island-live" => Some(dynamics::Activity::Live),
+                "--batteries" | "--meeting" | "--island-wide" | "--island-live" => {
+                    Some(dynamics::Activity::Live)
+                }
                 _ => None,
             })
         };
@@ -622,7 +630,9 @@ impl Bar {
                             if let Some(page) = initial_activity {
                                 let meeting = std::env::args().any(|a| a == "--meeting");
                                 let quotas = std::env::args().any(|a| a == "--quotas");
+                                let batteries = std::env::args().any(|a| a == "--batteries");
                                 let wide = frame_timing
+                                    || batteries
                                     || quotas
                                     || meeting
                                     || std::env::args().any(|a| a == "--island-wide");
@@ -630,6 +640,10 @@ impl Bar {
                                     s.tools.island.pane = 3;
                                 }
                                 s.open_activity(page, wide);
+                                if batteries {
+                                    s.tools.island.pane = 5;
+                                    s.poll_accessories(cx)
+                                }
                                 s.tools.island.quotas = quotas;
                                 if frame_timing {
                                     s.tools.island.meter =
@@ -750,6 +764,20 @@ impl Bar {
                             s.tools.quota.enabled[1] = false;
                             s.tools.quota.failed[2] = true;
                         }
+                        cx.notify()
+                    });
+                }
+                if std::env::args().any(|a| a == "--sample-recent") {
+                    let _ = this.update_in(cx, |bar, _, cx| {
+                        bar.tools.recent = recent::sample();
+                        bar.prefs.dynamic_shelf = true;
+                        cx.notify()
+                    });
+                }
+                if std::env::args().any(|a| a == "--sample-batteries") {
+                    let _ = this.update_in(cx, |bar, _, cx| {
+                        bar.tools.nearby = accessory::sample();
+                        bar.tools.island.pane = 5;
                         cx.notify()
                     });
                 }
@@ -1429,6 +1457,7 @@ impl Bar {
                     s.strip_prefix("--overview-pid=")
                         .map(|v| v.parse().unwrap_or(0))
                 }),
+                show_recent: std::env::args().any(|a| a == "--recent"),
                 arranging: std::env::args().any(|a| a == "--arrange-tray"),
                 music: std::env::args().any(|a| a == "--media"),
                 agenda: std::env::args().any(|arg| arg == "--agenda"),
@@ -1478,7 +1507,7 @@ impl Bar {
                 )
             }) {
                 7
-            } else if std::env::args().any(|a| a == "--shelf") {
+            } else if std::env::args().any(|a| a == "--shelf" || a == "--recent") {
                 6
             } else if std::env::args().any(|a| a == "--updates") {
                 15
@@ -1847,6 +1876,7 @@ impl Bar {
             return;
         }
         if self.tab == 6
+            && !self.tools.show_recent
             && self.expanded
             && !key.modifiers.control
             && !key.modifiers.alt
@@ -1984,6 +2014,7 @@ impl Bar {
         self.clear_form_art();
         self.tools.form = None;
         self.tools.library = Default::default();
+        self.tools.show_recent = false;
         self.tools.insights.leave();
         self.tools.clear_usage();
         if !self.expanded {
@@ -2034,6 +2065,7 @@ impl Bar {
         self.clear_form_art();
         self.tools.form = None;
         self.tools.library = Default::default();
+        self.tools.show_recent = false;
         self.tools.insights.leave();
         self.tools.clear_usage();
         self.query.clear();
@@ -2306,6 +2338,7 @@ fn main() {
                         | "--themes"
                         | "--versions"
                         | "--activity"
+                        | "--recent"
                         | "--shelf"
                         | "--updates"
                         | "--worktrees"

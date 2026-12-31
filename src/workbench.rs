@@ -14,6 +14,10 @@ use std::{
 
 #[derive(Default)]
 pub struct Tools {
+    pub nearby: crate::accessory::Inventory,
+    pub recent: crate::recent::Shelf,
+    pub show_recent: bool,
+
     pub library: crate::library::Library,
     pub design_choice: Option<usize>,
     pub form: Option<crate::forms::Draft>,

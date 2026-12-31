@@ -591,6 +591,10 @@ impl Bar {
     }
 
     pub(super) fn shelf(&self, cx: &mut Context<Self>) -> Div {
+        if self.tools.show_recent {
+            return self.recent_panel(cx);
+        }
+
         let (a, _, _) = self.colors();
         let mut files = col().id("files").flex_1().gap(px(6.)).overflow_y_scroll();
         for (i, p) in self.prefs.shelf.iter().enumerate() {
@@ -650,7 +654,21 @@ impl Bar {
                     .flex_shrink_0()
                     .min_w_0()
                     .gap(px(12.))
-                    .child(bold(self.tr("File shelf"), 19., TEXT))
+                    .child(
+                        row()
+                            .justify_between()
+                            .child(bold(self.tr("File shelf"), 18., TEXT))
+                            .child(
+                                action("show-recent", self.tr("Recent files"), 0x75edcb).on_click(
+                                    cx.listener(|bar, _, _, cx| {
+                                        bar.tools.show_recent = true;
+                                        bar.tools.clips.clear();
+                                        bar.tools.clip_epoch += 1;
+                                        cx.notify()
+                                    }),
+                                ),
+                            ),
+                    )
                     .child(
                         row()
                             .justify_center()
