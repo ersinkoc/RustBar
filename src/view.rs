@@ -25,6 +25,7 @@ mod pacing;
 mod pocket;
 mod prism;
 mod proof;
+mod quick_center;
 mod quota_panel;
 mod remove;
 mod runs;
@@ -370,6 +371,7 @@ impl Bar {
         } else {
             None
         };
+        let reserve = reserve + if islands { 0. } else { 38. };
         let reserve = reserve + if quota.is_some() { 152. } else { 0. };
         let grip = !self.expanded;
         let agenda = &self.tools.schedule;
@@ -712,6 +714,10 @@ impl Bar {
                     .child(self.dock_tray(slots, cx))
                     .child(
                         button("volume")
+                            .on_mouse_down(
+                                MouseButton::Right,
+                                cx.listener(|bar, _, _, cx| bar.open_quick(cx)),
+                            )
                             .gap(px(5.))
                             .rounded_full()
                             .h(px(36.))
@@ -833,6 +839,12 @@ impl Bar {
             .when_some(quota, |r, (i, l)| r.child(self.quota_chip(i, l, cx)))
             .child(apps)
             .child(self.dock_tray(slots, cx))
+            .child(
+                button("quick-dock")
+                    .size(px(34.))
+                    .child(glyph("\u{e9e9}"))
+                    .on_click(cx.listener(|bar, _, _, cx| bar.open_quick(cx))),
+            )
             .when(self.takeover.is_some(), |dock| {
                 dock.child(
                     button("center")
@@ -1951,14 +1963,18 @@ impl Render for Bar {
         }
         if self.expanded && matches!(self.tab, 11 | 12) {
             root = root.bg(surface).rounded(px(21.));
-            let layer = if self.tab == 12 {
+            let layer = if self.tab == 12 && self.tools.quick.open {
+                self.quick_center(cx)
+            } else if self.tab == 12 {
                 self.pocket_tray(cx)
             } else if self.tools.music {
                 self.music_panel(cx)
             } else {
                 self.glance(cx)
             };
-            let page = if self.tab == 12 {
+            let page = if self.tab == 12 && self.tools.quick.open {
+                4usize
+            } else if self.tab == 12 {
                 3usize
             } else if self.tools.music {
                 2usize

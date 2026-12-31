@@ -120,7 +120,7 @@ On displays with at least 850 logical pixels of dock space, RustBar uses three r
 
 On displays with enough vertical space, the floating dock reserves a 424 logical pixel surface for the Island so the first expansion can reuse the same window. In floating mode, Windows clips the area outside the Island and the gaps between the three dock sections. Clicks in those gaps reach the desktop or window behind RustBar. The panel and controls keep their own colors. The English PNG previews and animated WebP preserve the transparent areas, so a viewer's background can show through.
 
-RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. The initial 0.3.7 run had 17 intervals longer than 12.5 ms in 12 seconds. See the [0.3.30 timing investigation](docs/CALENDAR-TIMING.md) for newer results. These measurements track callbacks, not GPU presentation.
+RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. The initial 0.3.7 run had 17 intervals longer than 12.5 ms in 12 seconds. See the [0.3.31 timing investigation](docs/CONTROLS-TIMING.md) for newer results. These measurements track callbacks, not GPU presentation.
 
 The compact view and expanded deck share a window surface. Only the visible panel and dock receive clicks. Drag the grip to resize. Power and download progress use segmented meters, with an independent animation for charging. Turn off **Motion** to keep the readouts without the moving highlights. See the [0.3.4 timing comparison](docs/ISLAND.md).
 
@@ -262,6 +262,17 @@ Open **Developer → Snippets** or launch `rustbar.exe --snippets`. Type words t
 RustBar stores up to 256 snippets as plain text in `%LOCALAPPDATA%\RustBar\snippets.json`. Keep secrets out of this library. The file is limited to 2 MiB and each body to 32 KiB. Preview shows the first 200 lines. A conflicting save or invalid file is refused. Reopen the library after another process edits it. Snippets are never executed or sent to external services.
 
 Start with `rustbar.exe --colors` or select the color input. Paste a hex value with 3, 4, 6 or 8 digits, RGB, RGBA, HSL or HSLA. Alpha follows the blue channel in hex. The [transparent color preview](docs/screenshots/colors.png) shows the same swatch against light and dark backgrounds. Select any output to copy its CSS value.
+
+### Quick Control Center
+
+![Quick controls with an English media sample, device states and power modes](docs/screenshots/quick-controls.png)
+
+Right-click the volume indicator on the floating dock, use the sliders button on the bar or in the compact system tray, or run **rustbar.exe --quick-controls**. The panel refreshes device information in the background while open.
+
+- Adjust brightness on the dock display in five-point steps when one physical monitor reports a usable range. Unsupported displays open Windows display settings.
+- Select the power mode for the current AC or battery source on supported Windows builds. **Dark apps** changes the current user's Windows app color preference. Apps may apply it on restart.
+- Use media transport, adjust output volume or mute the default communications microphone. **Audio output** lists active playback devices with individual volume and mute controls. **Choose default** opens Windows Sound settings. The panel does not record microphone audio.
+- Wi-Fi and Bluetooth require a second click within five seconds to turn off. Windows can ask for radio access or deny changes. Use the chevrons to open the corresponding settings. With missing or ambiguous hardware RustBar offers settings instead of choosing a device.
 
 ### Meeting countdown
 

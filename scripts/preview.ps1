@@ -16,7 +16,7 @@ try {
     $dest=Join-Path $root 'target/previews'
     New-Item -ItemType Directory -Force $dest|Out-Null
     $checks=@{}
-    $scenes=if($Desktop){'schedule','recent','batteries','pull-grip','recent-dock'}elseif($Forms){'shape-0','shape-1','shape-2','shape-3','shape-4','form-0','form-1','form-2','form-3','form-4'}elseif($Designs){'snippets','colors','designs','designs-classic','designs-creator','bar-0','bar-1','bar-2','bar-3','bar-4','bar-5','bar-6','bar-7','bar-8','bar-9'}elseif($Insights){'insights','insights-offline'}elseif($Quotas){'island-quotas','quotas-stale','quotas-off'}elseif($Feed){'ticker','badges','feed-center','feed-bar'}elseif($Shelf){'shelf','shelf-image','update-badge'}elseif($Usage){'usage'}elseif($Actions){'actions'}elseif($StoreBoards){'catalog-data','catalog-wasm'}elseif($Store){'store-details','publisher-proof'}elseif($Docker){'docker'}elseif($Import){'import'}elseif($Worktrees){'worktrees'}elseif($Taskbar){'taskbar','compact'}elseif($Updates){'updates'}elseif($Island){'island'}elseif($Player){'media','halo','horizon'}elseif($Launcher){'commands','fallback'}elseif($Overview){'overview'}elseif($Dashboard){'home','layout-100','layout-150','layout-200'}else{'reentry','home','remove','denied','disabled','missing','unsupported','themes','versions','media','commands','wallpaper','strip','island'}
+    $scenes=if($Desktop){'quick-controls','schedule','recent','batteries','pull-grip','recent-dock'}elseif($Forms){'shape-0','shape-1','shape-2','shape-3','shape-4','form-0','form-1','form-2','form-3','form-4'}elseif($Designs){'snippets','colors','designs','designs-classic','designs-creator','bar-0','bar-1','bar-2','bar-3','bar-4','bar-5','bar-6','bar-7','bar-8','bar-9'}elseif($Insights){'insights','insights-offline'}elseif($Quotas){'island-quotas','quotas-stale','quotas-off'}elseif($Feed){'ticker','badges','feed-center','feed-bar'}elseif($Shelf){'shelf','shelf-image','update-badge'}elseif($Usage){'usage'}elseif($Actions){'actions'}elseif($StoreBoards){'catalog-data','catalog-wasm'}elseif($Store){'store-details','publisher-proof'}elseif($Docker){'docker'}elseif($Import){'import'}elseif($Worktrees){'worktrees'}elseif($Taskbar){'taskbar','compact'}elseif($Updates){'updates'}elseif($Island){'island'}elseif($Player){'media','halo','horizon'}elseif($Launcher){'commands','fallback'}elseif($Overview){'overview'}elseif($Dashboard){'home','layout-100','layout-150','layout-200'}else{'reentry','home','remove','denied','disabled','missing','unsupported','themes','versions','media','commands','wallpaper','strip','island'}
     foreach($scene in $scenes){
         $env:LOCALAPPDATA=Join-Path $env:TEMP ("RustBar-Preview-"+[guid]::NewGuid().ToString("N"))
         $plugins=Join-Path $env:LOCALAPPDATA 'RustBar/plugins'
@@ -82,6 +82,7 @@ try {
                 $options+='--sample-windows'
                 $pic='dock'
                 if($mode -eq 'recent'){$options+=@('--recent','--sample-recent');$pic='shelf'}
+                if($mode -eq 'quick-controls'){$options+=@('--quick-controls','--sample-controls');$pic='pocket'}
                 if($mode -eq 'schedule'){$options+=@('--schedule','--sample-schedule')}
                 if($mode -eq 'batteries'){$options+=@('--batteries','--sample-batteries')}
                 if($mode -eq 'recent-dock'){$options+='--sample-recent'}

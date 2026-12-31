@@ -33,6 +33,7 @@ mod perf;
 mod plugins;
 mod publisher;
 mod pull;
+mod quick;
 mod quota;
 mod recent;
 mod removal;
@@ -418,6 +419,7 @@ impl Bar {
                         bar.sensor_tick(cx);
                         bar.poll_shelf(cx);
                         bar.poll_calendar(cx);
+                        bar.quick_action(quick::Action::Read, cx);
                         bar.poll_accessories(cx);
                         if !cfg!(feature = "visual-tests")
                             || !std::env::args().any(|a| a == "--visual-test")
@@ -771,6 +773,12 @@ impl Bar {
                             s.tools.quota.enabled[1] = false;
                             s.tools.quota.failed[2] = true;
                         }
+                        cx.notify()
+                    });
+                }
+                if std::env::args().any(|a| a == "--sample-controls") {
+                    let _ = this.update_in(cx, |bar, _, cx| {
+                        bar.tools.quick = quick::sample();
                         cx.notify()
                     });
                 }
@@ -1358,6 +1366,7 @@ impl Bar {
                                     && std::env::args().any(|a| {
                                         matches!(a.as_str(), "--sample-center" | "--native-center")
                                     }))
+                                || s.tools.quick.sample
                                 || (matches!(s.tab, 9 | 12) && !s.auto_tray && !s.local_icons))
                     {
                         if !s.expanded && !s.tools.tucked && s.takeover.is_none() {
@@ -1471,6 +1480,10 @@ impl Bar {
                     s.strip_prefix("--overview-pid=")
                         .map(|v| v.parse().unwrap_or(0))
                 }),
+                quick: quick::Panel {
+                    open: std::env::args().any(|a| a == "--quick-controls"),
+                    ..Default::default()
+                },
                 show_recent: std::env::args().any(|a| a == "--recent"),
                 arranging: std::env::args().any(|a| a == "--arrange-tray"),
                 music: std::env::args().any(|a| a == "--media"),
@@ -1498,7 +1511,7 @@ impl Bar {
             prefs,
             tab: if std::env::args().any(|a| matches!(a.as_str(), "--commands" | "--launcher")) {
                 3
-            } else if std::env::args().any(|a| a == "--quick-tray") {
+            } else if std::env::args().any(|a| a == "--quick-controls" || a == "--quick-tray") {
                 12
             } else if desktop::GLANCE.get() {
                 11
@@ -1578,12 +1591,13 @@ impl Bar {
             && self.prefs.motion
             && ((!self.expanded && self.prefs.widgets[2])
                 || (self.expanded
-                    && (self.tab == 11 && (self.tools.music || !self.tools.agenda)
+                    && (self.tab == 12 && self.tools.quick.open
+                        || self.tab == 11 && (self.tools.music || !self.tools.agenda)
                         || self.tab == 0 && self.prefs.widgets[2])))
     }
     fn levels(&self) -> meter::Peaks {
         #[cfg(feature = "visual-tests")]
-        if std::env::args().any(|a| a == "--visual-media") {
+        if self.tools.quick.sample || std::env::args().any(|a| a == "--visual-media") {
             return meter::Peaks(std::array::from_fn(|i| {
                 {
                     let x = i as f32 + self.tools.demo_frame as f32;
@@ -2024,6 +2038,7 @@ impl Bar {
         }
     }
     fn open_tab(&mut self, index: usize) {
+        self.close_quick();
         self.tools.design_choice = None;
         self.clear_form_art();
         self.tools.form = None;
@@ -2073,7 +2088,15 @@ impl Bar {
             self.unread = false
         }
     }
+    fn close_quick(&mut self) {
+        self.tools.quick.mixer = false;
+        self.tools.quick.outputs.clear();
+        self.tools.quick.open = false;
+        self.tools.quick.pending = None;
+        self.tools.quick.queue = None;
+    }
     fn toggle(&mut self) {
+        self.close_quick();
         self.tools.browser.clear();
         self.tools.design_choice = None;
         self.clear_form_art();
@@ -2333,10 +2356,13 @@ fn main() {
     if std::env::args().any(|a| a == "--restore") {
         return taskbar::restore();
     }
-    desktop::GLANCE.set(
-        std::env::args()
-            .any(|a| a == "--quick-tray" || a == "--glance" || a == "--agenda" || a == "--media"),
-    );
+    desktop::GLANCE.set(std::env::args().any(|a| {
+        a == "--quick-controls"
+            || a == "--quick-tray"
+            || a == "--glance"
+            || a == "--agenda"
+            || a == "--media"
+    }));
     let onboarding = std::env::args_os().len() == 1 && Settings::first_launch();
     let expanded = onboarding
         || desktop::GLANCE.get()

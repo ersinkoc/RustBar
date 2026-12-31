@@ -14,6 +14,7 @@ use std::{
 
 #[derive(Default)]
 pub struct Tools {
+    pub quick: crate::quick::Panel,
     pub schedule: crate::schedule::Schedule,
     pub nearby: crate::accessory::Inventory,
     pub recent: crate::recent::Shelf,
@@ -1254,7 +1255,40 @@ pub fn landscape(path: Option<&Path>, scene: usize) -> Option<Arc<RenderImage>> 
 
 // Keep motion in the normal process priority class. A multimedia task can
 // run out of its scheduling budget during sustained UI bursts.
-pub struct MotionPriority(bool);
+pub struct MotionPriority(bool, bool);
+fn motion_hint(enable: bool) -> bool {
+    use windows_sys::Win32::System::Threading::*;
+    unsafe {
+        let thread = GetCurrentThread();
+        let mut state = THREAD_POWER_THROTTLING_STATE {
+            Version: THREAD_POWER_THROTTLING_CURRENT_VERSION,
+            ControlMask: 0,
+            StateMask: 0,
+        };
+        let len = std::mem::size_of_val(&state) as u32;
+        if GetThreadInformation(
+            thread,
+            ThreadPowerThrottling,
+            std::ptr::from_mut(&mut state).cast(),
+            len,
+        ) == 0
+        {
+            return false;
+        }
+        // Respect explicit power policy. Only release a hint that this guard installed.
+        let mask = THREAD_POWER_THROTTLING_EXECUTION_SPEED;
+        if state.StateMask != 0 || state.ControlMask != if enable { 0 } else { mask } {
+            return false;
+        }
+        state.ControlMask = if enable { mask } else { 0 };
+        SetThreadInformation(
+            thread,
+            ThreadPowerThrottling,
+            std::ptr::from_ref(&state).cast(),
+            len,
+        ) != 0
+    }
+}
 impl MotionPriority {
     pub fn acquire() -> Self {
         use windows_sys::Win32::System::Threading::*;
@@ -1263,6 +1297,7 @@ impl MotionPriority {
             Self(
                 GetThreadPriority(thread) == THREAD_PRIORITY_NORMAL
                     && SetThreadPriority(thread, THREAD_PRIORITY_HIGHEST) != 0,
+                motion_hint(true),
             )
         }
     }
@@ -1272,6 +1307,9 @@ impl Drop for MotionPriority {
         use windows_sys::Win32::System::Threading::*;
         unsafe {
             let thread = GetCurrentThread();
+            if self.1 {
+                motion_hint(false);
+            }
             if self.0 && GetThreadPriority(thread) == THREAD_PRIORITY_HIGHEST {
                 SetThreadPriority(thread, THREAD_PRIORITY_NORMAL);
             }

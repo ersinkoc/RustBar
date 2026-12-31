@@ -96,6 +96,7 @@ jobs:
       - run: python -X utf8 scripts/forms-timing.py
       - run: python -X utf8 scripts/desktop-timing.py
       - run: python -X utf8 scripts/calendar-timing.py
+      - run: python -X utf8 scripts/controls-timing.py
       - run: ./scripts/check-forms.ps1
       - run: cargo test --locked --release desktop::dock_form_regions -- --ignored --exact
       - run: ./scripts/check-island-png.ps1

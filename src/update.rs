@@ -297,6 +297,29 @@ fn switch(root: &Path, dir: &Path, rollback: bool) -> Result<()> {
     };
     replace(root, dir, &exe, &source, &current, &next, rollback)
 }
+// Windows can briefly retain an image or scan handle after process exit.
+// Never delete the installed binary to get around a failed rename.
+fn commit_binary(staged: &Path, exe: &Path, current: &Record, next: &Record) -> Result<()> {
+    for delay in [0, 40, 80, 160, 320, 640, 1000, 1500] {
+        if delay != 0 {
+            std::thread::sleep(Duration::from_millis(delay));
+            if hash(exe)? != current.sha256 || hash(staged)? != next.sha256 {
+                return Err(BAD);
+            }
+        }
+        match fs::rename(staged, exe) {
+            Ok(()) => return Ok(()),
+            Err(e) => {
+                let code = e.raw_os_error().unwrap_or_default();
+                if !matches!(code, 5 | 32 | 33 | 1224) || delay == 1500 {
+                    eprintln!("RustBar executable replacement failed (Windows error {code})");
+                    return Err(IO);
+                }
+            }
+        }
+    }
+    Err(IO)
+}
 fn replace(
     root: &Path,
     dir: &Path,
@@ -323,7 +346,7 @@ fn replace(
         save(&dir.join("previous.exe"), &old)?;
         write_record(&dir.join("previous.json"), current)?;
     }
-    fs::rename(&staged, exe).map_err(|_| IO)?;
+    commit_binary(&staged, exe, current, next)?;
     if managed && write_record(&receipt, next).is_err() {
         save(exe, &old)?;
         return Err(IO);
@@ -575,7 +598,28 @@ mod tests {
         save(&part, b"replacement").unwrap();
         replace(&root, &dir, &exe, &part, &from, &to, false).unwrap();
         assert_eq!(installed(&root).unwrap().sha256, to.sha256);
+        use std::os::windows::fs::OpenOptionsExt;
+        // Hold the installed image without FILE_SHARE_DELETE until staging completes.
+        let lock = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1)
+            .open(&exe)
+            .unwrap();
+        let staged = dir.join("incoming.exe");
+        let unlock = std::thread::spawn(move || {
+            for _ in 0..300 {
+                if staged.exists() {
+                    std::thread::sleep(Duration::from_millis(125));
+                    drop(lock);
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            panic!("Rollback was not staged");
+        });
         switch(&root, &dir, true).unwrap();
+        unlock.join().unwrap();
+        assert!(!dir.join("incoming.exe").exists());
         assert_eq!(hash(&exe).unwrap(), from.sha256);
         assert_eq!(record(&root.join(RECEIPT)).unwrap().version, from.version);
         fs::remove_dir_all(root).unwrap()

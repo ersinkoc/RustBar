@@ -58,6 +58,14 @@ impl Bar {
                         .gap(px(7.))
                         .child(bold(self.tr("System tray"), 24., TEXT).flex_1())
                         .child(
+                            button("quick-open")
+                                .size(px(33.))
+                                .rounded_full()
+                                .bg(rgb(0x74eed4))
+                                .child(glyph("\u{e9e9}").text_color(rgb(BG)))
+                                .on_click(cx.listener(|bar, _, _, cx| bar.open_quick(cx))),
+                        )
+                        .child(
                             button("pocket-expand")
                                 .size(px(33.))
                                 .rounded_full()

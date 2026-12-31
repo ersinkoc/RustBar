@@ -15,6 +15,7 @@ try {
     try {
         $required=@('install.ps1','rustbar.exe','README.md','ROADMAP.md','docs/PERFORMANCE.md','scripts/report.py','docs/benchmarks/motion/motion.csv','scripts/roadmap.ps1','examples/catalog.json','examples/themes.json','examples/publisher.hex','sdk/Cargo.lock','sdk/Cargo.toml','sdk/src/lib.rs','sdk/starter/src/lib.rs','sdk/starter/Cargo.toml','sdk/pulse.wasm','sdk/build.ps1')
         $catalog=(Get-Content examples/catalog.json -Raw|ConvertFrom-Json).payload|ConvertFrom-Json
+        $required += @('docs/CONTROLS-TIMING.md','scripts/controls-timing.py','docs/benchmarks/controls-0.3.31/runs.json.gz','docs/screenshots/quick-controls.png')
         $required += @('docs/CALENDAR-TIMING.md','scripts/calendar-timing.py','docs/benchmarks/calendar-0.3.30/runs.json.gz','docs/screenshots/schedule.png')
         $required += @('docs/DESKTOP-TIMING.md','scripts/desktop-timing.py','docs/benchmarks/desktop-0.3.29/runs.json.gz','docs/screenshots/recent.png','docs/screenshots/recent-dock.png','docs/screenshots/pull-grip.png','docs/screenshots/batteries.png')
         $required += @('docs/FORMS-TIMING.md','scripts/forms-timing.py','scripts/check-forms.ps1','docs/benchmarks/forms-0.3.28/runs.json.gz','docs/screenshots/form-0.png','docs/screenshots/form-1.png','docs/screenshots/form-2.png','docs/screenshots/form-3.png','docs/screenshots/form-4.png','docs/screenshots/shape-0.png','docs/screenshots/shape-1.png','docs/screenshots/shape-2.png','docs/screenshots/shape-3.png','docs/screenshots/shape-4.png')

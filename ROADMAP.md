@@ -1,11 +1,11 @@
 # RustBar roadmap
 
-This checklist tracks the Windows 11 desktop experience in the shared working tree. The baseline is **0.3.30**. See [release automation](docs/RELEASING.md) and the [English screenshots](README.md). Publication of a catalog does not establish that the matching application build has shipped.
+This checklist tracks the Windows 11 desktop experience in the shared working tree. The baseline is **0.3.31**. See [release automation](docs/RELEASING.md) and the [English screenshots](README.md). Publication of a catalog does not establish that the matching application build has shipped.
 
 ## Progress
 
 <!-- progress:start -->
-**150 completed · 31 open · 181 tracked**
+**151 completed · 30 open · 181 tracked**
 
 | Area | Done | Next | Verify | Blocked | Later | Research | Open |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -22,17 +22,17 @@ This checklist tracks the Windows 11 desktop experience in the shared working tr
 | [Launcher and quick access](#launcher-and-quick-access) | 3 | 0 | 1 | 0 | 0 | 0 | 1 |
 | [AI and developer widgets](#ai-and-developer-widgets) | 5 | 0 | 0 | 0 | 0 | 0 | 0 |
 | [Bar customization](#bar-customization) | 6 | 0 | 0 | 0 | 0 | 0 | 0 |
-| [Desktop shortcuts and devices](#desktop-shortcuts-and-devices) | 4 | 0 | 0 | 0 | 2 | 0 | 2 |
+| [Desktop shortcuts and devices](#desktop-shortcuts-and-devices) | 5 | 0 | 0 | 0 | 1 | 0 | 1 |
 | [Daily widget catalog](#daily-widget-catalog) | 2 | 0 | 0 | 0 | 8 | 0 | 8 |
 | [Interactive website](#interactive-website) | 0 | 0 | 0 | 0 | 4 | 0 | 4 |
-| **Total** | 150 | 1 | 5 | 9 | 15 | 1 | 31 |
+| **Total** | 151 | 1 | 5 | 9 | 14 | 1 | 30 |
 <!-- progress:end -->
 
 The table counts individual outcomes. A hardware check and a new installer each count once, so the totals measure scope rather than hours or release readiness. The proposed order below carries no deadline or version commitment.
 
 ## What to do next
 
-Continue [product expansion](#product-expansion) with DSK-05 and verify LCH-02 in isolated browser profiles. Continue the existing verification queue independently.
+Continue [product expansion](#product-expansion) with DSK-06 and verify LCH-02 in isolated browser profiles. Continue the existing verification queue independently.
 
 1. **Trace the remaining Windows stalls.** Repeat the clock and scheduler tests on a different Windows host. Capture a severe interval with the concurrent [wake measurements](docs/WAKE.md) and compare the standard queue against the optional event path under controlled background load.
 2. **Verify shell compatibility.** Repeat WIN-11 on a second Windows build and at the minimum supported version.
@@ -62,7 +62,7 @@ Continue [product expansion](#product-expansion) with DSK-05 and verify LCH-02 i
 - [x] **VIS-10** Reuse the native Island surface during expansion, batch decorative paths and verify the click-through area at five DPI scales. See the [before/after trace](docs/ISLAND.md) and `desktop::island_region`.
 - [x] **VIS-11** Preserve transparent gaps in Island screenshots and recordings. The [English animation](docs/screenshots/island-motion.webp) passed pixel checks on 192 frames. The native region and PNG probes cover the exterior and dock gaps.
 - [x] **VIS-12** Separate worker wake delay, foreground dispatch and draw time. Move display enumeration to the background, reuse tray counts and share Island textures. The [60 Hz control](docs/TIMING.md) completed 1,440 scheduled draws with no misses.
-- [ ] **VIS-13** @Next Verify every frame at 120 Hz. [Audited all 13 delays and 26 unseen IDs](docs/CALENDAR-TIMING.md) from 0.3.29. Seven missed the deadline before the first clock wake and six after handoff. With the high-refresh worker hint, 0.3.30 had 15 late callbacks in 2,878 and eight unseen markers. All late callbacks remained in the scheduler band. Cross-check on a second Windows host.
+- [ ] **VIS-13** @Next Verify every frame at 120 Hz. [Audited all 15 delays and eight missing markers](docs/CONTROLS-TIMING.md) from 0.3.30. In the paired session 0.3.31 had six late callbacks versus three for 0.3.30. The peak fell to 15.131 ms. Three IDs were unseen in the new output pass. Repeat on a second Windows host.
 - [x] **VIS-40** Retain a compositor tick arriving before the UI waits. Test stale wakes, queued fallback and 2,048 concurrent ownership races. Compare both clock paths and preserve the original threshold.
 - [x] **VIS-41** Replayed all 35 late intervals and all 11 unobserved IDs from the 0.3.21 shipping comparison. Recorded return, wake, post, dequeue, paint and adjacent desktop timing.
 - [x] **VIS-38** Correlated a 120 Hz native pass with Windows thread scheduling, measured post completion and replaced the benchmark's shared trace lock. Replayed all 40 missing IDs from the final 0.3.20 comparisons against paint and adjacent desktop samples.
@@ -221,7 +221,7 @@ Continue [product expansion](#product-expansion) with DSK-05 and verify LCH-02 i
 - [x] **REL-08** Run the portable archive from a clean user profile and a path containing spaces and non-ASCII characters. Verify startup, settings, tray fallback, SDK validation and clean exit. Passed two launches and two recovery starts with `python scripts/measure-isolated.py --mode portable`. The worker used empty profile directories under the existing account on a private desktop. Both tray endpoints belonged to the launched process.
 - [ ] **REL-09** @Blocked Obtain a release signing identity and test executable and MSIX trust on a clean Windows machine. Widget catalog signatures cover a separate trust boundary.
 - [x] **REL-10** Added the per-user [installer](install.ps1) with stable release discovery, SHA-256 and version checks, update, repair and uninstall. Disposable-profile tests cover damaged downloads and preservation of settings and unrelated files. Run `./scripts/test-installer.ps1` after packaging.
-- [x] **REL-11** Added an opt-in [application update channel](README.md#in-app-updates) with a dedicated signing key, resumable downloads, digest verification and single-build rollback.
+- [x] **REL-11** Added an opt-in [application update channel](README.md#in-app-updates) with a dedicated signing key, resumable downloads, digest verification and single-build rollback. Added bounded executable replacement retries in 0.3.31 and exercised a held Windows file handle. The original 0.3.30 failure did not record an OS error code.
 - [ ] **REL-12** @Later Add another language after selecting a target locale. Check plural forms, date formats, keyboard input, clipping and fallback text with a fluent reviewer.
 
 - [x] **REL-13** Verify the hosted workflow and both archive digests. [Run 52746156077](https://github.com/ersinkoc/RustBar/actions/runs/52746156077) passed for commit `8cc3e64`. Artifact 18239164122 matched GitHub SHA-256 `ea304932f71a8bca1036dfc8271eb15b27956d364d5a705ff7d9b6fbba917609`. Its 0.3.5 portable ZIP matched the enclosed SHA-256 `b21bc20bdae00f5e47a332f51370c6533fabd735194fc2f8bf6f2093a1980087`. Publication was skipped on the branch push.
@@ -268,7 +268,7 @@ Work in the order below. Versions are planning targets. See [Barkeep](https://us
 - [x] **DSK-02** Added an opt-in [temporary Shelf](docs/screenshots/recent.png) for stable arrivals in Downloads and Screenshots. Verified the native CF_HDROP file path, expiration and dismissal with `recent::tests`. An interactive drop into an external app still needs live confirmation.
 - [x] **DSK-03** Added [Bluetooth battery cards](docs/screenshots/batteries.png) and low-charge warnings with rearming. The read-only Windows probe returned six containers with one reported level. Tested the four accessory categories, unavailable values and alert thresholds in `accessory::tests`.
 - [x] **DSK-04** Added the [Schedule countdown](README.md#meeting-countdown), dock shortcut and click-to-join links for four providers. Tested local iCalendar files, time zones, changed links, cancellation and expiration. Provider-side admission remains outside the test.
-- [ ] **DSK-05** @Later Unify brightness, power mode, dark mode, media, volume, audio output, microphone, Wi-Fi and Bluetooth in one quick panel.
+- [x] **DSK-05** Added [Quick Control Center](README.md#quick-control-center) with display, power, app theme, media, per-device audio, microphone and radio controls. Verified live hardware reads and tested radio confirmation logic. Default output selection uses Windows Sound. No live device changes were made.
 - [ ] **DSK-06** @Later Save work sets that start missing apps and restore their positions using existing layout recovery.
 
 ### Daily widget catalog
