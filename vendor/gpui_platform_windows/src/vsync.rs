@@ -38,6 +38,7 @@ const DEFAULT_VSYNC_INTERVAL: Duration = Duration::from_micros(16_666); // ~60Hz
 // primary display can otherwise mask a faster secondary display.
 #[derive(Default)]
 struct RefreshHint {
+    registration: Option<windows::Win32::Foundation::HANDLE>,
     score: u8,
     high: bool,
 }
@@ -57,7 +58,23 @@ impl RefreshHint {
         }
     }
 
-    fn apply(high: bool) {
+    fn apply(&mut self, high: bool) {
+        // Only the mostly sleeping clock worker joins the playback task.
+        // Leave the renderer and all other threads on their existing policy.
+        if high && self.registration.is_none() {
+            let mut index = 0;
+            self.registration = unsafe {
+                windows::Win32::System::Threading::AvSetMmThreadCharacteristicsW(
+                    windows::core::w!("Playback"), &mut index,
+                ).ok()
+            };
+            #[cfg(feature = "test-support")]
+            if self.registration.is_some() {
+                crate::frame_probe::record("playback");
+            }
+        } else if !high {
+            self.release();
+        }
         use windows::Win32::System::Threading::{
             GetCurrentThread, SetThreadInformation, THREAD_POWER_THROTTLING_CURRENT_VERSION,
             THREAD_POWER_THROTTLING_EXECUTION_SPEED, THREAD_POWER_THROTTLING_STATE,
@@ -76,6 +93,22 @@ impl RefreshHint {
                 std::mem::size_of_val(&hint) as u32,
             );
         }
+    }
+}
+
+impl RefreshHint {
+    fn release(&mut self) {
+        if let Some(handle) = self.registration.take() {
+            unsafe {
+                let _ = windows::Win32::System::Threading::AvRevertMmThreadCharacteristics(handle);
+            }
+        }
+    }
+}
+
+impl Drop for RefreshHint {
+    fn drop(&mut self) {
+        self.release();
     }
 }
 
@@ -117,8 +150,9 @@ impl VSyncProvider {
             wait_succeeded = (self.f)();
         }
         let elapsed = vsync_start.elapsed();
-        if let Some(high) = self.hint.borrow_mut().observe(elapsed, wait_succeeded) {
-            RefreshHint::apply(high);
+        let mut hint = self.hint.borrow_mut();
+        if let Some(high) = hint.observe(elapsed, wait_succeeded) {
+            hint.apply(high);
         }
         // DwmFlush and DCompositionWaitForCompositorClock returns very early
         // instead of waiting until vblank when the monitor goes to sleep or is

@@ -28,3 +28,5 @@ In 0.3.15 one pending clock message can run before a foreground task batch. The 
 0.3.30 requests [HighQoS](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-setthreadinformation) on the dedicated VSyncProvider thread after sustained fast compositor wakes. A saturating counter avoids switching for isolated late or early returns. Slow or failed waits return the thread to system policy. This is a best-effort hint and does not guarantee a deadline.
 
 0.3.32 allows an event while the single window is rendering. After the input check, an already offered event can be claimed before entering the kernel wait. Rendering alone does not grant a second period of waiting grace. The queue fallback and exactly-once claim are preserved.
+
+0.3.33 requests the Windows [Playback task](https://learn.microsoft.com/en-us/windows/win32/procthread/multimedia-class-scheduler-service) for the compositor wait worker during sustained high refresh. This is a scheduling hint only. The worker does not access audio devices. Slow waits and thread shutdown release the registration. The clock source and UI policy remain unchanged.

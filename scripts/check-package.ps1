@@ -15,6 +15,7 @@ try {
     try {
         $required=@('install.ps1','rustbar.exe','README.md','ROADMAP.md','docs/PERFORMANCE.md','scripts/report.py','docs/benchmarks/motion/motion.csv','scripts/roadmap.ps1','examples/catalog.json','examples/themes.json','examples/publisher.hex','sdk/Cargo.lock','sdk/Cargo.toml','sdk/src/lib.rs','sdk/starter/src/lib.rs','sdk/starter/Cargo.toml','sdk/pulse.wasm','sdk/build.ps1')
         $catalog=(Get-Content examples/catalog.json -Raw|ConvertFrom-Json).payload|ConvertFrom-Json
+        $required += @('docs/SCREEN-TIME-TIMING.md','scripts/screen-time-timing.py','docs/benchmarks/screen-time-0.3.33/runs.json.gz','docs/screenshots/screen-time.png','docs/screenshots/time-week.png','docs/screenshots/time-privacy.png')
         $required += @('docs/WORK-SETS-TIMING.md','scripts/work-sets-timing.py','docs/benchmarks/work-sets-0.3.32/runs.json.gz','docs/screenshots/work-sets.png')
         $required += @('docs/CONTROLS-TIMING.md','scripts/controls-timing.py','docs/benchmarks/controls-0.3.31/runs.json.gz','docs/screenshots/quick-controls.png')
         $required += @('docs/CALENDAR-TIMING.md','scripts/calendar-timing.py','docs/benchmarks/calendar-0.3.30/runs.json.gz','docs/screenshots/schedule.png')

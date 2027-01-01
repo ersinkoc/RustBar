@@ -120,7 +120,7 @@ On displays with at least 850 logical pixels of dock space, RustBar uses three r
 
 On displays with enough vertical space, the floating dock reserves a 424 logical pixel surface for the Island so the first expansion can reuse the same window. In floating mode, Windows clips the area outside the Island and the gaps between the three dock sections. Clicks in those gaps reach the desktop or window behind RustBar. The panel and controls keep their own colors. The English PNG previews and animated WebP preserve the transparent areas, so a viewer's background can show through.
 
-RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. The initial 0.3.7 run had 17 intervals longer than 12.5 ms in 12 seconds. See the [0.3.32 timing investigation](docs/WORK-SETS-TIMING.md) for newer results. These measurements track callbacks, not GPU presentation.
+RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. The initial 0.3.7 run had 17 intervals longer than 12.5 ms in 12 seconds. See the [0.3.33 timing investigation](docs/SCREEN-TIME-TIMING.md) for newer results. These measurements track callbacks, not GPU presentation.
 
 The compact view and expanded deck share a window surface. Only the visible panel and dock receive clicks. Drag the grip to resize. Power and download progress use segmented meters, with an independent animation for charging. Turn off **Motion** to keep the readouts without the moving highlights. See the [0.3.4 timing comparison](docs/ISLAND.md).
 
@@ -262,6 +262,18 @@ Open **Developer → Snippets** or launch `rustbar.exe --snippets`. Type words t
 RustBar stores up to 256 snippets as plain text in `%LOCALAPPDATA%\RustBar\snippets.json`. Keep secrets out of this library. The file is limited to 2 MiB and each body to 32 KiB. Preview shows the first 200 lines. A conflicting save or invalid file is refused. Reopen the library after another process edits it. Snippets are never executed or sent to external services.
 
 Start with `rustbar.exe --colors` or select the color input. Paste a hex value with 3, 4, 6 or 8 digits, RGB, RGBA, HSL or HSLA. Alpha follows the blue channel in hex. The [transparent color preview](docs/screenshots/colors.png) shows the same swatch against light and dark backgrounds. Select any output to copy its CSS value.
+
+### Screen Time
+
+![Screen Time with synthetic weekly totals and an application breakdown](docs/screenshots/time-week.png)
+
+Choose **Screen Time** in the sidebar, enter **/screen-time** in the launcher or run **rustbar.exe --screen-time**. Tracking is off by default. Choose **Start tracking** to begin on this PC. Select a day in **Weekly** to open its [hourly chart](docs/screenshots/screen-time.png). Select an hour for its total, or select an app to filter the bars. The ring shows the six largest shares across all apps. Use the date arrows to browse retained periods and click the date to return to today.
+
+RustBar estimates active time from consecutive foreground samples while it runs. It skips its own windows, unrecognized windows, minimized apps, intervals across app switches, input inactivity of at least one minute and sampling gaps over four seconds. The counter uses elapsed time and groups samples by local date and hour. Weeks begin on Monday. It does not import historical Windows activity. Short visits and unattended media playback can be undercounted.
+
+[Privacy controls](docs/screenshots/time-privacy.png) let you pause, retain 7, 30 (default) or 90 days including today, or exclude apps. Excluding a name deletes its recorded totals. Same-name applications share the rule. Shortening retention deletes older days immediately from the report. **Clear history** requires confirmation, stops tracking and preserves exclusions.
+
+App names, hourly totals, exclusions and preferences are stored locally in plain JSON at `%LOCALAPPDATA%\RustBar\screen-time.json`. Screen Time does not save window titles, full paths, URLs, keystrokes or screenshots. Only the last input time is checked. Checkpoints run about every 30 seconds with additional saves for privacy changes and normal tracker shutdown. A crash can lose recent samples. A locked or unreadable history disables tracking in that instance.
 
 ### Work Sets
 

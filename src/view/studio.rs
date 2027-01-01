@@ -68,6 +68,7 @@ impl Bar {
         for (i, name, code) in [
             (5, "Home", "\u{e80f}"),
             (0, "Windows", "\u{e737}"),
+            (17, "Screen Time", "\u{e9d9}"),
             (16, "Work Sets", "\u{e8b7}"),
             (13, "Overview", "\u{e8a9}"),
             (3, "Launcher", "\u{e721}"),

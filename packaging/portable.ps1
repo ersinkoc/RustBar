@@ -14,6 +14,7 @@ try {
     $files = @('install.ps1','ROADMAP.md','scripts/roadmap.ps1','rustbar.exe','README.md','PLUGINS.md','TRAY.md','client/registration.rs','examples/handoff.rs','examples/handoff.exe','examples/direct_client.rs','examples/direct_client.exe','examples/system-drive.ps1','examples/load-meter.wat','examples/catalog.json','examples/publisher.hex','examples/headroom.wat','examples/peak-load.wat','examples/services/github-status.json','examples/services/rust.json')
     $files += @('examples/themes.json','sdk/Cargo.toml','sdk/Cargo.lock','sdk/src/lib.rs','sdk/starter/Cargo.toml','sdk/starter/src/lib.rs','sdk/README.md','sdk/build.ps1','sdk/new.ps1','sdk/pulse.wasm')
     $files += @('docs/PERFORMANCE.md','scripts/report.py')
+    $files += @('docs/SCREEN-TIME-TIMING.md','scripts/screen-time-timing.py','docs/benchmarks/screen-time-0.3.33/runs.json.gz','docs/screenshots/screen-time.png','docs/screenshots/time-week.png','docs/screenshots/time-privacy.png')
     $files += @('docs/WORK-SETS-TIMING.md','scripts/work-sets-timing.py','docs/benchmarks/work-sets-0.3.32/runs.json.gz','docs/screenshots/work-sets.png')
     $files += @('docs/CONTROLS-TIMING.md','scripts/controls-timing.py','docs/benchmarks/controls-0.3.31/runs.json.gz','docs/screenshots/quick-controls.png')
     $files += @('docs/CALENDAR-TIMING.md','scripts/calendar-timing.py','docs/benchmarks/calendar-0.3.30/runs.json.gz','docs/screenshots/schedule.png')

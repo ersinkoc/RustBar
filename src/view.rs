@@ -30,6 +30,7 @@ mod quota_panel;
 mod remove;
 mod runs;
 mod schedule;
+mod screen_time;
 mod store;
 mod studio;
 mod surfaces;
@@ -1697,6 +1698,7 @@ impl Bar {
         let body = match self.tab {
             13 => self.overview(cx),
             16 => self.work_sets_panel(cx),
+            17 => self.screen_time_panel(cx),
             1 => self.inbox(cx),
             2 => self.settings(cx),
             3 => self.launcher(width, cx),

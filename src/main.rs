@@ -38,6 +38,7 @@ mod quota;
 mod recent;
 mod removal;
 mod schedule;
+mod screen_time;
 mod settings;
 mod shell;
 mod signals;
@@ -408,6 +409,7 @@ impl Bar {
                             .enumerate()
                             .filter_map(|(i, session)| session.agent(i))
                             .collect();
+                        bar.tools.screen_time.tick(&snapshot.tasks);
                         bar.state = snapshot;
                         if bar.expanded && bar.tab == 14 && bar.workspace.gallery_filter == 4 {
                             bar.load_themes(cx)
@@ -774,6 +776,15 @@ impl Bar {
                             s.tools.quota.enabled[1] = false;
                             s.tools.quota.failed[2] = true;
                         }
+                        cx.notify()
+                    });
+                }
+                if std::env::args().any(|a| a == "--sample-time") {
+                    let _ = this.update_in(cx, |bar, _, cx| {
+                        bar.tools.screen_time = screen_time::sample(
+                            std::env::args().any(|a| a == "--time-week"),
+                            std::env::args().any(|a| a == "--time-privacy"),
+                        );
                         cx.notify()
                     });
                 }
@@ -1374,6 +1385,7 @@ impl Bar {
                                     && std::env::args().any(|a| {
                                         matches!(a.as_str(), "--sample-center" | "--native-center")
                                     }))
+                                || s.tools.screen_time.demo
                                 || s.tools.sets.demo
                                 || s.tools.quick.sample
                                 || (matches!(s.tab, 9 | 12) && !s.auto_tray && !s.local_icons))
@@ -1438,6 +1450,8 @@ impl Bar {
                                 "target/worktrees-preview.png"
                             } else if s.tab == 6 {
                                 "target/shelf-preview.png"
+                            } else if s.tab == 17 {
+                                "target/screen-time-preview.png"
                             } else if s.tab == 16 {
                                 "target/work-sets-preview.png"
                             } else if s.tab == 15 {
@@ -1486,6 +1500,7 @@ impl Bar {
         keyboard.focus(window, cx);
         Self {
             tools: workbench::Tools {
+                screen_time: screen_time::Tracker::open(),
                 update: update::Status::new(),
                 overview_pid: std::env::args().find_map(|s| {
                     s.strip_prefix("--overview-pid=")
@@ -1547,6 +1562,8 @@ impl Bar {
                 7
             } else if std::env::args().any(|a| a == "--shelf" || a == "--recent") {
                 6
+            } else if std::env::args().any(|a| a == "--screen-time") {
+                17
             } else if std::env::args().any(|a| a == "--work-sets") {
                 16
             } else if std::env::args().any(|a| a == "--updates") {
@@ -2111,6 +2128,8 @@ impl Bar {
         }
     }
     fn close_quick(&mut self) {
+        self.tools.screen_time.confirm = false;
+        self.tools.screen_time.privacy = false;
         self.tools.sets.leave();
         self.tools.sets.selected = self
             .tools
@@ -2410,6 +2429,7 @@ fn main() {
                         | "--shelf"
                         | "--updates"
                         | "--work-sets"
+                        | "--screen-time"
                         | "--worktrees"
                         | "--docker"
                         | "--forms"

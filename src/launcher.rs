@@ -100,11 +100,12 @@ fn start_menu_ranking() {
     assert_eq!(matches(&entries, "pro edit"), vec![1]);
 }
 
-pub const COMMANDS: [(&str, usize); 15] = [
+pub const COMMANDS: [(&str, usize); 16] = [
     ("/home", 5),
     ("/windows", 0),
     ("/desktops", 13),
     ("/work-sets", 16),
+    ("/screen-time", 17),
     ("/git", 7),
     ("/terminal", 8),
     ("/shelf", 6),
