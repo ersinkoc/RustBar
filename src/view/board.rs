@@ -66,6 +66,10 @@ impl Bar {
             }
             return;
         }
+        if self.tools.planner.draft.is_some() {
+            self.planner_key(key);
+            return;
+        }
         if let Some(edit) = self.workspace.edit {
             match key.key.as_str() {
                 "enter" | "escape" => {
@@ -115,6 +119,10 @@ impl Bar {
         let (a, b, tint) = self.colors();
         let body = col().flex_1().min_h_0().justify_between();
         match key {
+            "Habits" => self.habits(body, i, cx),
+            "Daily three" => self.three_tasks(body, i, cx),
+            "Workday" => self.workday(i, cx),
+            "Bills & renewals" => self.bills(body, i, cx),
             "CPU cores" => self.core_card(body, i, cx),
             "Top memory" => self.memory_card(body),
             "Latency" => self.latency_card(body, i, cx),
@@ -715,6 +723,9 @@ impl Bar {
         if let Some(board) = &self.workspace.import {
             return self.board_review(board, cx);
         }
+        if let Some(d) = &self.tools.planner.draft {
+            return self.planner_form(d, cx);
+        }
         if let Some(i) = self.workspace.picker {
             return self.picker(i, cx);
         }
@@ -739,190 +750,221 @@ impl Bar {
                 )
                 .child(label("Enter   /   Esc", 13., DIM));
         } else {
-            header = header
-                .child(
-                    button("previous-board")
-                        .size(px(32.))
-                        .child(glyph("\u{e76b}"))
-                        .on_click(cx.listener(move |s, _, _, cx| {
-                            s.board_page(count - 1);
-                            cx.notify()
-                        })),
-                )
-                .child(bold(
-                    format!("{} / {}", self.workspace.index + 1, count),
-                    13.,
-                    DIM,
-                ))
-                .child(
-                    button("next-board")
-                        .size(px(32.))
-                        .child(glyph("\u{e76c}"))
-                        .on_click(cx.listener(|s, _, _, cx| {
-                            s.board_page(1);
-                            cx.notify()
-                        })),
-                )
-                .child(
-                    button("rename")
-                        .gap(px(9.))
-                        .px(px(10.))
-                        .h(px(32.))
-                        .child(
-                            bold(board.name.clone(), 16., TEXT)
-                                .max_w(px(155.))
-                                .truncate(),
-                        )
-                        .child(glyph("\u{e70f}"))
-                        .on_click(cx.listener(|s, _, _, cx| {
-                            s.workspace.edit = Some(Edit::Title);
-                            s.query.clear();
-                            cx.notify()
-                        })),
-                )
-                .child(div().flex_1())
-                .when(
-                    self.workspace
-                        .undo
-                        .as_ref()
-                        .is_some_and(|(i, _)| *i == self.workspace.index),
-                    |d| {
-                        d.child(
-                            button("undo-board")
-                                .px(px(9.))
-                                .gap(px(6.))
-                                .h(px(32.))
-                                .child(glyph("\u{e7a7}"))
-                                .child(label(self.tr("Undo"), 12., TEXT))
-                                .on_click(cx.listener(|s, _, _, cx| {
-                                    if let Some((i, b)) = s.workspace.undo.take()
-                                        && i == s.workspace.index
-                                    {
-                                        s.prefs.boards[i] = b;
-                                        s.save();
-                                        cx.notify()
+            header =
+                header
+                    .child(
+                        button("previous-board")
+                            .size(px(32.))
+                            .child(glyph("\u{e76b}"))
+                            .on_click(cx.listener(move |s, _, _, cx| {
+                                s.board_page(count - 1);
+                                cx.notify()
+                            })),
+                    )
+                    .child(bold(
+                        format!("{} / {}", self.workspace.index + 1, count),
+                        13.,
+                        DIM,
+                    ))
+                    .child(
+                        button("next-board")
+                            .size(px(32.))
+                            .child(glyph("\u{e76c}"))
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                s.board_page(1);
+                                cx.notify()
+                            })),
+                    )
+                    .child(
+                        button("rename")
+                            .gap(px(9.))
+                            .px(px(10.))
+                            .h(px(32.))
+                            .child(
+                                bold(board.name.clone(), 16., TEXT)
+                                    .max_w(px(155.))
+                                    .truncate(),
+                            )
+                            .child(glyph("\u{e70f}"))
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                s.workspace.edit = Some(Edit::Title);
+                                s.query.clear();
+                                cx.notify()
+                            })),
+                    )
+                    .child(div().flex_1())
+                    .when(
+                        self.workspace
+                            .undo
+                            .as_ref()
+                            .is_some_and(|(i, _)| *i == self.workspace.index),
+                        |d| {
+                            d.child(
+                                button("undo-board")
+                                    .px(px(9.))
+                                    .gap(px(6.))
+                                    .h(px(32.))
+                                    .child(glyph("\u{e7a7}"))
+                                    .child(label(self.tr("Undo"), 12., TEXT))
+                                    .on_click(cx.listener(|s, _, _, cx| {
+                                        if let Some((i, b)) = s.workspace.undo.take()
+                                            && i == s.workspace.index
+                                        {
+                                            s.prefs.boards[i] = b;
+                                            s.save();
+                                            cx.notify()
+                                        }
+                                    })),
+                            )
+                        },
+                    )
+                    .when(
+                        self.tools.planner.undo.is_some()
+                            && board.cells.iter().any(|k| {
+                                matches!(
+                                    k.as_str(),
+                                    "Habits" | "Daily three" | "Workday" | "Bills & renewals"
+                                )
+                            }),
+                        |h| {
+                            h.child(
+                                button("undo-planner")
+                                    .size(px(32.))
+                                    .bg(rgb(LINE))
+                                    .child(glyph("\u{e7a7}").text_color(rgb(0x77edcd)))
+                                    .on_click(cx.listener(|bar, _, _, cx| bar.undo_planner(cx))),
+                            )
+                        },
+                    )
+                    .child(
+                        button("planner-preset")
+                            .h(px(32.))
+                            .gap(px(5.))
+                            .px(px(9.))
+                            .bg(rgb(tint))
+                            .child(glyph("\u{e787}").text_color(rgb(a)))
+                            .when(width > 1120., |r| r.child(bold(self.tr("Planner"), 12., a)))
+                            .on_click(cx.listener(|bar, _, _, cx| {
+                                bar.open_preset(boards::planner_board(), cx)
+                            })),
+                    )
+                    .child(
+                        button("pulse-preset")
+                            .h(px(32.))
+                            .gap(px(6.))
+                            .px(px(9.))
+                            .bg(rgb(tint))
+                            .child(glyph("\u{e9d9}").text_color(rgb(a)))
+                            .when(width > 1120., |b| b.child(bold(self.tr("Pulse"), 12., a)))
+                            .on_click(cx.listener(|bar, _, _, cx| {
+                                bar.open_preset(boards::system_board(), cx)
+                            })),
+                    )
+                    .child(
+                        button("export-board")
+                            .h(px(32.))
+                            .gap(px(5.))
+                            .px(px(9.))
+                            .bg(rgb(CARD))
+                            .child(glyph("\u{e898}"))
+                            .when(width > 1120., |d| {
+                                d.child(label(self.tr("Export"), 12., TEXT))
+                            })
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                let copy = s.prefs.boards[s.workspace.index].clone();
+                                cx.spawn(async move |this, cx| {
+                                    let ok = cx
+                                        .background_executor()
+                                        .spawn(async move {
+                                            crate::board_file::export(copy)
+                                                .is_some_and(|dir| crate::integrations::open(&dir))
+                                        })
+                                        .await;
+                                    if !ok {
+                                        let _ = this.update(cx, |s, cx| {
+                                            s.note(s.tr("Could not export board").into());
+                                            cx.notify()
+                                        });
                                     }
+                                })
+                                .detach()
+                            })),
+                    )
+                    .child(
+                        button("board-columns")
+                            .h(px(32.))
+                            .px(px(11.))
+                            .gap(px(6.))
+                            .bg(rgb(CARD))
+                            .child(glyph("\u{e8a9}"))
+                            .child(bold(format!("{}×", board.columns), 13., TEXT))
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                s.change_board(|b| b.columns = if b.columns == 2 { 3 } else { 2 });
+                                cx.notify()
+                            })),
+                    )
+                    .when(board.cells.len() < boards::MAX_WIDGETS, |d| {
+                        d.child(
+                            button("add-widget")
+                                .px(px(11.))
+                                .gap(px(7.))
+                                .h(px(32.))
+                                .bg(rgb(a))
+                                .child(glyph("\u{e710}").text_color(rgb(BG)))
+                                .child(bold(self.tr("Add widget"), 13., BG))
+                                .on_click(cx.listener(|s, _, _, cx| {
+                                    s.tools.pulse.reset();
+                                    s.workspace.insert = None;
+                                    s.workspace.picker =
+                                        Some(s.prefs.boards[s.workspace.index].cells.len());
+                                    s.workspace.confirm = false;
+                                    cx.notify()
                                 })),
                         )
-                    },
-                )
-                .child(
-                    button("pulse-preset")
-                        .h(px(32.))
-                        .gap(px(6.))
-                        .px(px(9.))
-                        .bg(rgb(tint))
-                        .child(glyph("\u{e9d9}").text_color(rgb(a)))
-                        .when(width > 1120., |b| {
-                            b.child(bold(self.tr("System Pulse"), 12., a))
-                        })
-                        .on_click(cx.listener(|bar, _, _, cx| bar.system_board(cx))),
-                )
-                .child(
-                    button("export-board")
-                        .h(px(32.))
-                        .gap(px(5.))
-                        .px(px(9.))
-                        .bg(rgb(CARD))
-                        .child(glyph("\u{e898}"))
-                        .when(width > 1120., |d| {
-                            d.child(label(self.tr("Export"), 12., TEXT))
-                        })
-                        .on_click(cx.listener(|s, _, _, cx| {
-                            let copy = s.prefs.boards[s.workspace.index].clone();
-                            cx.spawn(async move |this, cx| {
-                                let ok = cx
-                                    .background_executor()
-                                    .spawn(async move {
-                                        crate::board_file::export(copy)
-                                            .is_some_and(|dir| crate::integrations::open(&dir))
-                                    })
-                                    .await;
-                                if !ok {
-                                    let _ = this.update(cx, |s, cx| {
-                                        s.note(s.tr("Could not export board").into());
-                                        cx.notify()
-                                    });
-                                }
-                            })
-                            .detach()
-                        })),
-                )
-                .child(
-                    button("board-columns")
-                        .h(px(32.))
-                        .px(px(11.))
-                        .gap(px(6.))
-                        .bg(rgb(CARD))
-                        .child(glyph("\u{e8a9}"))
-                        .child(bold(format!("{}×", board.columns), 13., TEXT))
-                        .on_click(cx.listener(|s, _, _, cx| {
-                            s.change_board(|b| b.columns = if b.columns == 2 { 3 } else { 2 });
-                            cx.notify()
-                        })),
-                )
-                .when(board.cells.len() < boards::MAX_WIDGETS, |d| {
-                    d.child(
-                        button("add-widget")
-                            .px(px(11.))
-                            .gap(px(7.))
-                            .h(px(32.))
-                            .bg(rgb(a))
-                            .child(glyph("\u{e710}").text_color(rgb(BG)))
-                            .child(bold(self.tr("Add widget"), 13., BG))
-                            .on_click(cx.listener(|s, _, _, cx| {
-                                s.tools.pulse.reset();
-                                s.workspace.insert = None;
-                                s.workspace.picker =
-                                    Some(s.prefs.boards[s.workspace.index].cells.len());
-                                s.workspace.confirm = false;
-                                cx.notify()
-                            })),
-                    )
-                })
-                .when(count < 12, |h| {
-                    h.child(
-                        button("add-board")
-                            .bg(rgb(tint))
-                            .px(px(12.))
-                            .h(px(32.))
-                            .child(bold(self.tr("New board"), 13., a))
-                            .on_click(cx.listener(|s, _, _, cx| {
-                                s.tools.pulse.reset();
-                                s.prefs.boards.push(boards::Board::new(
-                                    &format!("{} {}", s.tr("Board"), s.prefs.boards.len() + 1),
-                                    ["Time", "Calendar", "Tasks", "Focus", "Layout", "Media"],
-                                ));
-                                s.workspace.index = s.prefs.boards.len() - 1;
-                                s.workspace.confirm = false;
-                                s.save();
-                                cx.notify()
-                            })),
-                    )
-                })
-                .when(count > 1, |h| {
-                    h.child(
-                        button("delete-board")
-                            .px(px(11.))
-                            .h(px(32.))
-                            .child(if self.workspace.confirm {
-                                bold(self.tr("Confirm delete"), 12., 0xff9999)
-                            } else {
-                                glyph("\u{e74d}")
-                            })
-                            .on_click(cx.listener(|s, _, _, cx| {
-                                if s.workspace.confirm {
-                                    s.workspace.undo = None;
+                    })
+                    .when(count < 12, |h| {
+                        h.child(
+                            button("add-board")
+                                .bg(rgb(tint))
+                                .px(px(12.))
+                                .h(px(32.))
+                                .child(bold(self.tr("New board"), 13., a))
+                                .on_click(cx.listener(|s, _, _, cx| {
                                     s.tools.pulse.reset();
-                                    s.prefs.boards.remove(s.workspace.index);
-                                    s.workspace.index = 0;
-                                    s.save()
-                                }
-                                s.workspace.confirm = !s.workspace.confirm;
-                                cx.notify()
-                            })),
-                    )
-                });
+                                    s.prefs.boards.push(boards::Board::new(
+                                        &format!("{} {}", s.tr("Board"), s.prefs.boards.len() + 1),
+                                        ["Time", "Calendar", "Tasks", "Focus", "Layout", "Media"],
+                                    ));
+                                    s.workspace.index = s.prefs.boards.len() - 1;
+                                    s.workspace.confirm = false;
+                                    s.save();
+                                    cx.notify()
+                                })),
+                        )
+                    })
+                    .when(count > 1, |h| {
+                        h.child(
+                            button("delete-board")
+                                .px(px(11.))
+                                .h(px(32.))
+                                .child(if self.workspace.confirm {
+                                    bold(self.tr("Confirm delete"), 12., 0xff9999)
+                                } else {
+                                    glyph("\u{e74d}")
+                                })
+                                .on_click(cx.listener(|s, _, _, cx| {
+                                    if s.workspace.confirm {
+                                        s.workspace.undo = None;
+                                        s.tools.pulse.reset();
+                                        s.prefs.boards.remove(s.workspace.index);
+                                        s.workspace.index = 0;
+                                        s.save()
+                                    }
+                                    s.workspace.confirm = !s.workspace.confirm;
+                                    cx.notify()
+                                })),
+                        )
+                    });
         }
         let columns = board.columns.min(if width < 720. {
             1

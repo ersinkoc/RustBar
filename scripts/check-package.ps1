@@ -15,6 +15,7 @@ try {
     try {
         $required=@('install.ps1','rustbar.exe','README.md','ROADMAP.md','docs/PERFORMANCE.md','scripts/report.py','docs/benchmarks/motion/motion.csv','scripts/roadmap.ps1','examples/catalog.json','examples/themes.json','examples/publisher.hex','sdk/Cargo.lock','sdk/Cargo.toml','sdk/src/lib.rs','sdk/starter/src/lib.rs','sdk/starter/Cargo.toml','sdk/pulse.wasm','sdk/build.ps1')
         $catalog=(Get-Content examples/catalog.json -Raw|ConvertFrom-Json).payload|ConvertFrom-Json
+        $required += @('docs/PLANNER-TIMING.md','scripts/planner-timing.py','docs/benchmarks/planner-0.3.35/runs.json.gz','docs/screenshots/planner.png','docs/screenshots/bill-editor.png')
         $required += @('docs/PULSE-TIMING.md','scripts/pulse-timing.py','docs/benchmarks/pulse-0.3.34/runs.json.gz','docs/screenshots/pulse.png')
         $required += @('docs/SCREEN-TIME-TIMING.md','scripts/screen-time-timing.py','docs/benchmarks/screen-time-0.3.33/runs.json.gz','docs/screenshots/screen-time.png','docs/screenshots/time-week.png','docs/screenshots/time-privacy.png')
         $required += @('docs/WORK-SETS-TIMING.md','scripts/work-sets-timing.py','docs/benchmarks/work-sets-0.3.32/runs.json.gz','docs/screenshots/work-sets.png')

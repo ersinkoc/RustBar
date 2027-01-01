@@ -239,6 +239,8 @@ impl Activity {
 }
 #[derive(Default)]
 pub struct Island {
+    pub artwork_ready: usize,
+    pub artwork_pending: bool,
     pub previews_ready: usize,
     pub preview_pending: bool,
     pub quotas: bool,

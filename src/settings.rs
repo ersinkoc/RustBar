@@ -34,6 +34,7 @@ pub struct Settings {
     pub before_design: Option<crate::designs::Backup>,
     pub boards: Vec<crate::boards::Board>,
     pub tasks: Vec<String>,
+    pub planner: crate::planner::Planner,
     pub work_sets: Vec<crate::work_sets::Set>,
     pub layout: Vec<crate::desktop::Seat>,
     pub spotlight: Option<String>,
@@ -92,6 +93,7 @@ impl Default for Settings {
             language: 0,
             boards: crate::boards::defaults(),
             tasks: vec![],
+            planner: Default::default(),
             work_sets: vec![],
             layout: vec![],
             spotlight: None,
@@ -357,6 +359,7 @@ impl Settings {
                     && p.to_ascii_lowercase().ends_with(".exe")
                     && !crate::packaged::hosted(p))
         });
+        s.planner.normalize(crate::planner::clock().0);
         s.pins.truncate(6);
         crate::work_sets::normalize(&mut s.work_sets);
         s

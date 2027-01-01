@@ -120,7 +120,7 @@ On displays with at least 850 logical pixels of dock space, RustBar uses three r
 
 On displays with enough vertical space, the floating dock reserves a 424 logical pixel surface for the Island so the first expansion can reuse the same window. In floating mode, Windows clips the area outside the Island and the gaps between the three dock sections. Clicks in those gaps reach the desktop or window behind RustBar. The panel and controls keep their own colors. The English PNG previews and animated WebP preserve the transparent areas, so a viewer's background can show through.
 
-RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. The initial 0.3.7 run had 17 intervals longer than 12.5 ms in 12 seconds. See the [0.3.34 timing investigation](docs/PULSE-TIMING.md) for newer results. These measurements track callbacks, not GPU presentation.
+RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. The initial 0.3.7 run had 17 intervals longer than 12.5 ms in 12 seconds. See the [0.3.35 timing investigation](docs/PLANNER-TIMING.md) for newer results. These measurements track callbacks, not GPU presentation.
 
 The compact view and expanded deck share a window surface. Only the visible panel and dock receive clicks. Drag the grip to resize. Power and download progress use segmented meters, with an independent animation for charging. Turn off **Motion** to keep the readouts without the moving highlights. See the [0.3.4 timing comparison](docs/ISLAND.md).
 
@@ -501,11 +501,24 @@ Choose **Plugins → Store → Details** to see a widget before installing it. T
 
 ## Boards
 
+### Daily Planner
+
+![Daily Planner with fictional habits, priorities, shift progress and renewals](docs/screenshots/planner.png)
+
+Open **Boards → Planner** to create the two-column board or reopen a matching layout. On smaller windows choose the calendar icon. Each widget is also available individually under **Add widget**. The widgets share local records across boards.
+
+- **Habits** supports up to 12 habits. Select the name to edit it. Check or uncheck any of the past seven days including today. A streak through yesterday remains active until today ends.
+- **Daily three** keeps three priorities per local date. Use the arrows to revisit the previous 29 days and select the date to return to today. Select a row to edit it or the circle to toggle completion. Changing a task resets its checkmark.
+- **Workday** shows local wall-clock progress. Use the pencil to set start and end times and active weekdays. Overnight shifts belong to the day they start.
+- **Bills & renewals** lists unpaid, overdue and upcoming entries through 30 days from today. **View all** includes future and paid items. Select a row to [edit its date, optional amount and frequency](docs/screenshots/bill-editor.png). The checkmark marks a one-time bill paid or advances one monthly or yearly occurrence. A short month uses its last valid day and retains the original renewal day for later months.
+
+Use Tab or Shift+Tab to change fields, Enter to save and Escape to cancel. The mint undo arrow restores the last planner change in this session. The planner stores up to 100 bills and renewals. It does not initiate payments or connect to financial accounts. Amounts are display text. Records are saved in plain text in the local settings and may be present in recovery copies. Exported board layouts omit these records. Removing a widget does not delete its data.
+
 ### System Pulse
 
 ![Four system widgets with synthetic data and a documentation-only IP address](docs/screenshots/pulse.png)
 
-Open **Boards → System Pulse** to create the two-column preset or reopen a matching layout. On narrower windows use the chart icon. You can also add any of these four built-in widgets separately. Layout exports contain widget identifiers and sizes. They never include readings or permission to contact a service.
+Open **Boards → Pulse** to create the two-column preset or reopen a matching layout. On narrower windows use the chart icon. You can also add any of these four built-in widgets separately. Layout exports contain widget identifiers and sizes. They never include readings or permission to contact a service.
 
 - **CPU cores** shows load per logical processor using Windows performance counters. The grid pages through groups of 32. Each cell represents a percentage over a short sampling window.
 - **Top memory** groups readable working sets by executable name and ranks the first four groups. Shared pages may appear several times. Numbers can differ from private memory in Task Manager.
@@ -527,7 +540,7 @@ Select Boards in the dashboard or launch with `--boards`. Studio and Monitor are
 - Choose two or three columns. Narrow panels automatically use fewer columns. Click the width indicator on a card to cycle its span. Cards wrap in reading order.
 - Choose **Add widget** to append a card, or select free space in a row to insert one there. Use × to remove a card and **Undo** to reverse the latest layout edit.
 - Drag a card by its heading onto another card to exchange their positions and widths. Drag a pinned executable over a different pin to swap their dock order.
-- Use the three dots to choose from fourteen built-in widgets or local data plugins. The [plugin guide](PLUGINS.md) includes the JSON protocol and a live system drive example.
+- Use the three dots to choose from eighteen built-in widgets or local data plugins. The [plugin guide](PLUGINS.md) includes the JSON protocol and a live system drive example.
 - The Tasks widget stores a shared checklist. Choose Add task, type a title and press Enter. Clicking a task removes it.
 - Layout saves one shared snapshot of visible, non-minimized desktop windows. Restore matches open windows by executable path and occurrence, then scales their rectangles to the available work areas. Multiple windows of the same app may change order. Missing apps are skipped. Restore affects real windows across displays.
 - A recent activity update takes over the status area for eight seconds. After that the dock prioritizes the focus timer, active playback, the pinned data plugin and CPU usage in that order.

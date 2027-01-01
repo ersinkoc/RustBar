@@ -1,11 +1,11 @@
 # RustBar roadmap
 
-This checklist tracks the Windows 11 desktop experience in the shared working tree. The baseline is **0.3.34**. See [release automation](docs/RELEASING.md) and the [English screenshots](README.md). Publication of a catalog does not establish that the matching application build has shipped.
+This checklist tracks the Windows 11 desktop experience in the shared working tree. The baseline is **0.3.35**. See [release automation](docs/RELEASING.md) and the [English screenshots](README.md). Publication of a catalog does not establish that the matching application build has shipped.
 
 ## Progress
 
 <!-- progress:start -->
-**154 completed · 27 open · 181 tracked**
+**155 completed · 26 open · 181 tracked**
 
 | Area | Done | Next | Verify | Blocked | Later | Research | Open |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -23,16 +23,16 @@ This checklist tracks the Windows 11 desktop experience in the shared working tr
 | [AI and developer widgets](#ai-and-developer-widgets) | 5 | 0 | 0 | 0 | 0 | 0 | 0 |
 | [Bar customization](#bar-customization) | 6 | 0 | 0 | 0 | 0 | 0 | 0 |
 | [Desktop shortcuts and devices](#desktop-shortcuts-and-devices) | 6 | 0 | 0 | 0 | 0 | 0 | 0 |
-| [Daily widget catalog](#daily-widget-catalog) | 4 | 0 | 0 | 0 | 6 | 0 | 6 |
+| [Daily widget catalog](#daily-widget-catalog) | 5 | 0 | 0 | 0 | 5 | 0 | 5 |
 | [Interactive website](#interactive-website) | 0 | 0 | 0 | 0 | 4 | 0 | 4 |
-| **Total** | 154 | 1 | 5 | 9 | 11 | 1 | 27 |
+| **Total** | 155 | 1 | 5 | 9 | 10 | 1 | 26 |
 <!-- progress:end -->
 
 The table counts individual outcomes. A hardware check and a new installer each count once, so the totals measure scope rather than hours or release readiness. The proposed order below carries no deadline or version commitment.
 
 ## What to do next
 
-Continue [product expansion](#product-expansion) with WGT-03 and verify LCH-02 in isolated browser profiles. Continue the existing verification queue independently.
+Continue [product expansion](#product-expansion) with WGT-04 and verify LCH-02 in isolated browser profiles. Continue the existing verification queue independently.
 
 1. **Trace the remaining Windows stalls.** Repeat the clock and scheduler tests on a different Windows host. Capture a severe interval with the concurrent [wake measurements](docs/WAKE.md) and compare the standard queue against the optional event path under controlled background load.
 2. **Verify shell compatibility.** Repeat WIN-11 on a second Windows build and at the minimum supported version.
@@ -62,7 +62,7 @@ Continue [product expansion](#product-expansion) with WGT-03 and verify LCH-02 i
 - [x] **VIS-10** Reuse the native Island surface during expansion, batch decorative paths and verify the click-through area at five DPI scales. See the [before/after trace](docs/ISLAND.md) and `desktop::island_region`.
 - [x] **VIS-11** Preserve transparent gaps in Island screenshots and recordings. The [English animation](docs/screenshots/island-motion.webp) passed pixel checks on 192 frames. The native region and PNG probes cover the exterior and dock gaps.
 - [x] **VIS-12** Separate worker wake delay, foreground dispatch and draw time. Move display enumeration to the background, reuse tray counts and share Island textures. The [60 Hz control](docs/TIMING.md) completed 1,440 scheduled draws with no misses.
-- [ ] **VIS-13** @Next Verify every frame at 120 Hz. [Audited all nine prior delays and nine unseen markers](docs/PULSE-TIMING.md). The paired adaptive runs recorded 10 late callbacks on 0.3.33 and eight on 0.3.34. The new marked run missed nine IDs. The 19.138 ms peak followed the first wide Island request. Repeat under matched CPU load and on a second Windows host.
+- [ ] **VIS-13** @Next Verify every frame at 120 Hz. [Audited all eight previous delays and nine missing markers](docs/PLANNER-TIMING.md). Both wide Island transitions passed the first 12 intervals. Across the new adaptive passes 26 callbacks were late versus 24 on the paired baseline. 24 were already over budget at first wake. Nine markers were unseen. Repeat under matched CPU load and on a second Windows host.
 - [x] **VIS-40** Retain a compositor tick arriving before the UI waits. Test stale wakes, queued fallback and 2,048 concurrent ownership races. Compare both clock paths and preserve the original threshold.
 - [x] **VIS-41** Replayed all 35 late intervals and all 11 unobserved IDs from the 0.3.21 shipping comparison. Recorded return, wake, post, dequeue, paint and adjacent desktop timing.
 - [x] **VIS-38** Correlated a 120 Hz native pass with Windows thread scheduling, measured post completion and replaced the benchmark's shared trace lock. Replayed all 40 missing IDs from the final 0.3.20 comparisons against paint and adjacent desktop samples.
@@ -277,7 +277,7 @@ Work in the order below. Versions are planning targets. See [Barkeep](https://us
 
 - [x] **WGT-01** Added opt-in [Screen Time](README.md#screen-time) with hourly and weekly charts, per-app filters, pause, exclusions, confirmed clear and 7/30/90-day retention. Verified local persistence, idle and sleep gaps, week boundaries, deletion and exclusion rules using isolated data.
 - [x] **WGT-02** Added [System Pulse](README.md#system-pulse) with four built-in widgets, a reusable board preset, optional HTTPS timing and a masked IP lookup. Verified all 32 logical CPU readings, the top four working-set groups, layout exchange, response parsing and cancellation state.
-- [ ] **WGT-03** @Later Publish habit streaks, daily top three tasks, workday progress and bills and renewals due in 30 days.
+- [x] **WGT-03** Added [Daily Planner](README.md#daily-planner) with seven-day habit check-ins, daily priorities, overnight work schedules, and a 30-day bills and renewals view. Tested streaks, date changes, short months, leap years, payment state and layout privacy.
 - [ ] **WGT-04** @Later Add world clocks, shared working hours across time zones and year progress.
 - [ ] **WGT-05** @Later Add unit conversion, a word counter and Keep Awake with a visible expiry.
 - [x] **WGT-06** Added passive camera and microphone status and a two-step clear action on Shelf. See `privacy_indicators_follow_independent_inputs` and `reject_stale_clear_without_touching_windows`.

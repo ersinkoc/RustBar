@@ -22,6 +22,7 @@ mod meeting;
 mod motion;
 mod overview;
 mod pacing;
+mod planner;
 mod pocket;
 mod prism;
 mod proof;
@@ -1855,6 +1856,25 @@ impl Render for Bar {
             if self.tools.tucked || (i >= visible && i < 12) || i >= 12 + slots {
                 tile.borrow_mut().clear()
             }
+        }
+        // A wide Live opening also registers native previews. Keep the controls
+        // interactive immediately and spread the three scene uploads across frames.
+        let island = &mut self.tools.island;
+        if self.expanded || !island.wide || island.page != Some(crate::dynamics::Activity::Live) {
+            island.artwork_ready = 0;
+        } else if enabled && island.artwork_ready < 3 && !island.artwork_pending {
+            island.artwork_pending = true;
+            let bar = cx.weak_entity();
+            window.on_next_frame(move |_, cx| {
+                let _ = bar.update(cx, |bar, cx| {
+                    let island = &mut bar.tools.island;
+                    island.artwork_pending = false;
+                    if island.wide && island.page == Some(crate::dynamics::Activity::Live) {
+                        island.artwork_ready = (island.artwork_ready + 1).min(3);
+                        cx.notify()
+                    }
+                });
+            });
         }
         let visible_windows = if self.expanded && self.tab == 13 {
             self.overview_indices()

@@ -30,6 +30,7 @@ mod overflow;
 mod packaged;
 #[cfg(feature = "visual-tests")]
 mod perf;
+mod planner;
 mod plugins;
 mod publisher;
 mod pull;
@@ -777,6 +778,17 @@ impl Bar {
                             s.tools.quota.rows[1] = None;
                             s.tools.quota.enabled[1] = false;
                             s.tools.quota.failed[2] = true;
+                        }
+                        cx.notify()
+                    });
+                }
+                if std::env::args().any(|a| a == "--sample-planner") {
+                    let _ = this.update_in(cx, |bar, _, cx| {
+                        bar.prefs.boards = vec![boards::planner_board()];
+                        bar.workspace.index = 0;
+                        (bar.prefs.planner, bar.tools.planner) = planner::sample();
+                        if std::env::args().any(|a| a == "--sample-bill") {
+                            bar.planner_edit(planner::Item::Bill(Some(2)), cx)
                         }
                         cx.notify()
                     });
@@ -2138,6 +2150,9 @@ impl Bar {
         }
     }
     fn close_quick(&mut self) {
+        self.tools.planner.draft = None;
+        self.tools.planner.all = false;
+        self.tools.planner.offset = 0;
         self.tools.pulse.reset();
         self.tools.screen_time.confirm = false;
         self.tools.screen_time.privacy = false;

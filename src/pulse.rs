@@ -209,8 +209,7 @@ fn address(s: &str) -> Option<IpAddr> {
 }
 
 impl Bar {
-    pub fn system_board(&mut self, cx: &mut Context<Self>) {
-        let template = crate::boards::system_board();
+    pub fn open_preset(&mut self, template: crate::boards::Board, cx: &mut Context<Self>) {
         let index = self
             .prefs
             .boards

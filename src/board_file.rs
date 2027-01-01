@@ -113,6 +113,18 @@ pub fn destination(name: &str, existing: &[Board]) -> String {
 mod tests {
     use super::*;
     #[test]
+    fn planner_layout_excludes_personal_records() {
+        let template = crate::boards::planner_board();
+        let data = encode(template.clone()).unwrap();
+        let board = decode(&data).unwrap();
+        assert_eq!(board.cells, template.cells);
+        let object: serde_json::Value = serde_json::from_slice(&data).unwrap();
+        assert_eq!(object.as_object().unwrap().len(), 5);
+        for key in ["habits", "tasks", "bills", "planner"] {
+            assert!(object.get(key).is_none())
+        }
+    }
+    #[test]
     fn system_board_has_only_layout_data() {
         let board = crate::boards::system_board();
         let data = encode(board.clone()).unwrap();

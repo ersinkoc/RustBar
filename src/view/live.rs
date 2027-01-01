@@ -687,7 +687,7 @@ impl Bar {
             .find(|s| !s.ended)
             .or_else(|| self.tools.agents.first());
         let mut cards = row().gap(px(9.)).items_stretch().flex_1().min_h_0();
-        for (page, key, code, color) in [
+        for (slot, (page, key, code, color)) in [
             (Activity::Downloads, "Downloads", "\u{e896}", SKY),
             (
                 Activity::Power,
@@ -696,7 +696,10 @@ impl Bar {
                 power_color(power.battery, power.charging),
             ),
             (Activity::Agents, "Agents", "\u{e756}", LILAC),
-        ] {
+        ]
+        .into_iter()
+        .enumerate()
+        {
             let mut tile = button(("live-card", page as usize))
                 .flex_col()
                 .items_start()
@@ -718,7 +721,12 @@ impl Bar {
                     r.border_color(rgb(color))
                         .bg(gradient(super::motion::blend(BG, color, 0.28), BG))
                 })
-                .child(self.landscape_tile(page as usize, color))
+                .when(
+                    !self.prefs.motion
+                        || !self.tools.island.wide
+                        || slot < self.tools.island.artwork_ready,
+                    |d| d.child(self.landscape_tile(page as usize, color)),
+                )
                 .child(
                     row()
                         .w_full()
