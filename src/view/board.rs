@@ -44,6 +44,7 @@ fn bars(values: &[u8], accent: u32) -> Div {
 }
 impl Bar {
     pub(super) fn change_board(&mut self, edit: impl FnOnce(&mut boards::Board)) {
+        self.tools.pulse.reset();
         let i = self.workspace.index;
         let board = &mut self.prefs.boards[i];
         self.workspace.undo = Some((i, board.clone()));
@@ -51,6 +52,7 @@ impl Bar {
         self.save()
     }
     fn board_page(&mut self, step: usize) {
+        self.tools.pulse.reset();
         self.workspace.index = (self.workspace.index + step) % self.prefs.boards.len();
         self.workspace.edit = None;
         self.workspace.confirm = false;
@@ -113,6 +115,10 @@ impl Bar {
         let (a, b, tint) = self.colors();
         let body = col().flex_1().min_h_0().justify_between();
         match key {
+            "CPU cores" => self.core_card(body, i, cx),
+            "Top memory" => self.memory_card(body),
+            "Latency" => self.latency_card(body, i, cx),
+            "Public IP" => self.ip_card(i, cx),
             "Time" => body
                 .relative()
                 .overflow_hidden()
@@ -801,6 +807,18 @@ impl Bar {
                     },
                 )
                 .child(
+                    button("pulse-preset")
+                        .h(px(32.))
+                        .gap(px(6.))
+                        .px(px(9.))
+                        .bg(rgb(tint))
+                        .child(glyph("\u{e9d9}").text_color(rgb(a)))
+                        .when(width > 1120., |b| {
+                            b.child(bold(self.tr("System Pulse"), 12., a))
+                        })
+                        .on_click(cx.listener(|bar, _, _, cx| bar.system_board(cx))),
+                )
+                .child(
                     button("export-board")
                         .h(px(32.))
                         .gap(px(5.))
@@ -853,6 +871,7 @@ impl Bar {
                             .child(glyph("\u{e710}").text_color(rgb(BG)))
                             .child(bold(self.tr("Add widget"), 13., BG))
                             .on_click(cx.listener(|s, _, _, cx| {
+                                s.tools.pulse.reset();
                                 s.workspace.insert = None;
                                 s.workspace.picker =
                                     Some(s.prefs.boards[s.workspace.index].cells.len());
@@ -869,6 +888,7 @@ impl Bar {
                             .h(px(32.))
                             .child(bold(self.tr("New board"), 13., a))
                             .on_click(cx.listener(|s, _, _, cx| {
+                                s.tools.pulse.reset();
                                 s.prefs.boards.push(boards::Board::new(
                                     &format!("{} {}", s.tr("Board"), s.prefs.boards.len() + 1),
                                     ["Time", "Calendar", "Tasks", "Focus", "Layout", "Media"],
@@ -893,6 +913,7 @@ impl Bar {
                             .on_click(cx.listener(|s, _, _, cx| {
                                 if s.workspace.confirm {
                                     s.workspace.undo = None;
+                                    s.tools.pulse.reset();
                                     s.prefs.boards.remove(s.workspace.index);
                                     s.workspace.index = 0;
                                     s.save()
@@ -1017,6 +1038,7 @@ impl Bar {
                                         s.workspace.edit = None;
                                         s.query.clear();
                                         s.workspace.insert = None;
+                                        s.tools.pulse.reset();
                                         s.workspace.picker = Some(i);
                                         cx.notify()
                                     })),

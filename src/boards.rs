@@ -1,8 +1,20 @@
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, io::Read, path::PathBuf};
-pub const BUILTINS: [&str; 10] = [
-    "Time", "Focus", "System", "Windows", "Media", "Memory", "Tasks", "Calendar", "Layout",
+pub const BUILTINS: [&str; 14] = [
+    "Time",
+    "Focus",
+    "System",
+    "Windows",
+    "Media",
+    "Memory",
+    "Tasks",
+    "Calendar",
+    "Layout",
     "Uptime",
+    "CPU cores",
+    "Top memory",
+    "Latency",
+    "Public IP",
 ];
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -70,6 +82,16 @@ impl Board {
             widths: vec![1; 6],
             columns: 3,
         }
+    }
+}
+pub fn system_board() -> Board {
+    Board {
+        name: "System Pulse".into(),
+        cells: ["CPU cores", "Top memory", "Latency", "Public IP"]
+            .map(String::from)
+            .to_vec(),
+        widths: vec![1; 4],
+        columns: 2,
     }
 }
 pub fn defaults() -> Vec<Board> {

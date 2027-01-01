@@ -30,3 +30,5 @@ In 0.3.15 one pending clock message can run before a foreground task batch. The 
 0.3.32 allows an event while the single window is rendering. After the input check, an already offered event can be claimed before entering the kernel wait. Rendering alone does not grant a second period of waiting grace. The queue fallback and exactly-once claim are preserved.
 
 0.3.33 requests the Windows [Playback task](https://learn.microsoft.com/en-us/windows/win32/procthread/multimedia-class-scheduler-service) for the compositor wait worker during sustained high refresh. This is a scheduling hint only. The worker does not access audio devices. Slow waits and thread shutdown release the registration. The clock source and UI policy remain unchanged.
+
+0.3.34 also requests the Playback profile on the application UI thread during sustained rapid dock animation. The motion guard releases it when rendering slows or stops. This is separate from the worker registration counted in the timing probe.

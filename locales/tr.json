@@ -859,5 +859,21 @@
   "Confirm deletion": "Silmeyi onayla",
   "Clear history": "Geçmişi sil",
   "App exclusions": "Hariç tutulan uygulamalar",
-  "Excluding an app erases its history and prevents new entries. Apps with the same name share one rule.": "Bir uygulamayı hariç tutmak geçmişini siler ve yeni kayıtları engeller. Aynı adlı uygulamalar aynı kuralı kullanır."
+  "Excluding an app erases its history and prevents new entries. Apps with the same name share one rule.": "Bir uygulamayı hariç tutmak geçmişini siler ve yeni kayıtları engeller. Aynı adlı uygulamalar aynı kuralı kullanır.",
+  "System Pulse": "Sistem Nabzı",
+  "Top memory": "Bellek liderleri",
+  "CPU cores": "İşlemci çekirdekleri",
+  "Latency": "Gecikme",
+  "Public IP": "Genel IP",
+  "Reading counters": "Sayaçlar okunuyor",
+  "Average": "Ortalama",
+  "logical CPUs": "mantıksal işlemci",
+  "Load per logical CPU (%)": "İşlemci başına yük (%)",
+  "Working set by app · shared pages may repeat": "Çalışma kümesi · paylaşılan sayfalar tekrarlanabilir",
+  "Run 12 checks": "12 ölçüm yap",
+  "failed": "başarısız",
+  "Not requested": "Sorgulanmadı",
+  "Look up IP": "IP sorgula",
+  "Reveal": "Göster",
+  "Stop": "Durdur"
 }

@@ -25,6 +25,7 @@ mod pacing;
 mod pocket;
 mod prism;
 mod proof;
+mod pulse;
 mod quick_center;
 mod quota_panel;
 mod remove;
@@ -1815,15 +1816,21 @@ impl Render for Bar {
 
         // Prioritize interactive rendering only while frames arrive in a burst.
         // Leave externally configured priorities alone and release at rest.
-        let continuous =
-            self.tools.last_draw.replace(now).is_some_and(|last| {
-                now.duration_since(last) < std::time::Duration::from_millis(32)
-            });
+        let interval = self
+            .tools
+            .last_draw
+            .replace(now)
+            .map(|t| now.saturating_duration_since(t));
+        let continuous = interval.is_some_and(|d| d < std::time::Duration::from_millis(32));
         let active = enabled && (moving || (continuous && !self.expanded));
         if active {
             self.tools
                 .motion_priority
-                .get_or_insert_with(crate::workbench::MotionPriority::acquire);
+                .get_or_insert_with(crate::workbench::MotionPriority::acquire)
+                .observe(
+                    !self.expanded
+                        && interval.is_some_and(|d| (1000..12000).contains(&d.as_micros())),
+                );
         } else {
             self.tools.motion_priority = None;
         }

@@ -113,6 +113,15 @@ pub fn destination(name: &str, existing: &[Board]) -> String {
 mod tests {
     use super::*;
     #[test]
+    fn system_board_has_only_layout_data() {
+        let board = crate::boards::system_board();
+        let data = encode(board.clone()).unwrap();
+        let copy = decode(&data).unwrap();
+        assert_eq!(copy.cells, board.cells);
+        assert_eq!(copy.rows(2).len(), 2);
+        assert!(!String::from_utf8(data).unwrap().contains("https://"));
+    }
+    #[test]
     fn layout_round_trip_and_collision() {
         let mut b = Board::new(
             "Studio",

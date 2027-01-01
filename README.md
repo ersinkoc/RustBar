@@ -120,7 +120,7 @@ On displays with at least 850 logical pixels of dock space, RustBar uses three r
 
 On displays with enough vertical space, the floating dock reserves a 424 logical pixel surface for the Island so the first expansion can reuse the same window. In floating mode, Windows clips the area outside the Island and the gaps between the three dock sections. Clicks in those gaps reach the desktop or window behind RustBar. The panel and controls keep their own colors. The English PNG previews and animated WebP preserve the transparent areas, so a viewer's background can show through.
 
-RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. The initial 0.3.7 run had 17 intervals longer than 12.5 ms in 12 seconds. See the [0.3.33 timing investigation](docs/SCREEN-TIME-TIMING.md) for newer results. These measurements track callbacks, not GPU presentation.
+RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. The initial 0.3.7 run had 17 intervals longer than 12.5 ms in 12 seconds. See the [0.3.34 timing investigation](docs/PULSE-TIMING.md) for newer results. These measurements track callbacks, not GPU presentation.
 
 The compact view and expanded deck share a window surface. Only the visible panel and dock receive clicks. Drag the grip to resize. Power and download progress use segmented meters, with an independent animation for charging. Turn off **Motion** to keep the readouts without the moving highlights. See the [0.3.4 timing comparison](docs/ISLAND.md).
 
@@ -501,6 +501,19 @@ Choose **Plugins → Store → Details** to see a widget before installing it. T
 
 ## Boards
 
+### System Pulse
+
+![Four system widgets with synthetic data and a documentation-only IP address](docs/screenshots/pulse.png)
+
+Open **Boards → System Pulse** to create the two-column preset or reopen a matching layout. On narrower windows use the chart icon. You can also add any of these four built-in widgets separately. Layout exports contain widget identifiers and sizes. They never include readings or permission to contact a service.
+
+- **CPU cores** shows load per logical processor using Windows performance counters. The grid pages through groups of 32. Each cell represents a percentage over a short sampling window.
+- **Top memory** groups readable working sets by executable name and ranks the first four groups. Shared pages may appear several times. Numbers can differ from private memory in Task Manager.
+- **Latency** starts only when you choose **Run 12 checks**. It measures HTTPS time to first byte at www.gstatic.com/generate_204, including connection setup. Each request has a six-second timeout and the next starts at least three seconds later. The average excludes failed requests. **Stop** cancels future checks and discards the pending result.
+- **Public IP** sends one HTTPS request to [ipify](https://www.ipify.org/) when you choose **Look up IP**. Select **Reveal** to show the address. It starts masked and is discarded on refresh after 30 seconds or when leaving the board. **Clear** discards it immediately.
+
+The network widgets are idle until activated. Each service can see the public address of your connection. The widgets keep results in memory only. They do not send application names, memory data or CPU readings.
+
 ![Import preview with a renamed copy and one unavailable widget](docs/screenshots/import.png)
 
 Choose **Export** on the current board to save a new `.rustbar-board` file under `%LOCALAPPDATA%\RustBar\Boards` and open the export folder. Drop one of these files on **Boards** to review widget placement, missing references and the proposed name. **Import copy** adds a new board. Cancel or press Escape to leave the layout unchanged.
@@ -514,7 +527,7 @@ Select Boards in the dashboard or launch with `--boards`. Studio and Monitor are
 - Choose two or three columns. Narrow panels automatically use fewer columns. Click the width indicator on a card to cycle its span. Cards wrap in reading order.
 - Choose **Add widget** to append a card, or select free space in a row to insert one there. Use × to remove a card and **Undo** to reverse the latest layout edit.
 - Drag a card by its heading onto another card to exchange their positions and widths. Drag a pinned executable over a different pin to swap their dock order.
-- Use the three dots to choose from ten built-in widgets or local data plugins. The [plugin guide](PLUGINS.md) includes the JSON protocol and a live system drive example.
+- Use the three dots to choose from fourteen built-in widgets or local data plugins. The [plugin guide](PLUGINS.md) includes the JSON protocol and a live system drive example.
 - The Tasks widget stores a shared checklist. Choose Add task, type a title and press Enter. Clicking a task removes it.
 - Layout saves one shared snapshot of visible, non-minimized desktop windows. Restore matches open windows by executable path and occurrence, then scales their rectangles to the available work areas. Multiple windows of the same app may change order. Missing apps are skipped. Restore affects real windows across displays.
 - A recent activity update takes over the status area for eight seconds. After that the dock prioritizes the focus timer, active playback, the pinned data plugin and CPU usage in that order.

@@ -14,6 +14,7 @@ use std::{
 
 #[derive(Default)]
 pub struct Tools {
+    pub pulse: crate::pulse::Pulse,
     pub screen_time: crate::screen_time::Tracker,
     pub sets: crate::work_sets::Library,
     pub quick: crate::quick::Panel,
@@ -1255,9 +1256,14 @@ pub fn landscape(path: Option<&Path>, scene: usize) -> Option<Arc<RenderImage>> 
     }
 }
 
-// Keep motion in the normal process priority class. A multimedia task can
-// run out of its scheduling budget during sustained UI bursts.
-pub struct MotionPriority(bool, bool);
+// Keep the normal process priority class. Only register the UI thread after
+// a high-refresh burst and release the registration with the motion guard.
+pub struct MotionPriority {
+    priority: bool,
+    hint: bool,
+    streak: u8,
+    playback: Option<windows::Win32::Foundation::HANDLE>,
+}
 fn motion_hint(enable: bool) -> bool {
     use windows_sys::Win32::System::Threading::*;
     unsafe {
@@ -1296,11 +1302,42 @@ impl MotionPriority {
         use windows_sys::Win32::System::Threading::*;
         unsafe {
             let thread = GetCurrentThread();
-            Self(
-                GetThreadPriority(thread) == THREAD_PRIORITY_NORMAL
+            Self {
+                priority: GetThreadPriority(thread) == THREAD_PRIORITY_NORMAL
                     && SetThreadPriority(thread, THREAD_PRIORITY_HIGHEST) != 0,
-                motion_hint(true),
-            )
+                hint: motion_hint(true),
+                streak: 0,
+                playback: None,
+            }
+        }
+    }
+}
+impl MotionPriority {
+    pub fn observe(&mut self, fast: bool) {
+        let previous = self.streak;
+        self.streak = if fast {
+            (previous + 1).min(12)
+        } else {
+            previous.saturating_sub(2)
+        };
+        if self.streak == 12 && previous < 12 && self.playback.is_none() && self.priority {
+            let mut index = 0;
+            self.playback = unsafe {
+                windows::Win32::System::Threading::AvSetMmThreadCharacteristicsW(
+                    windows::core::w!("Playback"),
+                    &mut index,
+                )
+                .ok()
+            };
+        } else if self.streak == 0 {
+            self.release()
+        }
+    }
+    fn release(&mut self) {
+        if let Some(h) = self.playback.take() {
+            unsafe {
+                let _ = windows::Win32::System::Threading::AvRevertMmThreadCharacteristics(h);
+            }
         }
     }
 }
@@ -1309,10 +1346,11 @@ impl Drop for MotionPriority {
         use windows_sys::Win32::System::Threading::*;
         unsafe {
             let thread = GetCurrentThread();
-            if self.1 {
+            self.release();
+            if self.hint {
                 motion_hint(false);
             }
-            if self.0 && GetThreadPriority(thread) == THREAD_PRIORITY_HIGHEST {
+            if self.priority && GetThreadPriority(thread) == THREAD_PRIORITY_HIGHEST {
                 SetThreadPriority(thread, THREAD_PRIORITY_NORMAL);
             }
         }

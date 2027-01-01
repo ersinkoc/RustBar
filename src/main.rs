@@ -33,6 +33,7 @@ mod perf;
 mod plugins;
 mod publisher;
 mod pull;
+mod pulse;
 mod quick;
 mod quota;
 mod recent;
@@ -424,6 +425,7 @@ impl Bar {
                         bar.poll_calendar(cx);
                         bar.quick_action(quick::Action::Read, cx);
                         bar.poll_accessories(cx);
+                        bar.poll_pulse(cx);
                         if !cfg!(feature = "visual-tests")
                             || !std::env::args().any(|a| a == "--visual-test")
                         {
@@ -776,6 +778,14 @@ impl Bar {
                             s.tools.quota.enabled[1] = false;
                             s.tools.quota.failed[2] = true;
                         }
+                        cx.notify()
+                    });
+                }
+                if std::env::args().any(|a| a == "--sample-pulse") {
+                    let _ = this.update_in(cx, |bar, _, cx| {
+                        bar.prefs.boards = vec![boards::system_board()];
+                        bar.workspace.index = 0;
+                        bar.tools.pulse = pulse::sample();
                         cx.notify()
                     });
                 }
@@ -2128,6 +2138,7 @@ impl Bar {
         }
     }
     fn close_quick(&mut self) {
+        self.tools.pulse.reset();
         self.tools.screen_time.confirm = false;
         self.tools.screen_time.privacy = false;
         self.tools.sets.leave();

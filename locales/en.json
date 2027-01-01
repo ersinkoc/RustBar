@@ -859,5 +859,21 @@
   "Confirm deletion": "Confirm deletion",
   "Clear history": "Clear history",
   "App exclusions": "App exclusions",
-  "Excluding an app erases its history and prevents new entries. Apps with the same name share one rule.": "Excluding an app erases its history and prevents new entries. Apps with the same name share one rule."
+  "Excluding an app erases its history and prevents new entries. Apps with the same name share one rule.": "Excluding an app erases its history and prevents new entries. Apps with the same name share one rule.",
+  "System Pulse": "System Pulse",
+  "Top memory": "Top memory",
+  "CPU cores": "CPU cores",
+  "Latency": "Latency",
+  "Public IP": "Public IP",
+  "Reading counters": "Reading counters",
+  "Average": "Average",
+  "logical CPUs": "logical CPUs",
+  "Load per logical CPU (%)": "Load per logical CPU (%)",
+  "Working set by app · shared pages may repeat": "Working set by app · shared pages may repeat",
+  "Run 12 checks": "Run 12 checks",
+  "failed": "failed",
+  "Not requested": "Not requested",
+  "Look up IP": "Look up IP",
+  "Reveal": "Reveal",
+  "Stop": "Stop"
 }
