@@ -125,6 +125,9 @@ impl Bar {
         let (a, b, tint) = self.colors();
         let body = col().flex_1().min_h_0().justify_between();
         match key {
+            "Exchange rates" => self.market_card(i, false, cx),
+            "Crypto watchlist" => self.market_card(i, true, cx),
+            "Market hours" => self.sessions(),
             "Water" => self.reminder_card(i, 0, cx),
             "Breaks" => self.reminder_card(i, 1, cx),
             "Quiet hours" => self.quiet_card(i, cx),
@@ -858,6 +861,18 @@ impl Bar {
                         },
                     )
                     .child(
+                        button("market-preset")
+                            .h(px(32.))
+                            .gap(px(5.))
+                            .px(px(8.))
+                            .bg(rgb(tint))
+                            .child(glyph("\u{e9d9}").text_color(rgb(a)))
+                            .when(width > 1120., |r| r.child(bold(self.tr("Markets"), 12., a)))
+                            .on_click(cx.listener(|bar, _, _, cx| {
+                                bar.open_preset(boards::markets_board(), cx)
+                            })),
+                    )
+                    .child(
                         button("reminder-preset")
                             .h(px(32.))
                             .gap(px(5.))
@@ -890,7 +905,7 @@ impl Bar {
                             .px(px(9.))
                             .bg(rgb(tint))
                             .child(glyph("\u{e774}").text_color(rgb(a)))
-                            .when(width > 1120., |r| r.child(bold(self.tr("World"), 12., a)))
+                            .when(width > 1300., |r| r.child(bold(self.tr("World"), 12., a)))
                             .on_click(cx.listener(|bar, _, _, cx| {
                                 bar.open_preset(boards::world_board(), cx)
                             })),
@@ -914,7 +929,7 @@ impl Bar {
                             .px(px(9.))
                             .bg(rgb(tint))
                             .child(glyph("\u{e9d9}").text_color(rgb(a)))
-                            .when(width > 1120., |b| b.child(bold(self.tr("Pulse"), 12., a)))
+                            .when(width > 1300., |b| b.child(bold(self.tr("Pulse"), 12., a)))
                             .on_click(cx.listener(|bar, _, _, cx| {
                                 bar.open_preset(boards::system_board(), cx)
                             })),

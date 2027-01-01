@@ -21,6 +21,7 @@ mod groups;
 mod i18n;
 mod launcher;
 mod library;
+mod markets;
 mod media;
 mod meeting;
 mod meter;
@@ -785,6 +786,15 @@ impl Bar {
                             s.tools.quota.enabled[1] = false;
                             s.tools.quota.failed[2] = true;
                         }
+                        cx.notify()
+                    });
+                }
+                if std::env::args().any(|a| a == "--sample-markets") {
+                    let _ = this.update_in(cx, |bar, _, cx| {
+                        bar.prefs.boards = vec![boards::markets_board()];
+                        bar.workspace.index = 0;
+                        bar.prefs.watch = Default::default();
+                        bar.tools.markets = markets::sample();
                         cx.notify()
                     });
                 }

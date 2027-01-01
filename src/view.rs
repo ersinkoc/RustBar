@@ -18,6 +18,7 @@ mod island;
 mod launch;
 mod library;
 mod live;
+mod markets;
 mod meeting;
 mod motion;
 mod overview;

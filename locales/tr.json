@@ -981,5 +981,19 @@
   "Reset timer": "Sıfırla",
   "Quiet now": "Şimdi sessiz",
   "Active hours": "Etkin saatler",
-  "No quiet hours": "Sessiz saat yok"
+  "No quiet hours": "Sessiz saat yok",
+  "Markets": "Piyasalar",
+  "Exchange rates": "Döviz kurları",
+  "Crypto watchlist": "Kripto takip listesi",
+  "Market hours": "Piyasa saatleri",
+  "Weekend": "Hafta sonu",
+  "Holiday": "Tatil",
+  "In session": "Seans içinde",
+  "Lunch break": "Öğle arası",
+  "Closed": "Kapalı",
+  "Regular hours": "Normal saatler",
+  "Exchange local time": "Borsa yerel saati",
+  "Sample": "Örnek",
+  "Select symbol": "Sembol seç",
+  "Refresh to load": "Yenileyerek yükle"
 }

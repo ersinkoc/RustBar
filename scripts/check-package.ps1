@@ -15,6 +15,7 @@ try {
     try {
         $required=@('install.ps1','rustbar.exe','README.md','ROADMAP.md','docs/PERFORMANCE.md','scripts/report.py','docs/benchmarks/motion/motion.csv','scripts/roadmap.ps1','examples/catalog.json','examples/themes.json','examples/publisher.hex','sdk/Cargo.lock','sdk/Cargo.toml','sdk/src/lib.rs','sdk/starter/src/lib.rs','sdk/starter/Cargo.toml','sdk/pulse.wasm','sdk/build.ps1')
         $catalog=(Get-Content examples/catalog.json -Raw|ConvertFrom-Json).payload|ConvertFrom-Json
+        $required += @('docs/MARKETS-TIMING.md','scripts/markets-timing.py','docs/benchmarks/markets-0.3.39/runs.json.gz','docs/screenshots/markets.png')
         $required += @('docs/REMINDERS-TIMING.md','scripts/reminders-timing.py','docs/benchmarks/reminders-0.3.38/runs.json.gz','docs/screenshots/reminders.png')
         $required += @('docs/UTILITIES-TIMING.md','scripts/utilities-timing.py','docs/benchmarks/utilities-0.3.37/runs.json.gz','docs/screenshots/utilities.png','docs/screenshots/awake.png')
         $required += @('docs/WORLD-TIMING.md','scripts/world-timing.py','docs/benchmarks/world-0.3.36/runs.json.gz','docs/screenshots/world.png','docs/screenshots/zones.png')

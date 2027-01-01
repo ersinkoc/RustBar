@@ -120,7 +120,7 @@ On displays with at least 850 logical pixels of dock space, RustBar uses three r
 
 On displays with enough vertical space, the floating dock reserves a 424 logical pixel surface for the Island so the first expansion can reuse the same window. In floating mode, Windows clips the area outside the Island and the gaps between the three dock sections. Clicks in those gaps reach the desktop or window behind RustBar. The panel and controls keep their own colors. The English PNG previews and animated WebP preserve the transparent areas, so a viewer's background can show through.
 
-RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. The initial 0.3.7 run had 17 intervals longer than 12.5 ms in 12 seconds. See the [0.3.38 timing investigation](docs/REMINDERS-TIMING.md) for newer results. These measurements track callbacks, not GPU presentation.
+RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. The initial 0.3.7 run had 17 intervals longer than 12.5 ms in 12 seconds. See the [0.3.39 timing investigation](docs/MARKETS-TIMING.md) for newer results. These measurements track callbacks, not GPU presentation.
 
 The compact view and expanded deck share a window surface. Only the visible panel and dock receive clicks. Drag the grip to resize. Power and download progress use segmented meters, with an independent animation for charging. Turn off **Motion** to keep the readouts without the moving highlights. See the [0.3.4 timing comparison](docs/ISLAND.md).
 
@@ -501,6 +501,25 @@ Choose **Plugins → Store → Details** to see a widget before installing it. T
 
 ## Boards
 
+### Markets
+
+Open **Boards → Markets**. Click a symbol to cycle through eight choices per
+list. Choose the base currency separately. Each card has its own **Refresh**
+button. Watchlists are saved locally and shared across boards. Changing a
+symbol clears that card's previous quotes.
+
+![Markets board showing illustrative prices and local exchange schedules](docs/screenshots/markets.png)
+
+- **Exchange rates** shows three [Frankfurter](https://frankfurter.dev/) reference rates per unit of the selected base. Each row includes the provider date.
+- **Crypto watchlist** shows three USD last trades from [Coinbase Exchange](https://docs.cdp.coinbase.com/api-reference/exchange-api/rest-api/products/get-product-ticker) with UTC month, day and time.
+- **Market hours** uses the system clock and exchange time zones. The white mark shows the current half hour. Colored segments show scheduled core sessions. The panel accounts for weekends, daylight saving time, [NYSE holidays and early closes](https://www.nyse.com/markets/hours-calendars), the [Tokyo lunch break](https://www.jpx.co.jp/english/equities/trading/domestic/01.html) and [JPX holidays](https://www.jpx.co.jp/english/corporate/about-jpx/calendar/index.html). Holiday exceptions cover 2027. Other years show regular weekday hours only. The schedule cannot detect trading halts.
+
+Refresh sends only the selected currency codes or coin pairs to the
+corresponding provider, which also sees your network address. No account
+is required. Prices remain in memory. A failed request shows **Unavailable**.
+Crypto snapshots older than 15 minutes and reference dates older than four
+days are marked **Stale**. The screenshot uses sample values.
+
 ### Reminders
 
 Open **Boards → Reminders** or add Water, Breaks and Quiet hours individually.
@@ -583,7 +602,7 @@ Select Boards in the dashboard or launch with `--boards`. Studio and Monitor are
 - Choose two or three columns. Narrow panels automatically use fewer columns. Click the width indicator on a card to cycle its span. Cards wrap in reading order.
 - Choose **Add widget** to append a card, or select free space in a row to insert one there. Use × to remove a card and **Undo** to reverse the latest layout edit.
 - Drag a card by its heading onto another card to exchange their positions and widths. Drag a pinned executable over a different pin to swap their dock order.
-- Use the three dots to choose from 27 built-in widgets or local data plugins. The [plugin guide](PLUGINS.md) includes the JSON protocol and a live system drive example.
+- Use the three dots to choose from 30 built-in widgets or local data plugins. The [plugin guide](PLUGINS.md) includes the JSON protocol and a live system drive example.
 - The Tasks widget stores a shared checklist. Choose Add task, type a title and press Enter. Clicking a task removes it.
 - Layout saves one shared snapshot of visible, non-minimized desktop windows. Restore matches open windows by executable path and occurrence, then scales their rectangles to the available work areas. Multiple windows of the same app may change order. Missing apps are skipped. Restore affects real windows across displays.
 - A recent activity update takes over the status area for eight seconds. After that the dock prioritizes the focus timer, active playback, the pinned data plugin and CPU usage in that order.

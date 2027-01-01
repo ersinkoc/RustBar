@@ -981,5 +981,19 @@
   "Reset timer": "Reset timer",
   "Quiet now": "Quiet now",
   "Active hours": "Active hours",
-  "No quiet hours": "No quiet hours"
+  "No quiet hours": "No quiet hours",
+  "Markets": "Markets",
+  "Exchange rates": "Exchange rates",
+  "Crypto watchlist": "Crypto watchlist",
+  "Market hours": "Market hours",
+  "Weekend": "Weekend",
+  "Holiday": "Holiday",
+  "In session": "In session",
+  "Lunch break": "Lunch break",
+  "Closed": "Closed",
+  "Regular hours": "Regular hours",
+  "Exchange local time": "Exchange local time",
+  "Sample": "Sample",
+  "Select symbol": "Select symbol",
+  "Refresh to load": "Refresh to load"
 }

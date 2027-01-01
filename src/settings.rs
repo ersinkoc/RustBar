@@ -35,6 +35,7 @@ pub struct Settings {
     pub boards: Vec<crate::boards::Board>,
     pub tasks: Vec<String>,
     pub zones: Vec<String>,
+    pub watch: crate::markets::Watch,
     pub reminders: crate::reminders::Schedule,
     pub planner: crate::planner::Planner,
     pub work_sets: Vec<crate::work_sets::Set>,
@@ -96,6 +97,7 @@ impl Default for Settings {
             boards: crate::boards::defaults(),
             tasks: vec![],
             zones: crate::world::defaults(),
+            watch: Default::default(),
             reminders: Default::default(),
             planner: Default::default(),
             work_sets: vec![],
@@ -364,6 +366,7 @@ impl Settings {
                     && !crate::packaged::hosted(p))
         });
         crate::world::normalize(&mut s.zones);
+        s.watch.normalize();
         s.reminders.normalize();
         s.planner.normalize(crate::planner::clock().0);
         s.pins.truncate(6);
