@@ -14,6 +14,7 @@ try {
     $files = @('install.ps1','ROADMAP.md','scripts/roadmap.ps1','rustbar.exe','README.md','PLUGINS.md','TRAY.md','client/registration.rs','examples/handoff.rs','examples/handoff.exe','examples/direct_client.rs','examples/direct_client.exe','examples/system-drive.ps1','examples/load-meter.wat','examples/catalog.json','examples/publisher.hex','examples/headroom.wat','examples/peak-load.wat','examples/services/github-status.json','examples/services/rust.json')
     $files += @('examples/themes.json','sdk/Cargo.toml','sdk/Cargo.lock','sdk/src/lib.rs','sdk/starter/Cargo.toml','sdk/starter/src/lib.rs','sdk/README.md','sdk/build.ps1','sdk/new.ps1','sdk/pulse.wasm')
     $files += @('docs/PERFORMANCE.md','scripts/report.py')
+    $files += @('docs/UTILITIES-TIMING.md','scripts/utilities-timing.py','docs/benchmarks/utilities-0.3.37/runs.json.gz','docs/screenshots/utilities.png','docs/screenshots/awake.png')
     $files += @('docs/WORLD-TIMING.md','scripts/world-timing.py','docs/benchmarks/world-0.3.36/runs.json.gz','docs/screenshots/world.png','docs/screenshots/zones.png')
     $files += @('docs/PLANNER-TIMING.md','scripts/planner-timing.py','docs/benchmarks/planner-0.3.35/runs.json.gz','docs/screenshots/planner.png','docs/screenshots/bill-editor.png')
     $files += @('docs/PULSE-TIMING.md','scripts/pulse-timing.py','docs/benchmarks/pulse-0.3.34/runs.json.gz','docs/screenshots/pulse.png')

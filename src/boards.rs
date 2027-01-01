@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, io::Read, path::PathBuf};
-pub const BUILTINS: [&str; 21] = [
+pub const BUILTINS: [&str; 24] = [
     "Time",
     "Focus",
     "System",
@@ -22,6 +22,9 @@ pub const BUILTINS: [&str; 21] = [
     "World clocks",
     "Shared hours",
     "Year progress",
+    "Unit converter",
+    "Word counter",
+    "Keep Awake",
 ];
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -89,6 +92,16 @@ impl Board {
             widths: vec![1; 6],
             columns: 3,
         }
+    }
+}
+pub fn tools_board() -> Board {
+    Board {
+        name: "Utilities".into(),
+        cells: ["Unit converter", "Word counter", "Keep Awake"]
+            .map(String::from)
+            .to_vec(),
+        widths: vec![1, 1, 2],
+        columns: 2,
     }
 }
 pub fn world_board() -> Board {

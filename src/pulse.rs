@@ -210,6 +210,7 @@ fn address(s: &str) -> Option<IpAddr> {
 
 impl Bar {
     pub fn open_preset(&mut self, template: crate::boards::Board, cx: &mut Context<Self>) {
+        self.tools.utilities.leave();
         let index = self
             .prefs
             .boards

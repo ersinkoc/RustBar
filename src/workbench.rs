@@ -14,6 +14,7 @@ use std::{
 
 #[derive(Default)]
 pub struct Tools {
+    pub utilities: crate::utilities::Utilities,
     pub world: crate::world::World,
     pub planner: crate::planner::Session,
     pub pulse: crate::pulse::Pulse,

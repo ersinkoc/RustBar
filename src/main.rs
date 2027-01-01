@@ -52,6 +52,7 @@ mod themes;
 mod tray_catalog;
 mod update;
 mod usage;
+mod utilities;
 mod view;
 mod work_sets;
 mod workbench;
@@ -428,6 +429,7 @@ impl Bar {
                         bar.quick_action(quick::Action::Read, cx);
                         bar.poll_accessories(cx);
                         bar.poll_pulse(cx);
+                        bar.tools.utilities.expire();
                         bar.world_tick(cx);
                         if !cfg!(feature = "visual-tests")
                             || !std::env::args().any(|a| a == "--visual-test")
@@ -781,6 +783,15 @@ impl Bar {
                             s.tools.quota.enabled[1] = false;
                             s.tools.quota.failed[2] = true;
                         }
+                        cx.notify()
+                    });
+                }
+                if std::env::args().any(|a| a == "--sample-utilities") {
+                    let _ = this.update_in(cx, |bar, _, cx| {
+                        bar.prefs.boards = vec![boards::tools_board()];
+                        bar.workspace.index = 0;
+                        bar.tools.utilities =
+                            utilities::sample(std::env::args().any(|a| a == "--sample-awake"));
                         cx.notify()
                     });
                 }
@@ -1858,6 +1869,10 @@ impl Bar {
             cx.notify();
             return;
         }
+        if self.tab == 4 && self.expanded && self.tools.utilities.edit.is_some() {
+            self.utility_key(key, cx);
+            return;
+        }
         if self.tab == 4
             && self.expanded
             && !key.modifiers.control
@@ -2171,6 +2186,7 @@ impl Bar {
         }
     }
     fn close_quick(&mut self) {
+        self.tools.utilities.leave();
         self.tools.world.close();
         self.tools.planner.draft = None;
         self.tools.planner.all = false;

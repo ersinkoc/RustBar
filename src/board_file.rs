@@ -113,6 +113,18 @@ pub fn destination(name: &str, existing: &[Board]) -> String {
 mod tests {
     use super::*;
     #[test]
+    fn utility_layout_omits_text_and_power_state() {
+        let board = crate::boards::tools_board();
+        let bytes = encode(board.clone()).unwrap();
+        let copy = decode(&bytes).unwrap();
+        assert_eq!(copy.cells, board.cells);
+        assert_eq!(copy.rows(2), vec![vec![(0, 1), (1, 1)], vec![(2, 2)]]);
+        let value: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        for key in ["text", "input", "minutes", "end", "screen"] {
+            assert!(value.get(key).is_none())
+        }
+    }
+    #[test]
     fn world_layout_keeps_location_preferences_local() {
         let board = crate::boards::world_board();
         let bytes = encode(board.clone()).unwrap();

@@ -44,6 +44,7 @@ fn bars(values: &[u8], accent: u32) -> Div {
 }
 impl Bar {
     pub(super) fn change_board(&mut self, edit: impl FnOnce(&mut boards::Board)) {
+        self.tools.utilities.leave();
         self.tools.pulse.reset();
         let i = self.workspace.index;
         let board = &mut self.prefs.boards[i];
@@ -52,6 +53,7 @@ impl Bar {
         self.save()
     }
     fn board_page(&mut self, step: usize) {
+        self.tools.utilities.leave();
         self.tools.pulse.reset();
         self.workspace.index = (self.workspace.index + step) % self.prefs.boards.len();
         self.workspace.edit = None;
@@ -123,6 +125,9 @@ impl Bar {
         let (a, b, tint) = self.colors();
         let body = col().flex_1().min_h_0().justify_between();
         match key {
+            "Unit converter" => self.converter(body, i, cx),
+            "Word counter" => self.counter_card(body, i, cx),
+            "Keep Awake" => self.awake_card(i, cx),
             "World clocks" => self.clocks(body, i, cx),
             "Shared hours" => self.overlap(body, i, cx),
             "Year progress" => self.year_card(),
@@ -730,6 +735,9 @@ impl Bar {
         if let Some(board) = &self.workspace.import {
             return self.board_review(board, cx);
         }
+        if let Some(edit) = self.tools.utilities.edit {
+            return self.utility_editor(edit, cx);
+        }
         if self.tools.world.picker {
             return self.zone_picker(cx);
         }
@@ -847,6 +855,18 @@ impl Bar {
                         },
                     )
                     .child(
+                        button("tools-preset")
+                            .h(px(32.))
+                            .gap(px(5.))
+                            .px(px(9.))
+                            .bg(rgb(tint))
+                            .child(glyph("\u{e90f}").text_color(rgb(a)))
+                            .when(width > 1120., |r| r.child(bold(self.tr("Tools"), 12., a)))
+                            .on_click(cx.listener(|bar, _, _, cx| {
+                                bar.open_preset(boards::tools_board(), cx)
+                            })),
+                    )
+                    .child(
                         button("world-preset")
                             .h(px(32.))
                             .gap(px(5.))
@@ -932,6 +952,7 @@ impl Bar {
                                 .child(glyph("\u{e710}").text_color(rgb(BG)))
                                 .child(bold(self.tr("Add widget"), 13., BG))
                                 .on_click(cx.listener(|s, _, _, cx| {
+                                    s.tools.utilities.leave();
                                     s.tools.pulse.reset();
                                     s.workspace.insert = None;
                                     s.workspace.picker =
@@ -949,6 +970,7 @@ impl Bar {
                                 .h(px(32.))
                                 .child(bold(self.tr("New board"), 13., a))
                                 .on_click(cx.listener(|s, _, _, cx| {
+                                    s.tools.utilities.leave();
                                     s.tools.pulse.reset();
                                     s.prefs.boards.push(boards::Board::new(
                                         &format!("{} {}", s.tr("Board"), s.prefs.boards.len() + 1),
@@ -974,6 +996,7 @@ impl Bar {
                                 .on_click(cx.listener(|s, _, _, cx| {
                                     if s.workspace.confirm {
                                         s.workspace.undo = None;
+                                        s.tools.utilities.leave();
                                         s.tools.pulse.reset();
                                         s.prefs.boards.remove(s.workspace.index);
                                         s.workspace.index = 0;
@@ -1099,6 +1122,7 @@ impl Bar {
                                         s.workspace.edit = None;
                                         s.query.clear();
                                         s.workspace.insert = None;
+                                        s.tools.utilities.leave();
                                         s.tools.pulse.reset();
                                         s.workspace.picker = Some(i);
                                         cx.notify()

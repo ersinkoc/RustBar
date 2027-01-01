@@ -1,6 +1,6 @@
 [package]
 name = "rustbar"
-version = "0.3.36"
+version = "0.3.37"
 edition = "2024"
 
 [dependencies]
@@ -25,6 +25,7 @@ time = { version = "0.3.55", features = ["parsing"] }
 ical = { version = "0.11.0", default-features = false, features = ["ical"] }
 jiff = "1.1.1"
 url = "2.5.9"
+unicode-segmentation = "1.14.0"
 
 [profile.dev]
 debug = 0

@@ -40,6 +40,7 @@ mod themes;
 mod turntable;
 mod updates;
 mod usage_panel;
+mod utilities;
 mod versions;
 mod work_sets;
 mod world;
@@ -396,6 +397,8 @@ impl Bar {
         } else {
             None
         };
+        let awake = grip && self.tools.utilities.left() > 0;
+        let reserve = reserve + if awake { 84. } else { 0. };
         let reserve = reserve + if meeting.is_some() { 96. } else { 0. };
         let recent = grip && !self.tools.recent.files.is_empty() && width >= 970.;
         let reserve = reserve + if grip { 32. } else { 0. } + if recent { 56. } else { 0. };
@@ -706,6 +709,7 @@ impl Bar {
                 )
                 .when(grip, |r| r.child(self.pull_grip()))
                 .when(recent, |r| r.child(self.recent_chip(cx)))
+                .when(awake, |r| r.child(self.awake_chip(cx)))
                 .when_some(meeting, |r, text| r.child(self.meeting_chip(text, cx)))
                 .when(update, |r| r.child(self.update_badge(cx)))
                 .when_some(quota, |r, (i, l)| r.child(self.quota_chip(i, l, cx)))
@@ -836,6 +840,7 @@ impl Bar {
             )
             .when(grip, |r| r.child(self.pull_grip()))
             .when(recent, |r| r.child(self.recent_chip(cx)))
+            .when(awake, |r| r.child(self.awake_chip(cx)))
             .when_some(meeting, |r, text| r.child(self.meeting_chip(text, cx)))
             .when(update, |r| r.child(self.update_badge(cx)))
             .when_some(feed, |r, data| {
