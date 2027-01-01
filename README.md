@@ -120,7 +120,7 @@ On displays with at least 850 logical pixels of dock space, RustBar uses three r
 
 On displays with enough vertical space, the floating dock reserves a 424 logical pixel surface for the Island so the first expansion can reuse the same window. In floating mode, Windows clips the area outside the Island and the gaps between the three dock sections. Clicks in those gaps reach the desktop or window behind RustBar. The panel and controls keep their own colors. The English PNG previews and animated WebP preserve the transparent areas, so a viewer's background can show through.
 
-RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. The initial 0.3.7 run had 17 intervals longer than 12.5 ms in 12 seconds. See the [0.3.39 timing investigation](docs/MARKETS-TIMING.md) for newer results. These measurements track callbacks, not GPU presentation.
+RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. The initial 0.3.7 run had 17 intervals longer than 12.5 ms in 12 seconds. See the [0.3.40 timing investigation](docs/COLLECTION-TIMING.md) for newer results. These measurements track callbacks, not GPU presentation.
 
 The compact view and expanded deck share a window surface. Only the visible panel and dock receive clicks. Drag the grip to resize. Power and download progress use segmented meters, with an independent animation for charging. Turn off **Motion** to keep the readouts without the moving highlights. See the [0.3.4 timing comparison](docs/ISLAND.md).
 
@@ -495,11 +495,26 @@ Open **Plugins → Store → Details → Publisher verification** on a signed wi
 
 ![The signed Load meter widget before permission review](docs/screenshots/store-details.png)
 
-Choose **Plugins → Store → Details** to see a widget before installing it. The nine bundled catalog entries include English board screenshots and notes for the exact signed content. Different builds and other publishers show a fallback when no matching preview is available. The source link opens the repository on its current main branch. Check the SHA-256 on the permission screen to identify the downloaded bytes.
+Choose **Plugins → Store → Details** to see a widget before installing it. The 20 bundled catalog entries include English board screenshots and notes for the exact signed content. Different builds and other publishers show a fallback when no matching preview is available. The source link opens the repository on its current main branch. Check the SHA-256 on the permission screen to identify the downloaded bytes.
 
 **Review permissions** is a separate step. Viewing a listing does not grant access or execute the downloaded widget.
 
 ## Boards
+
+### Daily collection
+
+Open **Plugins → Store** to browse the eleven new entries offline. Choose **Details**
+to review an English preview, data use, source and signature. **Open in RustBar**
+opens one of six boards or two existing panels. **Refresh** loads all 20 entries
+from the [official catalog](examples/catalog.json).
+
+![Daily collection in the offline store](docs/screenshots/collection.png)
+
+![Markets data disclosure and verified publisher](docs/screenshots/collection-details.png)
+
+The three [Rust SDK recipes](sdk/README.md#daily-collection-recipes) run in the
+WebAssembly sandbox after explicit approval. See the [collection guide](docs/DAILY-COLLECTION.md)
+for data flows, compatibility and offline behavior.
 
 ### Markets
 

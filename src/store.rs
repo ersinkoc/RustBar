@@ -405,6 +405,23 @@ impl crate::settings::Settings {
 mod tests {
     use super::*;
     #[test]
+    #[ignore = "Requires the published official catalog and public downloads"]
+    fn published_daily_collection() {
+        assert_eq!(repo(), publisher::OFFICIAL);
+        let embedded = publisher::verify(include_bytes!("../examples/catalog.json"), 0).unwrap();
+        let live = publisher::download(embedded.revision).unwrap();
+        assert_eq!(live.revision, embedded.revision);
+        assert_eq!(live.files, embedded.files);
+        for name in live.files.keys() {
+            let review = fetch(name, Some(&live)).unwrap_or_else(|e| panic!("{name}: {e}"));
+            let d = review.details.unwrap();
+            assert!(
+                d.image.is_some() && d.notes.is_some() && d.revision == Some(live.revision),
+                "{name}"
+            );
+        }
+    }
+    #[test]
     fn restrict_catalog_names() {
         for n in [
             "../bad.wasm",

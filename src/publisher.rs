@@ -432,6 +432,7 @@ mod tests {
     #[test]
     fn publisher_revocation_overrides_pins() {
         let official = CATALOG_PINS[0];
+        let current = verify(CATALOG, 0).unwrap().revision;
         let unknown = Pin {
             public: include_str!("../packaging/update-public.hex"),
             ..official
@@ -471,7 +472,7 @@ mod tests {
                 CATALOG,
                 OFFICIAL,
                 &[Pin {
-                    first: 2,
+                    first: current + 1,
                     ..official
                 }]
             )
@@ -483,11 +484,11 @@ mod tests {
                 OFFICIAL,
                 &[
                     Pin {
-                        last: 1,
+                        last: current,
                         ..official
                     },
                     Pin {
-                        first: 2,
+                        first: current + 1,
                         ..unknown
                     }
                 ]

@@ -1,11 +1,11 @@
 # RustBar roadmap
 
-This checklist tracks the Windows 11 desktop experience in the shared working tree. The baseline is **0.3.39**. See [release automation](docs/RELEASING.md) and the [English screenshots](README.md). Publication of a catalog does not establish that the matching application build has shipped.
+This checklist tracks the Windows 11 desktop experience in the shared working tree. The baseline is **0.3.40**. See [release automation](docs/RELEASING.md) and the [English screenshots](README.md). Publication of a catalog does not establish that the matching application build has shipped.
 
 ## Progress
 
 <!-- progress:start -->
-**159 completed · 22 open · 181 tracked**
+**160 completed · 21 open · 181 tracked**
 
 | Area | Done | Next | Verify | Blocked | Later | Research | Open |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -23,16 +23,16 @@ This checklist tracks the Windows 11 desktop experience in the shared working tr
 | [AI and developer widgets](#ai-and-developer-widgets) | 5 | 0 | 0 | 0 | 0 | 0 | 0 |
 | [Bar customization](#bar-customization) | 6 | 0 | 0 | 0 | 0 | 0 | 0 |
 | [Desktop shortcuts and devices](#desktop-shortcuts-and-devices) | 6 | 0 | 0 | 0 | 0 | 0 | 0 |
-| [Daily widget catalog](#daily-widget-catalog) | 9 | 0 | 0 | 0 | 1 | 0 | 1 |
+| [Daily widget catalog](#daily-widget-catalog) | 10 | 0 | 0 | 0 | 0 | 0 | 0 |
 | [Interactive website](#interactive-website) | 0 | 0 | 0 | 0 | 4 | 0 | 4 |
-| **Total** | 159 | 1 | 5 | 9 | 6 | 1 | 22 |
+| **Total** | 160 | 1 | 5 | 9 | 5 | 1 | 21 |
 <!-- progress:end -->
 
 The table counts individual outcomes. A hardware check and a new installer each count once, so the totals measure scope rather than hours or release readiness. The proposed order below carries no deadline or version commitment.
 
 ## What to do next
 
-Continue [product expansion](#product-expansion) with WGT-09 and verify LCH-02 in isolated browser profiles. Continue the existing verification queue independently.
+Verify LCH-02 in isolated browser profiles. Continue the existing verification queue independently.
 
 1. **Trace the remaining Windows stalls.** Repeat the clock and scheduler tests on a different Windows host. Capture a severe interval with the concurrent [wake measurements](docs/WAKE.md) and compare the standard queue against the optional event path under controlled background load.
 2. **Verify shell compatibility.** Repeat WIN-11 on a second Windows build and at the minimum supported version.
@@ -62,7 +62,7 @@ Continue [product expansion](#product-expansion) with WGT-09 and verify LCH-02 i
 - [x] **VIS-10** Reuse the native Island surface during expansion, batch decorative paths and verify the click-through area at five DPI scales. See the [before/after trace](docs/ISLAND.md) and `desktop::island_region`.
 - [x] **VIS-11** Preserve transparent gaps in Island screenshots and recordings. The [English animation](docs/screenshots/island-motion.webp) passed pixel checks on 192 frames. The native region and PNG probes cover the exterior and dock gaps.
 - [x] **VIS-12** Separate worker wake delay, foreground dispatch and draw time. Move display enumeration to the background, reuse tray counts and share Island textures. The [60 Hz control](docs/TIMING.md) completed 1,440 scheduled draws with no misses.
-- [ ] **VIS-13** @Next Verify every frame at 120 Hz. [Audited all 17 prior delays and 11 unseen IDs](docs/MARKETS-TIMING.md). The final build recorded 22 delays in 2,872 callbacks and 33 unseen markers versus 25 and 38 on the paired 0.3.38 control. Removed a timeout experiment that recovered no offers. Repeat under matched CPU load and on a second Windows host.
+- [ ] **VIS-13** @Next Verify every frame at 120 Hz. [Audited all 22 prior delays and 33 unseen markers](docs/COLLECTION-TIMING.md). The 0.3.40 native runs had 12 late callbacks in 2,878 and the marked run missed 15 IDs. The paired 0.3.39 control had 10 delays and 12 unseen IDs. Repeat under matched CPU load and on a second Windows host.
 - [x] **VIS-40** Retain a compositor tick arriving before the UI waits. Test stale wakes, queued fallback and 2,048 concurrent ownership races. Compare both clock paths and preserve the original threshold.
 - [x] **VIS-41** Replayed all 35 late intervals and all 11 unobserved IDs from the 0.3.21 shipping comparison. Recorded return, wake, post, dequeue, paint and adjacent desktop timing.
 - [x] **VIS-38** Correlated a 120 Hz native pass with Windows thread scheduling, measured post completion and replaced the benchmark's shared trace lock. Replayed all 40 missing IDs from the final 0.3.20 comparisons against paint and adjacent desktop samples.
@@ -283,7 +283,7 @@ Work in the order below. Versions are planning targets. See [Barkeep](https://us
 - [x] **WGT-06** Added passive camera and microphone status and a two-step clear action on Shelf. See `privacy_indicators_follow_independent_inputs` and `reject_stale_clear_without_touching_windows`.
 - [x] **WGT-07** Added [water and break reminders](README.md#reminders) with local quiet hours, focus and notification suppression, independent intervals and no backlog on resume.
 - [x] **WGT-08** Added [Markets](README.md#markets) with dated reference rates, crypto trade timestamps, editable watchlists and local exchange schedules including 2027 calendar exceptions.
-- [ ] **WGT-09** @Later Publish the collection via the official catalog with SDK examples, data disclosures and offline previews.
+- [x] **WGT-09** Published the [Daily collection](docs/DAILY-COLLECTION.md) in signed catalog revision 2 with eight native destinations, three runnable SDK recipes, data disclosures and offline previews.
 - [x] **WGT-10** Linked the [staged update indicator](docs/screenshots/update-badge.png) to Updates in both dock layouts. Render with `scripts/preview.ps1 -Shelf`.
 
 ### Interactive website

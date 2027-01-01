@@ -15,6 +15,7 @@ try {
     try {
         $required=@('install.ps1','rustbar.exe','README.md','ROADMAP.md','docs/PERFORMANCE.md','scripts/report.py','docs/benchmarks/motion/motion.csv','scripts/roadmap.ps1','examples/catalog.json','examples/themes.json','examples/publisher.hex','sdk/Cargo.lock','sdk/Cargo.toml','sdk/src/lib.rs','sdk/starter/src/lib.rs','sdk/starter/Cargo.toml','sdk/pulse.wasm','sdk/build.ps1')
         $catalog=(Get-Content examples/catalog.json -Raw|ConvertFrom-Json).payload|ConvertFrom-Json
+        $required += @('docs/COLLECTION-TIMING.md','scripts/collection-timing.py','docs/benchmarks/collection-0.3.40/runs.json.gz','docs/screenshots/catalog-sdk.png','docs/screenshots/collection.png','docs/screenshots/collection-details.png','sdk/check-recipes.ps1','sdk/recipes/day_arc.rs','sdk/recipes/week_path.rs','sdk/recipes/load_gap.rs','docs/DAILY-COLLECTION.md')
         $required += @('docs/MARKETS-TIMING.md','scripts/markets-timing.py','docs/benchmarks/markets-0.3.39/runs.json.gz','docs/screenshots/markets.png')
         $required += @('docs/REMINDERS-TIMING.md','scripts/reminders-timing.py','docs/benchmarks/reminders-0.3.38/runs.json.gz','docs/screenshots/reminders.png')
         $required += @('docs/UTILITIES-TIMING.md','scripts/utilities-timing.py','docs/benchmarks/utilities-0.3.37/runs.json.gz','docs/screenshots/utilities.png','docs/screenshots/awake.png')
@@ -71,6 +72,11 @@ try {
         Write-Output "Verified $($seen.Count) portable files"
     } finally {$zip.Dispose()}
     & ./sdk/build.ps1 -HostPath "$dir/rustbar.exe"
+    & "$dir/sdk/check-recipes.ps1" -HostPath "$dir/rustbar.exe"
+    foreach ($name in 'day_arc','week_path','load_gap'){
+        $check=Start-Process -FilePath "$dir/rustbar.exe" -WindowStyle Hidden -ArgumentList @('--check-widget',('"{0}"' -f "$dir/examples/plugins/$name.wasm")) -PassThru -Wait
+        if ($check.ExitCode) {throw "Packaged $name failed host validation"}
+    }
     $starter=Start-Process -FilePath "$dir/rustbar.exe" -WindowStyle Hidden -ArgumentList @('--check-widget',('"{0}"' -f "$dir/sdk/pulse.wasm")) -PassThru -Wait
     if ($starter.ExitCode) {throw 'Packaged starter failed host validation'}
 } finally {Pop-Location}

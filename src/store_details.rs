@@ -9,13 +9,14 @@ pub struct Details {
     pub revision: Option<u64>,
     pub url: String,
     pub permissions: bool,
+    pub native: Option<usize>,
     pub signer: Option<String>,
     pub proof: bool,
 }
 
 const DATA: &[u8] = include_bytes!("../docs/screenshots/catalog-data.png");
 const WASM: &[u8] = include_bytes!("../docs/screenshots/catalog-wasm.png");
-const CARDS: [(&str, &str); 9] = [
+const CARDS: [(&str, &str); 20] = [
     (
         "rustbar-cpu.json",
         "Shows processor load with a rolling history and a shortcut to Overview.",
@@ -52,22 +53,103 @@ const CARDS: [(&str, &str); 9] = [
         "peak-load.wasm",
         "Shows the higher of the current CPU and memory readings.",
     ),
+    (
+        "daily-markets.json",
+        "Refresh sends selected pairs to Frankfurter or Coinbase. Quotes stay in memory. Exchange hours use the local clock.",
+    ),
+    (
+        "daily-planner.json",
+        "Habits, task titles, work hours and renewal amounts are saved in local settings only.",
+    ),
+    (
+        "daily-world.json",
+        "Time zones are stored locally. Clocks and overlap calculations work offline.",
+    ),
+    (
+        "daily-pulse.json",
+        "Uses local CPU and process memory. Network tests contact Google or ipify only on request and expose your public IP.",
+    ),
+    (
+        "daily-utilities.json",
+        "Text stays in this session. Paste reads the clipboard on request. Keep Awake makes a temporary power request.",
+    ),
+    (
+        "daily-reminders.json",
+        "Schedules are local. Timers start disabled and pause during focus sessions and quiet hours.",
+    ),
+    (
+        "daily-screen-time.json",
+        "Usage recording requires opt-in. App totals stay on this device. Opening this panel does not enable tracking.",
+    ),
+    (
+        "daily-shelf.json",
+        "Uses local file references and Windows privacy status. Opening Shelf does not start the camera or microphone.",
+    ),
+    (
+        "day_arc.wasm",
+        "Shows UTC time and elapsed day percentage using the host clock. No network or files.",
+    ),
+    (
+        "week_path.wasm",
+        "Monday-based UTC week progress using only the host clock. No network or files.",
+    ),
+    (
+        "load_gap.wasm",
+        "Compares CPU and memory percentages from the host. No process names, network or files.",
+    ),
 ];
-
+const NATIVE: [&[u8]; 8] = [
+    include_bytes!("../docs/screenshots/markets.png"),
+    include_bytes!("../docs/screenshots/planner.png"),
+    include_bytes!("../docs/screenshots/world.png"),
+    include_bytes!("../docs/screenshots/pulse.png"),
+    include_bytes!("../docs/screenshots/utilities.png"),
+    include_bytes!("../docs/screenshots/reminders.png"),
+    include_bytes!("../docs/screenshots/screen-time.png"),
+    include_bytes!("../docs/screenshots/shelf.png"),
+];
+const SDK: &[u8] = include_bytes!("../docs/screenshots/catalog-sdk.png");
+pub fn position(name: &str) -> Option<usize> {
+    CARDS.iter().position(|(file, _)| *file == name)
+}
+pub fn title(i: usize) -> &'static str {
+    [
+        "Markets",
+        "Daily Planner",
+        "World Time",
+        "System Pulse",
+        "Utilities",
+        "Reminders",
+        "Screen Time",
+        "Shelf",
+        "Day arc",
+        "Week path",
+        "Load gap",
+    ][i - 9]
+}
 fn shot(index: usize) -> Option<Arc<RenderImage>> {
-    let source = if index < 6 { DATA } else { WASM };
+    let source = match index {
+        0..=5 => DATA,
+        6..=8 => WASM,
+        9..=16 => NATIVE[index - 9],
+        _ => SDK,
+    };
     let frame = image::load_from_memory(source).ok()?;
     // Coordinates are in the English 1220 x 582 board capture. Keep all
-    // nine crops aligned with the actual board renderer, including DPI.
+    // widget crops aligned with the actual board renderer, including DPI.
     if frame.width() * 582 != frame.height() * 1220 {
         return None;
     }
     let scale = |v: u32| (v * frame.width() + 610) / 1220;
-    let x = [193, 533, 874][index % 3];
+    let x = [193, 533, 874][if index >= 17 { index - 17 } else { index % 3 }];
     let y = if (3..6).contains(&index) { 312 } else { 64 };
-    let mut tile = frame
-        .crop_imm(scale(x), scale(y), scale(328), scale(237))
-        .into_rgba8();
+    let mut tile = if (9..17).contains(&index) {
+        frame.into_rgba8()
+    } else {
+        frame
+            .crop_imm(scale(x), scale(y), scale(328), scale(237))
+            .into_rgba8()
+    };
     for p in tile.pixels_mut() {
         p.0.swap(0, 2)
     }
@@ -97,7 +179,9 @@ pub fn describe(
     } else {
         None
     };
-    let source = if wasm && known.is_some() {
+    let source = if known.is_some_and(|i| i >= 17) {
+        format!("sdk/recipes/{id}.rs")
+    } else if wasm && known.is_some() {
         format!("examples/{id}.wat")
     } else {
         format!("examples/plugins/{name}")
@@ -112,6 +196,7 @@ pub fn describe(
         revision: verified.map(|i| i.revision),
         url: format!("https://github.com/{repo}/blob/main/{source}"),
         permissions: false,
+        native: known.filter(|i| (9..17).contains(i) && verified.is_some()),
     })
 }
 
@@ -141,11 +226,21 @@ mod tests {
                     && !d.permissions,
                 "{name}"
             );
-            assert!(d.url.ends_with(if r.wasm { ".wat" } else { ".json" }));
+            let i = position(name).unwrap();
+            assert!(d.url.ends_with(if i >= 17 {
+                ".rs"
+            } else if r.wasm {
+                ".wat"
+            } else {
+                ".json"
+            }));
+            assert_eq!(d.native.is_some(), (9..17).contains(&i));
+            assert!(describe(name, &r, None).unwrap().native.is_none());
             r.data.push(0);
             let changed = describe(name, &r, Some(&index)).unwrap();
             assert!(
-                changed.image.is_none()
+                changed.native.is_none()
+                    && changed.image.is_none()
                     && changed.notes.is_none()
                     && changed.signer.is_none()
                     && changed.revision.is_none()

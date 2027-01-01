@@ -8,7 +8,13 @@ impl Bar {
         let (a, b, tint) = self.colors();
         let catalog = &self.workspace.catalog;
         let filter = self.workspace.gallery_filter;
-        let title = self.tr(if filter == 3 {
+        let daily = filter == 3
+            && !self.workspace.store.connected
+            && crate::store::repo() == crate::publisher::OFFICIAL
+            && crate::collection::index(self.prefs.catalog_revision).is_some();
+        let title = self.tr(if daily {
+            "Daily collection"
+        } else if filter == 3 {
             "Widget store"
         } else {
             "Plugin library"
@@ -93,7 +99,15 @@ impl Bar {
         let mut tabs = row().h(px(36.)).gap(px(7.)).flex_shrink_0();
         for (i, key, n) in [
             (0, "Discover", plugins::PACKS.len()),
-            (3, "Store", self.workspace.store.items.len()),
+            (
+                3,
+                "Store",
+                if daily {
+                    crate::collection::NAMES.len()
+                } else {
+                    self.workspace.store.items.len()
+                },
+            ),
             (
                 4,
                 "Themes",

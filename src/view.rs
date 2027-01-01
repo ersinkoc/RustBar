@@ -1912,7 +1912,12 @@ impl Render for Bar {
         } else {
             let island = &mut self.tools.island;
             island.previews_ready = island.previews_ready.min(visible_windows);
-            if island.previews_ready < visible_windows && !island.preview_pending {
+            // One upload budget for the wide Live scene. The artwork callback
+            // schedules a redraw, so a thumbnail will be scheduled when it drains.
+            if island.previews_ready < visible_windows
+                && !island.preview_pending
+                && !island.artwork_pending
+            {
                 island.preview_pending = true;
                 let bar = cx.weak_entity();
                 window.on_next_frame(move |_, cx| {

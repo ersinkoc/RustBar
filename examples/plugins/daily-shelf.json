@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "title": "Shelf",
+  "value": "Files · Clipboard · Privacy",
+  "detail": "Uses local file references and Windows privacy status. Opening Shelf does not start the camera or microphone."
+}

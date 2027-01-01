@@ -1,5 +1,5 @@
 use super::*;
-use crate::{extensions, plugins, store};
+use crate::{collection, extensions, plugins, store, store_details};
 
 impl Bar {
     pub(super) fn widget_details(
@@ -15,7 +15,14 @@ impl Bar {
         }
         let ink = if r.wasm { 0xc2acff } else { 0x85ebd5 };
         let filename = format!("{}.{}", r.id, if r.wasm { "wasm" } else { "json" });
-        let title = self.store_title(&filename);
+        let native = d.native;
+        let title = if d.revision.is_some()
+            && let Some(i) = store_details::position(&filename).filter(|i| *i >= 9)
+        {
+            self.tr(store_details::title(i)).to_owned()
+        } else {
+            self.store_title(&filename)
+        };
         let source = d.url.clone();
         let kind = if r.wasm { "WebAssembly" } else { "JSON" };
         let digest = extensions::digest(&r.data);
@@ -55,7 +62,19 @@ impl Bar {
                     .min_h_0()
                     .overflow_y_scroll()
                     .gap(px(10.))
-                    .child(bold(self.tr("Version notes"), 15., ink))
+                    .child(bold(
+                        self.tr(
+                            if d.revision.is_some()
+                                && store_details::position(&filename).is_some_and(|i| i >= 9)
+                            {
+                                "Data use"
+                            } else {
+                                "Version notes"
+                            },
+                        ),
+                        15.,
+                        ink,
+                    ))
                     .child(
                         div().text_size(px(14.)).text_color(rgb(TEXT)).child(
                             self.tr(d
@@ -221,9 +240,21 @@ impl Bar {
                             .bg(rgb(ink))
                             .gap(px(10.))
                             .px(px(18.))
-                            .child(bold(self.tr("Review permissions"), 14., BG))
+                            .child(bold(
+                                self.tr(if native.is_some() {
+                                    "Open in RustBar"
+                                } else {
+                                    "Review permissions"
+                                }),
+                                14.,
+                                BG,
+                            ))
                             .child(glyph("\u{e76c}").text_color(rgb(BG)))
-                            .on_click(cx.listener(|s, _, _, cx| {
+                            .on_click(cx.listener(move |s, _, _, cx| {
+                                if let Some(i) = native {
+                                    s.open_daily(i, cx);
+                                    return;
+                                }
                                 if let Some(d) = s
                                     .workspace
                                     .store
@@ -333,6 +364,9 @@ impl Bar {
         let store = &self.workspace.store;
         let official = store::repo() == crate::publisher::OFFICIAL;
         let auto = self.prefs.automatic_updates;
+        let offline = official
+            && !store.connected
+            && collection::index(self.prefs.catalog_revision).is_some();
         let columns = if width >= 960. {
             3
         } else if width >= 720. {
@@ -347,6 +381,9 @@ impl Bar {
                 .child(glyph("\u{e774}").text_color(rgb(0x79e5c4)))
                 .child(bold(format!("GitHub   /   {}", store::repo()), 14., TEXT).truncate())
                 .child(div().flex_1())
+                .when(offline, |d| {
+                    d.child(bold(self.tr("Offline collection"), 12., 0x82eed3))
+                })
                 .when_some(store.index.as_ref(), |d, index| {
                     d.child(
                         row()
@@ -397,7 +434,7 @@ impl Bar {
                         .child(bold(
                             self.tr(if store.busy {
                                 "Loading"
-                            } else if store.connected {
+                            } else if store.connected || offline {
                                 "Refresh"
                             } else {
                                 "Connect"
@@ -423,13 +460,33 @@ impl Bar {
             ))
         }
         let q = crate::model::normalize(&self.query);
-        let items: Vec<_> = store
-            .items
+        let source = if offline {
+            &*collection::NAMES
+        } else {
+            &store.items
+        };
+        let mut items: Vec<_> = source
             .iter()
             .filter(|n| {
-                crate::model::normalize(&format!("{} {}", n, self.store_title(n))).contains(&q)
+                let tags = if official {
+                    store_details::position(n)
+                        .filter(|i| *i >= 9)
+                        .map(|i| self.tr(collection::subtitle(i)))
+                        .unwrap_or("")
+                } else {
+                    ""
+                };
+                crate::model::normalize(&format!("{} {} {}", n, self.store_title(n), tags))
+                    .contains(&q)
             })
             .collect();
+        if official {
+            items.sort_by_key(|file| {
+                store_details::position(file)
+                    .filter(|i| *i >= 9)
+                    .unwrap_or(usize::MAX)
+            });
+        }
         if items.is_empty() {
             return area.child(
                 card()
@@ -449,7 +506,7 @@ impl Bar {
                     .child(bold(
                         self.tr(if store.busy {
                             "Loading"
-                        } else if store.connected {
+                        } else if store.connected || offline {
                             "No matching plugins"
                         } else {
                             "Connect to browse the public catalog"
@@ -481,9 +538,17 @@ impl Bar {
                 } else {
                     format!("plugin/{id}")
                 };
-                let installed = self.workspace.catalog.contains_key(&k);
+                let daily = if official {
+                    store_details::position(name).filter(|i| *i >= 9)
+                } else {
+                    None
+                };
+                let native = daily.is_some_and(|i| i < 17);
+                let installed = !native && self.workspace.catalog.contains_key(&k);
                 let file = name.clone();
-                let style = if wasm {
+                let style = if let Some(i) = daily {
+                    [1, 3, 2, 4, 0, 5, 2, 3, 1, 0, 5][i - 9]
+                } else if wasm {
                     match id {
                         "headroom" => 0,
                         "load-meter" => 1,
@@ -504,6 +569,12 @@ impl Bar {
                     (0xb6ed86, 0x203e35, "\u{e945}"),
                     (0xff9aba, 0x45223b, "\u{e737}"),
                 ][style];
+                let icon = daily.filter(|i| *i < 17).map_or(icon, |i| {
+                    [
+                        "\u{e9d9}", "\u{e8fd}", "\u{e774}", "\u{e950}", "\u{e90f}", "\u{ea8f}",
+                        "\u{e823}", "\u{e8b7}",
+                    ][i - 9]
+                });
                 line = line.child(
                     card()
                         .relative()
@@ -540,9 +611,34 @@ impl Bar {
                                         .flex_1()
                                         .min_w_0()
                                         .gap(px(6.))
-                                        .when(wasm, |r| r.child(bold("WASM", 10., ink)))
+                                        .when(wasm, |r| {
+                                            r.child(bold(
+                                                if daily.is_some() {
+                                                    "SDK · WASM"
+                                                } else {
+                                                    "WASM"
+                                                },
+                                                10.,
+                                                ink,
+                                            ))
+                                        })
+                                        .when(native, |r| {
+                                            r.child(bold(self.tr("Built in"), 10., ink))
+                                        })
                                         .child(bold(self.store_title(name), 15., TEXT).truncate())
-                                        .child(label(name.clone(), 11., ink).truncate()),
+                                        .child(
+                                            label(
+                                                daily
+                                                    .map(|i| {
+                                                        self.tr(crate::collection::subtitle(i))
+                                                            .to_owned()
+                                                    })
+                                                    .unwrap_or_else(|| name.clone()),
+                                                11.,
+                                                ink,
+                                            )
+                                            .truncate(),
+                                        ),
                                 )
                                 .child(
                                     button(("inspect", idx))
@@ -570,6 +666,18 @@ impl Bar {
                                                 s.workspace.gallery_filter = 1;
                                                 s.query.clear();
                                                 cx.notify()
+                                            } else if offline {
+                                                if !s.workspace.store.busy {
+                                                    s.workspace.store.review = collection::bundled(
+                                                        &file,
+                                                        s.prefs.catalog_revision,
+                                                    );
+                                                    if s.workspace.store.review.is_none() {
+                                                        s.workspace.gallery_status =
+                                                            Some("Publisher verification failed")
+                                                    }
+                                                    cx.notify()
+                                                }
                                             } else {
                                                 s.browse_store(Some(file.clone()), cx)
                                             }
@@ -587,6 +695,11 @@ impl Bar {
         area
     }
     fn store_title(&self, name: &str) -> String {
+        if store::repo() == crate::publisher::OFFICIAL
+            && let Some(i) = store_details::position(name).filter(|i| *i >= 9)
+        {
+            return self.tr(store_details::title(i)).into();
+        }
         if self.workspace.store.index.is_some() {
             match name {
                 "load-meter.wasm" => return self.tr("Load meter").into(),

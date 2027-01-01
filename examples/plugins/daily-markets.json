@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "title": "Markets",
+  "value": "FX · Crypto · Sessions",
+  "detail": "Refresh sends selected pairs to Frankfurter or Coinbase. Quotes stay in memory. Exchange hours use the local clock."
+}

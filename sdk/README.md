@@ -49,3 +49,25 @@ $p.ExitCode
 ```
 
 Exit code 0 means the host accepted the JSON document or successfully ran the WebAssembly widget under four synthetic input pairs. Exit code 2 means invalid input or a rejected module. Validation runs guest code in the interpreter without changing the plugin directory or approval settings. Check the source before installation.
+
+## Daily collection recipes
+
+Choose a recipe when generating a project. Omitting `-Recipe` keeps the original
+pulse starter. Each recipe has a native unit test and compiles to an import-free
+module with the same output ABI.
+
+```powershell
+./sdk/new.ps1 -Name my_day -Recipe day_arc
+./my_day/build.ps1 -HostPath "$PWD/rustbar.exe"
+./sdk/check-recipes.ps1 -HostPath "$PWD/rustbar.exe"
+```
+
+| Recipe | Input used | Output |
+| --- | --- | --- |
+| [day_arc](recipes/day_arc.rs) | Unix seconds | UTC time and elapsed day |
+| [week_path](recipes/week_path.rs) | Unix seconds | Monday-based UTC weekday and week progress |
+| [load_gap](recipes/load_gap.rs) | CPU and memory | Absolute difference in percentage points or a waiting state |
+
+The host supplies all three metrics to every module. The tests use synthetic
+values. The check script creates temporary projects next to the SDK and runs
+each through the host without installing anything. Use a writable extract.

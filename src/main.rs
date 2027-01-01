@@ -6,6 +6,7 @@ mod boards;
 mod browser_tabs;
 mod center;
 mod clips;
+mod collection;
 mod color;
 mod designs;
 mod desks;
@@ -920,6 +921,15 @@ impl Bar {
                 if std::env::args().any(|a| a == "--sample-update-badge") {
                     let _ = this.update_in(cx, |s, _, cx| {
                         s.tools.update.available = Some("0.3.24".into());
+                        cx.notify()
+                    });
+                }
+                if std::env::args().any(|a| a == "--sample-collection") {
+                    let _ = this.update_in(cx, |s, _, cx| {
+                        s.workspace.gallery_filter = 3;
+                        if std::env::args().any(|a| a == "--sample-card") {
+                            s.workspace.store.review = collection::bundled("daily-markets.json", 0);
+                        }
                         cx.notify()
                     });
                 }

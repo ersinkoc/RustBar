@@ -26,6 +26,8 @@ Rollback pauses automatic updates for that widget without reducing the catalog r
 
 Open **Plugins → Store → Connect** to list the public catalog. **Review** downloads a selected file into memory. Check the source, filename, permissions and SHA-256 digest before installing. Cancel discards the pending download. The digest identifies the reviewed bytes. The official catalog requires a valid publisher signature and a matching digest for every download. A fresh install never overwrites an existing file. Click **Installed** to manage a local copy. To remove a widget, disable it first, remove it from boards and delete its file using **Open plugins folder**.
 
+The [Daily collection](docs/DAILY-COLLECTION.md) adds eight signed native shortcuts and three SDK examples with offline previews.
+
 The default source is the public GitHub repository `ersinkoc/RustBar`. To use another publisher, set `RUSTBAR_STORE` to `owner/repository` before starting RustBar. Use letters, digits, hyphens and underscores in each part. Publish regular lowercase `.json` or `.wasm` files in `examples/plugins` on the main branch. Custom catalogs are marked unsigned and support manual installation only. The client lists up to 64 matching files from these catalogs via api.github.com and fetches selected files from raw.githubusercontent.com. Requests use Windows curl with a nine-second timeout, no redirects and a 128 KiB response limit including the catalog. Public GitHub rate limits apply. The store operates independently of connected services.
 
 ## Signed updates

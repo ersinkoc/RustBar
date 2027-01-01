@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "title": "System Pulse",
+  "value": "CPU · Memory · Network",
+  "detail": "Uses local CPU and process memory. Network tests contact Google or ipify only on request and expose your public IP."
+}

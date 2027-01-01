@@ -1,5 +1,5 @@
 # Copy a self-contained Rust widget project to a new directory.
-param([Parameter(Mandatory)][ValidatePattern('^[a-z][a-z0-9_]{0,47}$')][string]$Name)
+param([Parameter(Mandatory)][ValidatePattern('^[a-z][a-z0-9_]{0,47}$')][string]$Name,[ValidateSet('pulse','day_arc','week_path','load_gap')][string]$Recipe='pulse')
 $ErrorActionPreference='Stop'
 if ($Name -cnotmatch '^[a-z][a-z0-9_]{0,47}$'){throw 'Use a lowercase Rust package name'}
 $destination=Join-Path $PWD $Name
@@ -9,6 +9,9 @@ foreach ($file in 'Cargo.toml','Cargo.lock','src/lib.rs','starter/Cargo.toml','s
     $dest=Join-Path $destination $file
     [void](New-Item -ItemType Directory -Force (Split-Path $dest -Parent))
     $source=Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot $file)
+    if ($file -eq 'starter/src/lib.rs' -and $Recipe -ne 'pulse') {
+        $source=Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot "recipes/$Recipe.rs")
+    }
     if ($file -eq 'build.ps1'){
         $source=$source.Replace('-p pulse',"-p $Name").Replace('/pulse.wasm',"/$Name.wasm")
     } elseif ($file -in 'starter/Cargo.toml','Cargo.lock'){
