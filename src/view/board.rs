@@ -125,6 +125,9 @@ impl Bar {
         let (a, b, tint) = self.colors();
         let body = col().flex_1().min_h_0().justify_between();
         match key {
+            "Water" => self.reminder_card(i, 0, cx),
+            "Breaks" => self.reminder_card(i, 1, cx),
+            "Quiet hours" => self.quiet_card(i, cx),
             "Unit converter" => self.converter(body, i, cx),
             "Word counter" => self.counter_card(body, i, cx),
             "Keep Awake" => self.awake_card(i, cx),
@@ -853,6 +856,20 @@ impl Bar {
                                     .on_click(cx.listener(|bar, _, _, cx| bar.undo_planner(cx))),
                             )
                         },
+                    )
+                    .child(
+                        button("reminder-preset")
+                            .h(px(32.))
+                            .gap(px(5.))
+                            .px(px(9.))
+                            .bg(rgb(tint))
+                            .child(glyph("\u{ea8f}").text_color(rgb(a)))
+                            .when(width > 1120., |r| {
+                                r.child(bold(self.tr("Reminders"), 12., a))
+                            })
+                            .on_click(cx.listener(|bar, _, _, cx| {
+                                bar.open_preset(boards::reminder_board(), cx)
+                            })),
                     )
                     .child(
                         button("tools-preset")

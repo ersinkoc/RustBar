@@ -29,6 +29,7 @@ mod proof;
 mod pulse;
 mod quick_center;
 mod quota_panel;
+mod reminders;
 mod remove;
 mod runs;
 mod schedule;

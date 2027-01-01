@@ -34,3 +34,8 @@ In 0.3.15 one pending clock message can run before a foreground task batch. The 
 0.3.34 also requests the Playback profile on the application UI thread during sustained rapid dock animation. The motion guard releases it when rendering slows or stops. This is separate from the worker registration counted in the timing probe.
 
 0.3.36 requests AVRT_PRIORITY_HIGH within the existing Playback registration on the dedicated clock worker. If the relative priority request fails, the worker continues on its existing registration. The timing trace records successful requests. The UI thread priority policy and callback threshold are unchanged.
+
+In 0.3.38 an offer made during a draw avoids signaling the auto-reset event
+when the UI is outside its wait. The producer's ready-store and waiting-load
+pair with the pump's waiting-store and ready-load in sequentially consistent
+order. A pending frame still has one consumer and a bounded queue fallback.

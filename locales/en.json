@@ -967,5 +967,19 @@
   "Ctrl+V to paste · Ctrl+Enter to finish · Esc to cancel": "Ctrl+V to paste · Ctrl+Enter to finish · Esc to cancel",
   "Enter to finish · Esc to cancel": "Enter to finish · Esc to cancel",
   "Tools": "Tools",
-  "Liquid volume": "Liquid volume"
+  "Liquid volume": "Liquid volume",
+  "Reminders": "Reminders",
+  "Water": "Water",
+  "Breaks": "Breaks",
+  "Quiet hours": "Quiet hours",
+  "Time for water": "Time for water",
+  "Time for a break": "Time for a break",
+  "Take a break and drink water": "Take a break and drink water",
+  "Every": "Every",
+  "Next in": "Next in",
+  "End": "End",
+  "Reset timer": "Reset timer",
+  "Quiet now": "Quiet now",
+  "Active hours": "Active hours",
+  "No quiet hours": "No quiet hours"
 }

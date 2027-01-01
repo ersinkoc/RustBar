@@ -103,7 +103,15 @@ impl ClockWait {
 
     fn signal(&self) -> bool {
         self.retained.store(false, Ordering::Release);
-        self.ready.store(true, Ordering::Release);
+        // During a draw the UI will consume the offer before sleeping.
+        // Pair these operations with the pump's sequentially consistent
+        // arm/check so the producer and consumer cannot both miss each other.
+        self.ready.store(true, Ordering::SeqCst);
+        if self.rendering.load(Ordering::Acquire) && !self.waiting.load(Ordering::SeqCst) {
+            #[cfg(feature = "test-support")]
+            crate::frame_probe::record("draw-offer");
+            return true;
+        }
         // The Arc keeps this private auto-reset event alive throughout the call.
         // On failure post to the queue unless the UI already consumed the tick.
         unsafe { windows::Win32::System::Threading::SetEvent(HANDLE(self.handle as _)) }.is_ok()
@@ -792,10 +800,10 @@ impl Platform for WindowsPlatform {
                     if let Some((hwnd, wait)) = single {
                         // Only offer the idle fast path while this thread can
                         // consume a signal. A queue wake still wins through PeekMessage.
-                        wait.waiting.store(true, Ordering::Release);
+                        wait.waiting.store(true, Ordering::SeqCst);
                         // Input was checked above. A tick offered during drawing
                         // can already be claimed without another kernel wait.
-                        let ready = wait.ready.load(Ordering::Acquire);
+                        let ready = wait.ready.load(Ordering::SeqCst);
                         let result = if ready {
                             #[cfg(feature = "test-support")]
                             crate::frame_probe::record("prearmed");
@@ -2428,6 +2436,22 @@ mod clock_wait_tests {
         assert!(w.take());
         assert!(!w.transfer());
         assert!(!w.accepts(false));
+    }
+
+    #[test]
+    fn draw_offer_does_not_leave_a_stale_wake() {
+        use std::sync::atomic::Ordering;
+        let w = ClockWait::new().unwrap();
+        let poll = || unsafe { WaitForSingleObject(HANDLE(w.handle as _), 0) };
+        w.rendering.store(true, Ordering::Release);
+        assert!(w.signal());
+        assert_eq!(poll(), WAIT_TIMEOUT);
+        w.waiting.store(true, Ordering::SeqCst);
+        assert!(w.take());
+        assert!(!w.take());
+        assert!(w.signal());
+        assert_eq!(poll(), WAIT_OBJECT_0);
+        assert!(w.take());
     }
 
     #[test]

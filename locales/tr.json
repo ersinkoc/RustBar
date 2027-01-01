@@ -967,5 +967,19 @@
   "Ctrl+V to paste · Ctrl+Enter to finish · Esc to cancel": "Ctrl+V ile yapıştır · Ctrl+Enter ile bitir · Esc ile iptal et",
   "Enter to finish · Esc to cancel": "Enter ile bitir · Esc ile iptal et",
   "Tools": "Araçlar",
-  "Liquid volume": "Hacim"
+  "Liquid volume": "Hacim",
+  "Reminders": "Hatırlatıcılar",
+  "Water": "Su",
+  "Breaks": "Molalar",
+  "Quiet hours": "Sessiz saatler",
+  "Time for water": "Su içme zamanı",
+  "Time for a break": "Mola zamanı",
+  "Take a break and drink water": "Mola ver ve su iç",
+  "Every": "Sıklık",
+  "Next in": "Kalan",
+  "End": "Bitiş",
+  "Reset timer": "Sıfırla",
+  "Quiet now": "Şimdi sessiz",
+  "Active hours": "Etkin saatler",
+  "No quiet hours": "Sessiz saat yok"
 }

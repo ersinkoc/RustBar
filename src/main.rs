@@ -38,6 +38,7 @@ mod pulse;
 mod quick;
 mod quota;
 mod recent;
+mod reminders;
 mod removal;
 mod schedule;
 mod screen_time;
@@ -430,6 +431,7 @@ impl Bar {
                         bar.poll_accessories(cx);
                         bar.poll_pulse(cx);
                         bar.tools.utilities.expire();
+                        bar.reminder_tick();
                         bar.world_tick(cx);
                         if !cfg!(feature = "visual-tests")
                             || !std::env::args().any(|a| a == "--visual-test")
@@ -783,6 +785,20 @@ impl Bar {
                             s.tools.quota.enabled[1] = false;
                             s.tools.quota.failed[2] = true;
                         }
+                        cx.notify()
+                    });
+                }
+                if std::env::args().any(|a| a == "--sample-reminders") {
+                    let _ = this.update_in(cx, |bar, _, cx| {
+                        bar.prefs.boards = vec![boards::reminder_board()];
+                        bar.workspace.index = 0;
+                        bar.prefs.reminders = reminders::Schedule {
+                            enabled: [true; 2],
+                            ..Default::default()
+                        };
+                        bar.tools.reminders.preview = Some(915);
+                        bar.tools.reminders.next =
+                            [14, 38].map(|m| Some(Instant::now() + Duration::from_secs(m * 60)));
                         cx.notify()
                     });
                 }

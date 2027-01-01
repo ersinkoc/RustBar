@@ -93,13 +93,14 @@ try{
     }
     if(![NativeRate]::OnDisplay($child.MainWindowHandle,$before)){throw 'Window outside approved display'}
 
+    # Start sampling during warm-up so process startup does not hide early markers.
+    if($ObserveOutput){
+        $reader=Start-Process 'target/output-reader.exe' -WindowStyle Hidden -PassThru -ArgumentList @($child.Id,$child.MainWindowHandle.ToInt64(),$name,("`"$dir/output.csv`"")) -RedirectStandardError "$dir/reader.log"
+    }
     Start-Sleep -Milliseconds 650
     $during=[NativeRate]::Read($name)
     if($during.hz -ne 120 -or $during.width -ne $before.width -or $during.height -ne $before.height){throw 'Unsupported live configuration'}
     "Confirmed $($during.width)x$($during.height) at $($during.hz) Hz"
-    if($ObserveOutput){
-        $reader=Start-Process 'target/output-reader.exe' -WindowStyle Hidden -PassThru -ArgumentList @($child.Id,$child.MainWindowHandle.ToInt64(),$name,("`"$dir/output.csv`"")) -RedirectStandardError "$dir/reader.log"
-    }
     $samples=[NativeRate]::Sample($name)
     $samples|ConvertTo-Json|Set-Content "$dir/blank.json"
     if(![NativeRate]::OnDisplay($child.MainWindowHandle,$during)){throw 'Window relocated'}

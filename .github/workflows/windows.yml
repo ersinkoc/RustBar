@@ -103,6 +103,7 @@ jobs:
       - run: python -X utf8 scripts/planner-timing.py
       - run: python -X utf8 scripts/world-timing.py
       - run: python -X utf8 scripts/utilities-timing.py
+      - run: python -X utf8 scripts/reminders-timing.py
       - run: ./scripts/check-forms.ps1
       - run: cargo test --locked --release desktop::dock_form_regions -- --ignored --exact
       - run: ./scripts/check-island-png.ps1
