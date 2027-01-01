@@ -231,6 +231,7 @@ impl Bar {
         self.workspace.confirm = false;
         self.workspace.undo = None;
         self.poll_pulse(cx);
+        self.world_tick(cx);
         cx.notify()
     }
     fn pulse_visible(&self, key: &str) -> bool {

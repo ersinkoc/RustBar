@@ -113,6 +113,15 @@ pub fn destination(name: &str, existing: &[Board]) -> String {
 mod tests {
     use super::*;
     #[test]
+    fn world_layout_keeps_location_preferences_local() {
+        let board = crate::boards::world_board();
+        let bytes = encode(board.clone()).unwrap();
+        let copy = decode(&bytes).unwrap();
+        assert_eq!(copy.cells, board.cells);
+        assert_eq!(copy.rows(2), vec![vec![(0, 1), (1, 1)], vec![(2, 2)]]);
+        assert!(!String::from_utf8(bytes).unwrap().contains("zones"));
+    }
+    #[test]
     fn planner_layout_excludes_personal_records() {
         let template = crate::boards::planner_board();
         let data = encode(template.clone()).unwrap();

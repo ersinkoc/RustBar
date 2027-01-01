@@ -66,6 +66,10 @@ impl Bar {
             }
             return;
         }
+        if self.tools.world.picker {
+            self.tools.world.keyboard(key);
+            return;
+        }
         if self.tools.planner.draft.is_some() {
             self.planner_key(key);
             return;
@@ -119,6 +123,9 @@ impl Bar {
         let (a, b, tint) = self.colors();
         let body = col().flex_1().min_h_0().justify_between();
         match key {
+            "World clocks" => self.clocks(body, i, cx),
+            "Shared hours" => self.overlap(body, i, cx),
+            "Year progress" => self.year_card(),
             "Habits" => self.habits(body, i, cx),
             "Daily three" => self.three_tasks(body, i, cx),
             "Workday" => self.workday(i, cx),
@@ -723,6 +730,9 @@ impl Bar {
         if let Some(board) = &self.workspace.import {
             return self.board_review(board, cx);
         }
+        if self.tools.world.picker {
+            return self.zone_picker(cx);
+        }
         if let Some(d) = &self.tools.planner.draft {
             return self.planner_form(d, cx);
         }
@@ -837,6 +847,18 @@ impl Bar {
                         },
                     )
                     .child(
+                        button("world-preset")
+                            .h(px(32.))
+                            .gap(px(5.))
+                            .px(px(9.))
+                            .bg(rgb(tint))
+                            .child(glyph("\u{e774}").text_color(rgb(a)))
+                            .when(width > 1120., |r| r.child(bold(self.tr("World"), 12., a)))
+                            .on_click(cx.listener(|bar, _, _, cx| {
+                                bar.open_preset(boards::world_board(), cx)
+                            })),
+                    )
+                    .child(
                         button("planner-preset")
                             .h(px(32.))
                             .gap(px(5.))
@@ -867,9 +889,6 @@ impl Bar {
                             .px(px(9.))
                             .bg(rgb(CARD))
                             .child(glyph("\u{e898}"))
-                            .when(width > 1120., |d| {
-                                d.child(label(self.tr("Export"), 12., TEXT))
-                            })
                             .on_click(cx.listener(|s, _, _, cx| {
                                 let copy = s.prefs.boards[s.workspace.index].clone();
                                 cx.spawn(async move |this, cx| {

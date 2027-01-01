@@ -55,6 +55,7 @@ mod usage;
 mod view;
 mod work_sets;
 mod workbench;
+mod world;
 use settings::Settings;
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
@@ -427,6 +428,7 @@ impl Bar {
                         bar.quick_action(quick::Action::Read, cx);
                         bar.poll_accessories(cx);
                         bar.poll_pulse(cx);
+                        bar.world_tick(cx);
                         if !cfg!(feature = "visual-tests")
                             || !std::env::args().any(|a| a == "--visual-test")
                         {
@@ -778,6 +780,25 @@ impl Bar {
                             s.tools.quota.rows[1] = None;
                             s.tools.quota.enabled[1] = false;
                             s.tools.quota.failed[2] = true;
+                        }
+                        cx.notify()
+                    });
+                }
+                if std::env::args().any(|a| a == "--sample-world") {
+                    let _ = this.update_in(cx, |bar, _, cx| {
+                        bar.prefs.boards = vec![boards::world_board()];
+                        bar.workspace.index = 0;
+                        bar.prefs.zones = vec![
+                            "Europe/London".into(),
+                            "America/New_York".into(),
+                            "Europe/Paris".into(),
+                        ];
+                        bar.prefs.planner.end = 18 * 60;
+                        bar.tools.world.sample = Some("2027-07-14T13:15:00Z".parse().unwrap());
+                        bar.world_tick(cx);
+                        if std::env::args().any(|a| a == "--sample-zone-list") {
+                            bar.show_zones(cx);
+                            bar.tools.world.search = "America".into()
                         }
                         cx.notify()
                     });
@@ -2150,6 +2171,7 @@ impl Bar {
         }
     }
     fn close_quick(&mut self) {
+        self.tools.world.close();
         self.tools.planner.draft = None;
         self.tools.planner.all = false;
         self.tools.planner.offset = 0;

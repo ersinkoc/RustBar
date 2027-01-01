@@ -68,6 +68,16 @@ impl RefreshHint {
                     windows::core::w!("Playback"), &mut index,
                 ).ok()
             };
+            // The clock worker sleeps between compositor signals. Raise only
+            // this task's relative priority for sustained fast displays.
+            if let Some(task) = self.registration {
+                use windows::Win32::System::Threading::{AvSetMmThreadPriority, AVRT_PRIORITY_HIGH};
+                let raised = unsafe { AvSetMmThreadPriority(task, AVRT_PRIORITY_HIGH) }.is_ok();
+                if raised {
+                    #[cfg(feature = "test-support")]
+                    crate::frame_probe::record("clock-high");
+                }
+            }
             #[cfg(feature = "test-support")]
             if self.registration.is_some() {
                 crate::frame_probe::record("playback");

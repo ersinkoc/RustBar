@@ -917,5 +917,19 @@
   "Check a bill to mark it paid or advance one renewal. No payment is sent.": "Check a bill to mark it paid or advance one renewal. No payment is sent.",
   "Choose the days your shift starts. An earlier end time means the next day.": "Choose the days your shift starts. An earlier end time means the next day.",
   "Check any of the last seven days. A streak stays active until today ends.": "Check any of the last seven days. A streak stays active until today ends.",
-  "Pick three priorities for the day. Tomorrow starts with a fresh list.": "Pick three priorities for the day. Tomorrow starts with a fresh list."
+  "Pick three priorities for the day. Tomorrow starts with a fresh list.": "Pick three priorities for the day. Tomorrow starts with a fresh list.",
+  "World": "World",
+  "World clocks": "World clocks",
+  "Shared hours": "Shared hours",
+  "Year progress": "Year progress",
+  "City limit reached": "City limit reached",
+  "Cities": "Cities",
+  "Day": "Day",
+  "days left": "days left",
+  "No shared hours": "No shared hours",
+  "Shared window": "Shared window",
+  "Local hours in each city": "Local hours in each city",
+  "No matching time zones": "No matching time zones",
+  "Type a city or time zone": "Type a city or time zone",
+  "Done": "Done"
 }

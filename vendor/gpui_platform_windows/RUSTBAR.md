@@ -32,3 +32,5 @@ In 0.3.15 one pending clock message can run before a foreground task batch. The 
 0.3.33 requests the Windows [Playback task](https://learn.microsoft.com/en-us/windows/win32/procthread/multimedia-class-scheduler-service) for the compositor wait worker during sustained high refresh. This is a scheduling hint only. The worker does not access audio devices. Slow waits and thread shutdown release the registration. The clock source and UI policy remain unchanged.
 
 0.3.34 also requests the Playback profile on the application UI thread during sustained rapid dock animation. The motion guard releases it when rendering slows or stops. This is separate from the worker registration counted in the timing probe.
+
+0.3.36 requests AVRT_PRIORITY_HIGH within the existing Playback registration on the dedicated clock worker. If the relative priority request fails, the worker continues on its existing registration. The timing trace records successful requests. The UI thread priority policy and callback threshold are unchanged.

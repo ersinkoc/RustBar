@@ -917,5 +917,19 @@
   "Check a bill to mark it paid or advance one renewal. No payment is sent.": "Ödendi olarak işaretle veya yenilemeyi bir dönem ilerlet. Ödeme yapılmaz.",
   "Choose the days your shift starts. An earlier end time means the next day.": "Vardiyanın başladığı günleri seç. Daha erken bitiş saati ertesi günü belirtir.",
   "Check any of the last seven days. A streak stays active until today ends.": "Son yedi günü işaretle. Seri bugünün sonuna kadar aktif kalır.",
-  "Pick three priorities for the day. Tomorrow starts with a fresh list.": "Bugün için üç öncelik seç. Yarın liste yeniden başlar."
+  "Pick three priorities for the day. Tomorrow starts with a fresh list.": "Bugün için üç öncelik seç. Yarın liste yeniden başlar.",
+  "World": "Dünya",
+  "World clocks": "Dünya saatleri",
+  "Shared hours": "Ortak saatler",
+  "Year progress": "Yıl ilerlemesi",
+  "City limit reached": "Şehir sınırına ulaşıldı",
+  "Cities": "Şehirler",
+  "Day": "Gün",
+  "days left": "gün kaldı",
+  "No shared hours": "Ortak saat yok",
+  "Shared window": "Ortak aralık",
+  "Local hours in each city": "Her şehrin yerel saati",
+  "No matching time zones": "Eşleşen saat dilimi yok",
+  "Type a city or time zone": "Şehir veya saat dilimi yaz",
+  "Done": "Tamam"
 }

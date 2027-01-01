@@ -42,6 +42,7 @@ mod updates;
 mod usage_panel;
 mod versions;
 mod work_sets;
+mod world;
 use super::Bar;
 use crate::{desktop::Task, model::Focus};
 use gpui::{prelude::*, *};
