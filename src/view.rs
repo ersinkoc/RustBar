@@ -38,6 +38,7 @@ mod turntable;
 mod updates;
 mod usage_panel;
 mod versions;
+mod work_sets;
 use super::Bar;
 use crate::{desktop::Task, model::Focus};
 use gpui::{prelude::*, *};
@@ -1695,6 +1696,7 @@ impl Bar {
     fn panel(&self, width: f32, cx: &mut Context<Self>) -> Div {
         let body = match self.tab {
             13 => self.overview(cx),
+            16 => self.work_sets_panel(cx),
             1 => self.inbox(cx),
             2 => self.settings(cx),
             3 => self.launcher(width, cx),

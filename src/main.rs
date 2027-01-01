@@ -50,6 +50,7 @@ mod tray_catalog;
 mod update;
 mod usage;
 mod view;
+mod work_sets;
 mod workbench;
 use settings::Settings;
 use std::{cell::RefCell, rc::Rc, sync::Arc};
@@ -776,6 +777,13 @@ impl Bar {
                         cx.notify()
                     });
                 }
+                if std::env::args().any(|a| a == "--sample-sets") {
+                    let _ = this.update_in(cx, |bar, _, cx| {
+                        bar.prefs.work_sets = work_sets::samples();
+                        bar.tools.sets.demo = true;
+                        cx.notify()
+                    });
+                }
                 if std::env::args().any(|a| a == "--sample-controls") {
                     let _ = this.update_in(cx, |bar, _, cx| {
                         bar.tools.quick = quick::sample();
@@ -1366,6 +1374,7 @@ impl Bar {
                                     && std::env::args().any(|a| {
                                         matches!(a.as_str(), "--sample-center" | "--native-center")
                                     }))
+                                || s.tools.sets.demo
                                 || s.tools.quick.sample
                                 || (matches!(s.tab, 9 | 12) && !s.auto_tray && !s.local_icons))
                     {
@@ -1429,6 +1438,8 @@ impl Bar {
                                 "target/worktrees-preview.png"
                             } else if s.tab == 6 {
                                 "target/shelf-preview.png"
+                            } else if s.tab == 16 {
+                                "target/work-sets-preview.png"
                             } else if s.tab == 15 {
                                 "target/updates-preview.png"
                             } else if s.tab == 14 {
@@ -1536,6 +1547,8 @@ impl Bar {
                 7
             } else if std::env::args().any(|a| a == "--shelf" || a == "--recent") {
                 6
+            } else if std::env::args().any(|a| a == "--work-sets") {
+                16
             } else if std::env::args().any(|a| a == "--updates") {
                 15
             } else if std::env::args().any(|a| a == "--activity") {
@@ -1653,6 +1666,15 @@ impl Bar {
                 _ => return,
             }
             cx.notify();
+            return;
+        }
+        if self.expanded
+            && self.tab == 16
+            && !key.modifiers.control
+            && !key.modifiers.alt
+            && !key.modifiers.platform
+        {
+            self.set_key(key, cx);
             return;
         }
         if self.expanded
@@ -2089,6 +2111,12 @@ impl Bar {
         }
     }
     fn close_quick(&mut self) {
+        self.tools.sets.leave();
+        self.tools.sets.selected = self
+            .tools
+            .sets
+            .selected
+            .min(self.prefs.work_sets.len().saturating_sub(1));
         self.tools.quick.mixer = false;
         self.tools.quick.outputs.clear();
         self.tools.quick.open = false;
@@ -2381,6 +2409,7 @@ fn main() {
                         | "--recent"
                         | "--shelf"
                         | "--updates"
+                        | "--work-sets"
                         | "--worktrees"
                         | "--docker"
                         | "--forms"

@@ -45,6 +45,7 @@ struct ClockWait {
     handle: isize,
     ready: AtomicBool,
     waiting: AtomicBool,
+    rendering: AtomicBool,
     retained: AtomicBool,
 }
 
@@ -57,7 +58,7 @@ impl ClockWait {
     }
 
     fn accepts(&self, eager: bool) -> bool {
-        eager || self.waiting.load(Ordering::Acquire)
+        eager || self.waiting.load(Ordering::Acquire) || self.rendering.load(Ordering::Acquire)
     }
 
     fn enabled() -> bool {
@@ -75,6 +76,7 @@ impl ClockWait {
             handle: handle.0 as isize,
             ready: AtomicBool::new(false),
             waiting: AtomicBool::new(false),
+            rendering: AtomicBool::new(false),
             retained: AtomicBool::new(false),
         }))
     }
@@ -386,7 +388,20 @@ impl WindowsPlatform {
         {
             #[cfg(feature = "test-support")]
             crate::frame_probe::record("direct");
+            // While drawing, keep a single incoming beat on the event path.
+            // Avoid a contended PostMessage into a thread still presenting.
+            let drawing = {
+                let windows = self.raw_window_handles.read();
+                match windows.as_slice() {
+                    [w] if w.as_raw() == msg.hwnd => w.clock_wait.clone(),
+                    _ => None,
+                }
+            };
+            let nested = drawing.as_ref().is_some_and(|w| w.rendering.swap(true, Ordering::AcqRel));
             window.handle_msg(msg.hwnd, msg.message, msg.wParam, msg.lParam);
+            if let Some(wait) = drawing {
+                wait.rendering.store(nested, Ordering::Release);
+            }
         } else {
             unsafe { DispatchMessageW(msg); }
         }
@@ -778,9 +793,18 @@ impl Platform for WindowsPlatform {
                         // Only offer the idle fast path while this thread can
                         // consume a signal. A queue wake still wins through PeekMessage.
                         wait.waiting.store(true, Ordering::Release);
-                        let result = MsgWaitForMultipleObjectsEx(
-                            Some(&[HANDLE(wait.handle as _)]), u32::MAX, QS_ALLINPUT, MWMO_INPUTAVAILABLE,
-                        );
+                        // Input was checked above. A tick offered during drawing
+                        // can already be claimed without another kernel wait.
+                        let ready = wait.ready.load(Ordering::Acquire);
+                        let result = if ready {
+                            #[cfg(feature = "test-support")]
+                            crate::frame_probe::record("prearmed");
+                            WAIT_OBJECT_0
+                        } else {
+                            MsgWaitForMultipleObjectsEx(
+                                Some(&[HANDLE(wait.handle as _)]), u32::MAX, QS_ALLINPUT, MWMO_INPUTAVAILABLE,
+                            )
+                        };
                         wait.waiting.store(false, Ordering::Release);
                         // A queued fallback can leave a stale handle wake. Only a
                         // pending tick for this live window permits dispatch.
@@ -2391,7 +2415,23 @@ mod clock_wait_tests {
     }
 
     #[test]
-    fn adaptive_offer_only_during_wait() {
+    fn draw_handoff_has_one_owner_and_no_waiting_grace() {
+        use std::sync::atomic::Ordering;
+        let w = ClockWait::new().unwrap();
+        w.rendering.store(true, Ordering::Release);
+        assert!(w.accepts(false));
+        assert!(w.signal());
+        assert!(w.transfer());
+        assert!(!w.take());
+        assert!(w.signal());
+        w.rendering.store(false, Ordering::Release);
+        assert!(w.take());
+        assert!(!w.transfer());
+        assert!(!w.accepts(false));
+    }
+
+    #[test]
+    fn adaptive_offer_during_wait() {
         let w = ClockWait::new().unwrap();
         assert!(!w.accepts(false));
         assert!(w.accepts(true));

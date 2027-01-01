@@ -21,6 +21,16 @@ The optional private desktop check uses Windows, Python and PowerShell 7. It ext
 
 With multiple displays connected, run `python scripts/measure-isolated.py --mode displays` after packaging. This opens a disposable desktop with the current monitor geometry and exercises the packaged dock at both edges of each monitor. See the [Island and display report](ISLAND.md) for reproduction steps and scope.
 
+### Work Sets
+
+Run the following on Windows from the repository root with the default Cargo target directory. The disposable fixture runs only when the private benchmark flag is present. The test verifies a fresh process, duplicate suppression, serialization and actual window coordinates without launching personal applications.
+
+```powershell
+cargo build --locked --release --example work_set_fixture
+python scripts/measure-isolated.py --mode work-sets
+cargo test --locked --release desktop::restore_duplicate_instances_after_disconnect -- --ignored --exact
+```
+
 ### Transparent captures
 
 After `./scripts/preview.ps1`, run `./scripts/check-island-png.ps1 -Directory target/previews` to check the exported alpha channel. Copy the reviewed Island PNGs into `docs/screenshots`. The renderer uses the real Win32 region, clears hidden RGB and alpha values, and preserves each visible pixel. To export the silent animated preview from the same raw frames, use FFmpeg with animated WebP support.

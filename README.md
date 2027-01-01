@@ -120,7 +120,7 @@ On displays with at least 850 logical pixels of dock space, RustBar uses three r
 
 On displays with enough vertical space, the floating dock reserves a 424 logical pixel surface for the Island so the first expansion can reuse the same window. In floating mode, Windows clips the area outside the Island and the gaps between the three dock sections. Clicks in those gaps reach the desktop or window behind RustBar. The panel and controls keep their own colors. The English PNG previews and animated WebP preserve the transparent areas, so a viewer's background can show through.
 
-RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. The initial 0.3.7 run had 17 intervals longer than 12.5 ms in 12 seconds. See the [0.3.31 timing investigation](docs/CONTROLS-TIMING.md) for newer results. These measurements track callbacks, not GPU presentation.
+RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. The initial 0.3.7 run had 17 intervals longer than 12.5 ms in 12 seconds. See the [0.3.32 timing investigation](docs/WORK-SETS-TIMING.md) for newer results. These measurements track callbacks, not GPU presentation.
 
 The compact view and expanded deck share a window surface. Only the visible panel and dock receive clicks. Drag the grip to resize. Power and download progress use segmented meters, with an independent animation for charging. Turn off **Motion** to keep the readouts without the moving highlights. See the [0.3.4 timing comparison](docs/ISLAND.md).
 
@@ -262,6 +262,16 @@ Open **Developer → Snippets** or launch `rustbar.exe --snippets`. Type words t
 RustBar stores up to 256 snippets as plain text in `%LOCALAPPDATA%\RustBar\snippets.json`. Keep secrets out of this library. The file is limited to 2 MiB and each body to 32 KiB. Preview shows the first 200 lines. A conflicting save or invalid file is refused. Reopen the library after another process edits it. Snippets are never executed or sent to external services.
 
 Start with `rustbar.exe --colors` or select the color input. Paste a hex value with 3, 4, 6 or 8 digits, RGB, RGBA, HSL or HSLA. Alpha follows the blue channel in hex. The [transparent color preview](docs/screenshots/colors.png) shows the same swatch against light and dark backgrounds. Select any output to copy its CSS value.
+
+### Work Sets
+
+![Three example work sets with two displays and a four-window layout](docs/screenshots/work-sets.png)
+
+Open **Work Sets** from the sidebar, enter **/work-sets** in the launcher or run **rustbar.exe --work-sets**. Choose **New set**, type a name, select visible windows and press Enter. Save up to twelve sets of 24 windows each. The pencil lets you rename the set or replace its layout using the current window selection. Removing a set leaves applications running.
+
+**Restore set** checks the current desktop again. It starts each missing application once, waits up to twelve seconds for launched windows, then requests placement by executable or packaged app identity. Minimized windows count as open. Positions are relative to each display's work area and fall back to the first display if a saved monitor is missing. **Cancel** stops pending placement without closing applications already launched.
+
+Window titles appear only in the live selection list. Saved sets contain the name, executable paths or packaged app IDs, display identities, relative bounds and maximized state. RustBar does not save process IDs, window handles, documents, tabs or command-line arguments. A single launch may not recreate every window of a multi-window app. Review unmatched counts after restoration.
 
 ### Quick Control Center
 

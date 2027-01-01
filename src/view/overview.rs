@@ -290,6 +290,14 @@ impl Bar {
                                     )),
                             ),
                     )
+                    .child(
+                        button("overview-sets")
+                            .size(px(34.))
+                            .rounded_full()
+                            .bg(rgba(0x080c19d9))
+                            .child(glyph("\u{e8b7}").text_color(rgb(0x81f1cf)))
+                            .on_click(cx.listener(|bar, _, _, cx| bar.navigate(16, cx))),
+                    )
                     .when(!self.tools.desks.list.is_empty(), |r| {
                         let pinned = self.tools.desks.pinned;
                         r.child(

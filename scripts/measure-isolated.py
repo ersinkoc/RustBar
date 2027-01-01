@@ -22,7 +22,7 @@ class Process(win.Structure):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--mode", choices=["visible", "hidden", "motion", "all", "portable", "displays", "missing-display", "meter", "transparency", "history", "meetings", "peek"], default="all")
+    parser.add_argument("--mode", choices=["visible", "hidden", "motion", "all", "portable", "displays", "missing-display", "meter", "transparency", "history", "meetings", "peek", "work-sets"], default="all")
     parser.add_argument("--reuse", action="store_true", help="Use target/rustbar-bench.exe")
     args = parser.parse_args()
     os.environ['RUSTBAR_PRIVATE_BENCH'] = '1'
@@ -44,7 +44,9 @@ def main():
         child = Process()
         reuse = " -Reuse" if args.reuse else ""
         log = f"private-{args.mode}.log"
-        if args.mode == "peek":
+        if args.mode == "work-sets":
+            task = "cargo test --locked --release work_sets::native_round_trip -- --ignored --exact --nocapture"
+        elif args.mode == "peek":
             task = "cargo test --locked --release pull::tests::native_peek_lifecycle -- --ignored --exact --nocapture"
         elif args.mode == "meetings":
             task = "./packaging/test-meeting.ps1 -Pair"
@@ -54,7 +56,7 @@ def main():
             task = f"./scripts/test-{args.mode}.ps1"
         else:
             task = f"./scripts/measure.ps1 -Mode {args.mode}{reuse}"
-        check = "if ($LASTEXITCODE) { exit 1 }" if args.mode == "peek" else ""
+        check = "if ($LASTEXITCODE) { exit 1 }" if args.mode in ("peek", "work-sets") else ""
         command = win.create_unicode_buffer(
             f'pwsh.exe -NoProfile -NonInteractive -Command "'
             f'try {{ {task} *> {log}; {check} }} catch {{ $_ | Out-String >> {log}; exit 1 }}"'

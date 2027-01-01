@@ -34,6 +34,7 @@ pub struct Settings {
     pub before_design: Option<crate::designs::Backup>,
     pub boards: Vec<crate::boards::Board>,
     pub tasks: Vec<String>,
+    pub work_sets: Vec<crate::work_sets::Set>,
     pub layout: Vec<crate::desktop::Seat>,
     pub spotlight: Option<String>,
     pub automatic_updates: bool,
@@ -91,6 +92,7 @@ impl Default for Settings {
             language: 0,
             boards: crate::boards::defaults(),
             tasks: vec![],
+            work_sets: vec![],
             layout: vec![],
             spotlight: None,
             automatic_updates: false,
@@ -356,6 +358,7 @@ impl Settings {
                     && !crate::packaged::hosted(p))
         });
         s.pins.truncate(6);
+        crate::work_sets::normalize(&mut s.work_sets);
         s
     }
     pub fn save(&self) -> io::Result<()> {

@@ -748,13 +748,13 @@ pub struct Seat {
     // Keep repeated instances distinct during this run. Never persist window
     // handles, process IDs, or window titles in a layout.
     #[serde(skip)]
-    live: Option<(isize, u32)>,
+    pub(crate) live: Option<(isize, u32)>,
     #[serde(default)]
-    display: Option<[u8; 32]>,
-    path: String,
-    monitor: usize,
-    rect: [f32; 4],
-    maximized: bool,
+    pub(crate) display: Option<[u8; 32]>,
+    pub(crate) path: String,
+    pub(crate) monitor: usize,
+    pub(crate) rect: [f32; 4],
+    pub(crate) maximized: bool,
 }
 fn proportional(r: RECT, area: RECT) -> [f32; 4] {
     let x = |v: i32| (v - area.left) as f32 / (area.right - area.left).max(1) as f32;
@@ -765,7 +765,11 @@ pub fn capture(tasks: &[Task], screens: &[Screen]) -> Vec<Seat> {
     tasks
         .iter()
         .filter_map(|task| {
-            if task.path.is_empty() || task.minimized {
+            if task.path.is_empty()
+                || task.minimized
+                || task.pid == 0
+                || owner(HWND(task.id as _)) != task.pid
+            {
                 return None;
             }
             let h = HWND(task.id as _);

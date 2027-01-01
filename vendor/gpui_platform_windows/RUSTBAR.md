@@ -26,3 +26,5 @@ In 0.3.15 one pending clock message can run before a foreground task batch. The 
 0.3.29 retains a successfully signaled tick for one more compositor period if the UI still advertises an active wait. This avoids transferring a wake that has already been delivered to a thread waiting to resume. A second unclaimed tick forces the ordinary queued fallback. Neither the signal source nor the measurement threshold changes.
 
 0.3.30 requests [HighQoS](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-setthreadinformation) on the dedicated VSyncProvider thread after sustained fast compositor wakes. A saturating counter avoids switching for isolated late or early returns. Slow or failed waits return the thread to system policy. This is a best-effort hint and does not guarantee a deadline.
+
+0.3.32 allows an event while the single window is rendering. After the input check, an already offered event can be claimed before entering the kernel wait. Rendering alone does not grant a second period of waiting grace. The queue fallback and exactly-once claim are preserved.
