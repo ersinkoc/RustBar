@@ -95,7 +95,7 @@ impl Bar {
             .border_1()
             .border_color(rgba((a << 8) | 93))
             .child(self.scene_art(t))
-            .when(self.prefs.motion, |r| r.child(crate::art::sky()))
+            .when(self.motion_allowed(), |r| r.child(crate::art::sky()))
             .child(
                 col()
                     .relative()

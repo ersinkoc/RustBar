@@ -659,7 +659,7 @@ impl Bar {
                                                 })),
                                         ),
                                 )
-                                .child(strands(counts, colors, self.prefs.motion))
+                                .child(strands(counts, colors, self.motion_allowed()))
                                 .child(labels),
                         ),
                 ),
@@ -1162,7 +1162,7 @@ impl Bar {
                             }
                         })),
                 );
-            feed = feed.child(if self.prefs.motion {
+            feed = feed.child(if self.motion_allowed() {
                 tile.with_animation(
                     ("message-entry", i),
                     Animation::new(std::time::Duration::from_millis(360)),
@@ -1343,7 +1343,7 @@ impl Bar {
                 .items_stretch()
                 .gap(px(14.))
                 .child(feed)
-                .child(if self.prefs.motion && self.tools.reply.is_some() {
+                .child(if self.motion_allowed() && self.tools.reply.is_some() {
                     side.with_animation(
                         "reply-open",
                         Animation::new(std::time::Duration::from_millis(260)),

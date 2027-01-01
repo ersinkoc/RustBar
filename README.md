@@ -120,7 +120,7 @@ On displays with at least 850 logical pixels of dock space, RustBar uses three r
 
 On displays with enough vertical space, the floating dock reserves a 424 logical pixel surface for the Island so the first expansion can reuse the same window. In floating mode, Windows clips the area outside the Island and the gaps between the three dock sections. Clicks in those gaps reach the desktop or window behind RustBar. The panel and controls keep their own colors. The English PNG previews and animated WebP preserve the transparent areas, so a viewer's background can show through.
 
-RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. The initial 0.3.7 run had 17 intervals longer than 12.5 ms in 12 seconds. See the [0.3.40 timing investigation](docs/COLLECTION-TIMING.md) for newer results. These measurements track callbacks, not GPU presentation.
+RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. The initial 0.3.7 run had 17 intervals longer than 12.5 ms in 12 seconds. See the [0.3.41 timing investigation](docs/SMART-TIMING.md) for newer results. These measurements track callbacks, not GPU presentation.
 
 The compact view and expanded deck share a window surface. Only the visible panel and dock receive clicks. Drag the grip to resize. Power and download progress use segmented meters, with an independent animation for charging. Turn off **Motion** to keep the readouts without the moving highlights. See the [0.3.4 timing comparison](docs/ISLAND.md).
 
@@ -214,7 +214,28 @@ This integration uses the version-sensitive Windows shell interfaces in winvd. I
 
 Open **Overview** or use --overview for a six-window grid. Press the arrow keys to select, Page Up or Page Down to change pages, and Enter to focus the selected window. Choose an application name to filter the grid. Escape returns to all groups or collapses the panel. Windows supplies DWM thumbnails. Minimized windows may show a cached image and some applications restrict previews.
 
-**Customize → Auto-hide** applies to the floating dock. **Maximized** hides it when a maximized foreground window overlaps its center or a borderless foreground application covers the work area. **Always** hides it after about one second away. Move the pointer to the center handle to reveal it. Use --auto-hide or --show-dock at launch. Opening a panel or enabling full taskbar mode keeps the bar visible.
+**Customize → Auto-hide** applies to the floating dock. **Maximized** hides it when a maximized foreground window overlaps its center or a borderless foreground application covers the work area. **Always** hides it after about one second away. Move the pointer to the center handle to reveal it. Use --auto-hide or --show-dock at launch. Opening a panel or enabling full taskbar mode disables this handle behavior.
+
+### Smart performance
+
+Open **Performance** from the sidebar, choose **Customize → Smart performance**
+or start RustBar with `--performance`. All three switches default to on.
+
+![Smart performance with per-display coverage, idle timing and power controls](docs/screenshots/performance.png)
+
+- **Idle refresh** slows routine dock redraws to once every five seconds after
+  15, 30 or 60 seconds without keyboard or pointer input. The default is 30.
+  Windows reports the last input time. No keystrokes or pointer locations are
+  saved. Panels, active Island pages and incoming events can still redraw.
+  **Wake to render** measures time from handling a wake to the start of rendering.
+- **Battery saver** pauses decorative motion and level meters while Windows
+  reports power saving. Turning this switch off never overrides the RustBar
+  Motion preference or the Windows client-area animation setting.
+- **Session lock** hides the main surface and extra strips. On unlock, the
+  first notification snapshot establishes a fresh baseline without replaying
+  alerts. This behavior is independent of the three switches.
+
+**Fullscreen pause** works independently of auto-hide. When the foreground application's client area covers an entire monitor, RustBar hides its collapsed dock or taskbar overlay there, pauses dock animation and output level sampling, and suppresses RustBar notification previews. Windows notification settings stay unchanged. The dock returns without requesting focus. Additional task strips follow their own display on the next display refresh. Open the dashboard from the tray to override the pause or launch with `--show-dock` to skip fullscreen detection for this session.
 
 **Customize → Extra taskbars** or --all-displays adds a task strip on each other monitor. Each strip lists the windows assigned to that monitor, with a local clock and its own paging. Select the numbered display control to move that strip between top and bottom. Drag running groups on the main dock to save their order. RustBar associates the order and strip edge with the Windows monitor interface when it is available. The visible display number can change when monitors reconnect. Only executable paths are saved for ordering. Selecting an entry activates or minimizes the window. The main dock still lists all displays. The strips share one collector and tray host. They do not reserve desktop space or replace secondary Windows taskbars.
 
@@ -839,7 +860,7 @@ To add a locale, copy `locales/en.json`, translate the values, register the cata
 
 ## Current limits
 
-The dock stays above other windows and can overlap full-screen apps. The dashboard is designed for at least 1100 × 680 logical pixels. Narrower displays use an icon rail and may clip controls. Windows may block activation, resizing or previews of protected, minimized or elevated windows. Some packaged apps expose a shared executable and may not reopen correctly from an executable pin. The tray icon controls RustBar only. Visual effects depend on Windows composition and transparency settings. The portable executable is unsigned.
+Fullscreen detection depends on the foreground window reporting its client bounds. Borderless windows covering every pixel qualify, even outside a game or video. The dashboard is designed for at least 1100 × 680 logical pixels. Narrower displays use an icon rail and may clip controls. Windows may block activation, resizing or previews of protected, minimized or elevated windows. Some packaged apps expose a shared executable and may not reopen correctly from an executable pin. The tray icon controls RustBar only. Visual effects depend on Windows composition and transparency settings. The portable executable is unsigned.
 
 ### Isolated crash recovery
 

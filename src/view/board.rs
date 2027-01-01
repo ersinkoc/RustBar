@@ -1174,7 +1174,7 @@ impl Bar {
                     } else {
                         self.tile_content(key, i, cx)
                     });
-                line = if self.prefs.motion {
+                line = if self.motion_allowed() {
                     line.child(
                         tile.with_animation(
                             ("appear", self.workspace.index * boards::MAX_WIDGETS + i),

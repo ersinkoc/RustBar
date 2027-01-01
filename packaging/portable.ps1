@@ -14,6 +14,7 @@ try {
     $files = @('install.ps1','ROADMAP.md','scripts/roadmap.ps1','rustbar.exe','README.md','PLUGINS.md','TRAY.md','client/registration.rs','examples/handoff.rs','examples/handoff.exe','examples/direct_client.rs','examples/direct_client.exe','examples/system-drive.ps1','examples/load-meter.wat','examples/catalog.json','examples/publisher.hex','examples/headroom.wat','examples/peak-load.wat','examples/services/github-status.json','examples/services/rust.json')
     $files += @('examples/themes.json','sdk/Cargo.toml','sdk/Cargo.lock','sdk/src/lib.rs','sdk/starter/Cargo.toml','sdk/starter/src/lib.rs','sdk/README.md','sdk/build.ps1','sdk/new.ps1','sdk/pulse.wasm')
     $files += @('docs/PERFORMANCE.md','scripts/report.py')
+    $files += @('docs/SMART-TIMING.md','scripts/smart-timing.py','docs/benchmarks/smart-0.3.41/runs.json.gz','docs/screenshots/performance.png')
     $files += @('docs/COLLECTION-TIMING.md','scripts/collection-timing.py','docs/benchmarks/collection-0.3.40/runs.json.gz','docs/screenshots/catalog-sdk.png','docs/screenshots/collection.png','docs/screenshots/collection-details.png','sdk/check-recipes.ps1','sdk/recipes/day_arc.rs','sdk/recipes/week_path.rs','sdk/recipes/load_gap.rs','docs/DAILY-COLLECTION.md')
     $files += @('docs/MARKETS-TIMING.md','scripts/markets-timing.py','docs/benchmarks/markets-0.3.39/runs.json.gz','docs/screenshots/markets.png')
     $files += @('docs/REMINDERS-TIMING.md','scripts/reminders-timing.py','docs/benchmarks/reminders-0.3.38/runs.json.gz','docs/screenshots/reminders.png')

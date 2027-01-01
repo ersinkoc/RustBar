@@ -511,7 +511,7 @@ impl Bar {
                 .size(px(108.))
                 .child(crate::art::launcher_dial(index, a, b))
                 .child(self.hit_art(hit, a, 60.).bg(rgba(0x0b1129d9)));
-            if self.prefs.motion {
+            if self.motion_allowed() {
                 symbol = row().child(symbol.with_animation(
                     ("launch-detail", selected),
                     Animation::new(std::time::Duration::from_millis(220)),

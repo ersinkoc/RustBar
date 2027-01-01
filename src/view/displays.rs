@@ -2,6 +2,7 @@
 use super::*;
 use crate::desktop::Screen;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use std::sync::Arc;
 use windows::Win32::{Foundation::HWND, UI::WindowsAndMessaging::*};
 
 // Windows can relocate an existing popup during a DPI or topology change.
@@ -96,7 +97,7 @@ impl Bar {
             && std::env::args().any(|a| a == "--sample-displays");
         #[cfg(not(feature = "visual-tests"))]
         let simulate = false;
-        let enabled = self.prefs.all_displays || simulate;
+        let enabled = (self.prefs.all_displays || simulate) && !self.tools.smart.locked;
         if !enabled && !cx.windows().iter().any(|w| w.downcast::<Strip>().is_some()) {
             return;
         }
@@ -109,6 +110,9 @@ impl Bar {
         let owner = cx.weak_entity();
         let mut wanted: Vec<_> = others(&self.screens, primary, enabled)
             .into_iter()
+            .filter(|(_, screen)| {
+                !self.prefs.smart.fullscreen || !crate::fullscreen::active(*screen)
+            })
             .map(|(index, screen)| Strip {
                 screen,
                 index,
@@ -168,8 +172,25 @@ impl Bar {
                             );
                         }
                         next.page = bar.page;
+                        let changed = next.time != bar.time
+                            || next.index != bar.index
+                            || next.accent != bar.accent
+                            || next.unavailable != bar.unavailable
+                            || next.tasks.len() != bar.tasks.len()
+                            || next.tasks.iter().zip(&bar.tasks).any(|(a, b)| {
+                                a.id != b.id
+                                    || a.pid != b.pid
+                                    || a.title != b.title
+                                    || a.name != b.name
+                                    || a.active != b.active
+                                    || a.minimized != b.minimized
+                                    || a.icon.as_ref().map(Arc::as_ptr)
+                                        != b.icon.as_ref().map(Arc::as_ptr)
+                            });
                         *bar = next;
-                        cx.notify()
+                        if changed {
+                            cx.notify()
+                        }
                     } else {
                         window.remove_window()
                     }

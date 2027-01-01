@@ -70,6 +70,7 @@ pub struct Settings {
     pub hide_mode: usize,
     pub radial_player: bool,
     pub horizon_player: bool,
+    pub smart: crate::smart::Policy,
     pub motion: bool,
     pub hover_peek: bool,
     pub island_popups: bool,
@@ -139,6 +140,7 @@ impl Default for Settings {
             hide_mode: 0,
             radial_player: false,
             horizon_player: false,
+            smart: Default::default(),
             motion: true,
             hover_peek: false,
             island_popups: false,
@@ -348,6 +350,7 @@ impl Settings {
         s.form %= crate::forms::NAMES.len();
         s.design = s.design.filter(|i| *i < crate::designs::NAMES.len());
         s.language %= 2;
+        s.smart.normalize();
         s.hide_mode %= 3;
         s.theme %= 6;
         s.pack = s.pack.filter(crate::themes::Theme::valid);

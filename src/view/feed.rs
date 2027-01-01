@@ -26,7 +26,7 @@ impl Bar {
                 first.label.clone()
             };
             let mint = colors[0];
-            let reveal = if self.prefs.motion {
+            let reveal = if self.motion_allowed() {
                 1. - (1. - ((1. - left) * 16.).clamp(0., 1.)).powi(3)
             } else {
                 1.

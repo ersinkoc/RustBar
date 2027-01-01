@@ -355,7 +355,7 @@ impl Bar {
                     );
                 }
                 let id = (index * 1024) + slot;
-                list = list.child(if self.prefs.motion {
+                list = list.child(if self.motion_allowed() {
                     tile.with_animation(
                         ("arrange-entry", id),
                         Animation::new(std::time::Duration::from_millis(330)),

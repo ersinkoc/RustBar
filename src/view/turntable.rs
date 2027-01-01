@@ -125,7 +125,7 @@ fn ribbons(peaks: Peaks, ink: u32, phase: f32) -> impl IntoElement {
 
 impl Bar {
     pub(super) fn turntable(&self, peaks: Peaks, color: u32) -> Div {
-        let spin = self.prefs.motion && self.track.playing;
+        let spin = self.motion_allowed() && self.track.playing;
         let record = div().absolute().size(px(208.)).right(px(0.)).top(px(10.));
         let record = if spin {
             record
@@ -367,7 +367,7 @@ impl Bar {
             linear_color_stop(rgba(0x040717ce), 1.),
         )));
         let glow = div().absolute().inset_0();
-        if self.prefs.motion && self.track.playing {
+        if self.motion_allowed() && self.track.playing {
             stage = stage.child(glow.with_animation(
                 "horizon-waves",
                 Animation::new(std::time::Duration::from_secs(8)).repeat(),

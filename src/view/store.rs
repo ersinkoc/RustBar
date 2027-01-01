@@ -285,7 +285,7 @@ impl Bar {
             .gap(px(14.))
             .flex_1()
             .child(crate::art::contours(ink, 3))
-            .child(crate::art::fingerprint(&hash, ink, self.prefs.motion))
+            .child(crate::art::fingerprint(&hash, ink, self.motion_allowed()))
             .child(
                 row()
                     .gap(px(12.))
@@ -588,7 +588,7 @@ impl Bar {
                         .border_color(rgba((ink << 8) | 58))
                         .child(crate::art::contours(ink, idx))
                         .when(wasm, |r| {
-                            r.child(crate::art::sculpture(ink, style, self.prefs.motion))
+                            r.child(crate::art::sculpture(ink, style, self.motion_allowed()))
                         })
                         .child(
                             row()

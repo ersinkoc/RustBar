@@ -58,7 +58,7 @@ impl Bar {
             u.message.unwrap_or("Application updates")
         });
         let ring = div().absolute().inset_0();
-        let ring = if u.busy && self.prefs.motion {
+        let ring = if u.busy && self.motion_allowed() {
             ring.with_animation(
                 "release-wait",
                 Animation::new(std::time::Duration::from_secs(3)).repeat(),

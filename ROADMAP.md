@@ -1,11 +1,11 @@
 # RustBar roadmap
 
-This checklist tracks the Windows 11 desktop experience in the shared working tree. The baseline is **0.3.40**. See [release automation](docs/RELEASING.md) and the [English screenshots](README.md). Publication of a catalog does not establish that the matching application build has shipped.
+This checklist tracks the Windows 11 desktop experience in the shared working tree. The baseline is **0.3.41**. See [release automation](docs/RELEASING.md) and the [English screenshots](README.md). Publication of a catalog does not establish that the matching application build has shipped.
 
 ## Progress
 
 <!-- progress:start -->
-**160 completed · 21 open · 181 tracked**
+**164 completed · 23 open · 187 tracked**
 
 | Area | Done | Next | Verify | Blocked | Later | Research | Open |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -25,12 +25,15 @@ This checklist tracks the Windows 11 desktop experience in the shared working tr
 | [Desktop shortcuts and devices](#desktop-shortcuts-and-devices) | 6 | 0 | 0 | 0 | 0 | 0 | 0 |
 | [Daily widget catalog](#daily-widget-catalog) | 10 | 0 | 0 | 0 | 0 | 0 | 0 |
 | [Interactive website](#interactive-website) | 0 | 0 | 0 | 0 | 4 | 0 | 4 |
-| **Total** | 160 | 1 | 5 | 9 | 5 | 1 | 21 |
+| [Smart performance mode](#smart-performance-mode) | 4 | 0 | 2 | 0 | 0 | 0 | 2 |
+| **Total** | 164 | 1 | 7 | 9 | 5 | 1 | 23 |
 <!-- progress:end -->
 
 The table counts individual outcomes. A hardware check and a new installer each count once, so the totals measure scope rather than hours or release readiness. The proposed order below carries no deadline or version commitment.
 
 ## What to do next
+
+Verify game, video and mixed-DPI coverage for [Smart performance](#smart-performance-mode).
 
 Verify LCH-02 in isolated browser profiles. Continue the existing verification queue independently.
 
@@ -62,7 +65,7 @@ Verify LCH-02 in isolated browser profiles. Continue the existing verification q
 - [x] **VIS-10** Reuse the native Island surface during expansion, batch decorative paths and verify the click-through area at five DPI scales. See the [before/after trace](docs/ISLAND.md) and `desktop::island_region`.
 - [x] **VIS-11** Preserve transparent gaps in Island screenshots and recordings. The [English animation](docs/screenshots/island-motion.webp) passed pixel checks on 192 frames. The native region and PNG probes cover the exterior and dock gaps.
 - [x] **VIS-12** Separate worker wake delay, foreground dispatch and draw time. Move display enumeration to the background, reuse tray counts and share Island textures. The [60 Hz control](docs/TIMING.md) completed 1,440 scheduled draws with no misses.
-- [ ] **VIS-13** @Next Verify every frame at 120 Hz. [Audited all 22 prior delays and 33 unseen markers](docs/COLLECTION-TIMING.md). The 0.3.40 native runs had 12 late callbacks in 2,878 and the marked run missed 15 IDs. The paired 0.3.39 control had 10 delays and 12 unseen IDs. Repeat under matched CPU load and on a second Windows host.
+- [ ] **VIS-13** @Next Verify every frame at 120 Hz. [Audited all 12 prior delays and 15 unseen IDs](docs/SMART-TIMING.md). The shipping 0.3.41 binary recorded 22 and 8 late callbacks in separate series, with 7 and 10 unseen markers. Rejected the Games worker profile. Repeat under matched CPU load on a second Windows host.
 - [x] **VIS-40** Retain a compositor tick arriving before the UI waits. Test stale wakes, queued fallback and 2,048 concurrent ownership races. Compare both clock paths and preserve the original threshold.
 - [x] **VIS-41** Replayed all 35 late intervals and all 11 unobserved IDs from the 0.3.21 shipping comparison. Recorded return, wake, post, dequeue, paint and adjacent desktop timing.
 - [x] **VIS-38** Correlated a 120 Hz native pass with Windows thread scheduling, measured post completion and replaced the benchmark's shared trace lock. Replayed all 40 missing IDs from the final 0.3.20 comparisons against paint and adjacent desktop samples.
@@ -329,3 +332,16 @@ The 0.3.19 release check ran six 12-second passes on the same 3840 × 2160 secon
 0.3.18 unobserved IDs — 105, 481, 960
 
 All three missing 0.3.19 markers reached paint. A missing marker does not establish a physical drop. The native passes recorded one more late interval in 0.3.19 than 0.3.18 across the same number of callbacks. With variable host load these results cannot establish a fix or isolate the source of the delays.
+
+## Adaptive rendering
+
+### Smart performance mode
+
+0.3.41
+
+- [x] **SPM-01** Implemented foreground client coverage against physical monitor bounds with shell and RustBar exclusions. See `fullscreen::tests::physical_coverage` for partial, negative-origin and spanning cases.
+- [ ] **SPM-02** @Verify Dock and taskbar overlay suspension, notification suppression, meter pause and tray resume are implemented. The [isolated desktop checks](docs/SMART-TIMING.md) passed for both modes with a test window. Verify foreground behavior with real fullscreen games and video.
+- [ ] **SPM-03** @Verify Both display roles, one-pixel partial coverage and spanning windows passed on an isolated desktop using two physical 4K monitors at 100% scale. Mixed DPI and hardware changes still need live verification.
+- [x] **SPM-04** Added 15, 30 and 60 second idle thresholds and a five-second routine redraw interval. Measured eight injected wake requests through render entry on each of two builds. See [measurements](docs/SMART-TIMING.md).
+- [x] **SPM-05** Added an optional Windows battery saver policy for motion and audio meters. Tested preference combinations and the native no-battery state. The test PC has no battery.
+- [x] **SPM-06** Registered for session lock and unlock, suspended dock and strip rendering and reset the notification baseline. Tested both overlay modes with simulated Windows messages on a private desktop.

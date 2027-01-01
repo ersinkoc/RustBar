@@ -168,7 +168,7 @@ impl Bar {
                     .child(label(self.tr(DETAILS[i]), 15., TEXT)),
             )
             .child(miniature(i));
-        let preview = if self.prefs.motion {
+        let preview = if self.motion_allowed() {
             preview
                 .with_animation(
                     ("design-fade", i),

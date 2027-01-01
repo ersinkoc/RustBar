@@ -102,8 +102,9 @@ impl Bar {
         if self.tools.reminders.preview.is_some() || s.enabled == [false; 2] {
             return;
         }
-        let blocked =
-            self.tools.center.quiet() || matches!(self.focus, crate::model::Focus::Running(_));
+        let blocked = self.tools.fullscreen
+            || self.tools.center.quiet()
+            || matches!(self.focus, crate::model::Focus::Running(_));
         if let Some(msg) =
             self.tools
                 .reminders

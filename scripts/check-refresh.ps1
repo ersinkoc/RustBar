@@ -80,13 +80,16 @@ try{
     $env:RUSTBAR_TRACE=$dir
     New-Item -ItemType Directory -Force "$env:LOCALAPPDATA/RustBar"|Out-Null
     $pins=@('explorer.exe','System32/cmd.exe','System32/notepad.exe','System32/Taskmgr.exe','System32/mstsc.exe','System32/charmap.exe')|ForEach-Object {(Get-Item (Join-Path $env:SystemRoot $_)).FullName}
-    @{language=0;screen=1;motion=$true;pins=$pins}|ConvertTo-Json|Set-Content "$env:LOCALAPPDATA/RustBar/settings.json"
+    # The scripted lens replaces physical pointer input during this active test.
+    @{language=0;screen=1;motion=$true;smart=@{idle=$false};pins=$pins}|ConvertTo-Json|Set-Content "$env:LOCALAPPDATA/RustBar/settings.json"
     $launch=@('--standalone','--no-downloads','--no-audio','--bottom','--show-dock','--bench-native')
     if($ObserveOutput){$launch+='--output-marker'}
     if($EventClock){$launch+='--event-clock'}
     if($QueueClock){$launch+='--queue-clock'}
     $child=Start-Process $exe -ArgumentList $launch -WindowStyle Hidden -PassThru -RedirectStandardError "$dir/error.log"
-    for($i=0;$i -lt 35;$i++){
+    # Allow slow process startup without changing the 12-second capture.
+    for($i=0;$i -lt 120;$i++){
+        if($child.HasExited){throw "Probe exited before placement in $dir"}
         Start-Sleep -Milliseconds 50
         $child.Refresh()
         if($child.MainWindowHandle -and [NativeRate]::OnDisplay($child.MainWindowHandle,$before)){break}

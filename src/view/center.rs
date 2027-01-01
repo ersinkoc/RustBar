@@ -699,7 +699,7 @@ impl Bar {
                                 })),
                         );
                 }
-                feed = feed.child(if self.prefs.motion {
+                feed = feed.child(if self.motion_allowed() {
                     tile.with_animation(
                         ("notice-tile", id),
                         Animation::new(std::time::Duration::from_millis(440)),

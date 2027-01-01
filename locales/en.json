@@ -1027,5 +1027,21 @@
   "Files · Clipboard · Privacy": "Files · Clipboard · Privacy",
   "UTC clock": "UTC clock",
   "UTC calendar": "UTC calendar",
-  "CPU · RAM": "CPU · RAM"
+  "CPU · RAM": "CPU · RAM",
+  "Smart performance": "Smart performance",
+  "Responsive": "Responsive",
+  "Reduced motion": "Reduced motion",
+  "Adapt the dock to what you are doing.": "Adapt the dock to what you are doing.",
+  "Fullscreen pause": "Fullscreen pause",
+  "Hide the dock and task strips on covered displays. Resume without taking focus.": "Hide the dock and task strips on covered displays. Resume without taking focus.",
+  "Per display": "Per display",
+  "Idle refresh": "Idle refresh",
+  "Slow routine dock updates to once every five seconds. Input restores normal motion.": "Slow routine dock updates to once every five seconds. Input restores normal motion.",
+  "Idle after": "Idle after",
+  "Pause decorative motion and audio meters while Windows saves power.": "Pause decorative motion and audio meters while Windows saves power.",
+  "Saver active": "Saver active",
+  "Saver inactive": "Saver inactive",
+  "Displays": "Displays",
+  "Lock pauses visuals. Unlock skips old alerts.": "Lock pauses visuals. Unlock skips old alerts.",
+  "Wake to render": "Wake to render"
 }

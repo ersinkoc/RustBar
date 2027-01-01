@@ -1027,5 +1027,21 @@
   "Files · Clipboard · Privacy": "Dosya · Pano · Gizlilik",
   "UTC clock": "UTC saati",
   "UTC calendar": "UTC takvimi",
-  "CPU · RAM": "CPU · RAM"
+  "CPU · RAM": "CPU · RAM",
+  "Smart performance": "Akıllı performans",
+  "Responsive": "Etkin",
+  "Reduced motion": "Azaltılmış hareket",
+  "Adapt the dock to what you are doing.": "Dock, yaptığınız işe göre uyum sağlar.",
+  "Fullscreen pause": "Tam ekranda duraklat",
+  "Hide the dock and task strips on covered displays. Resume without taking focus.": "Kaplanan ekranlarda dock ve görev çubuklarını gizle. Odağı değiştirmeden geri dön.",
+  "Per display": "Ekran başına",
+  "Idle refresh": "Boşta yenileme",
+  "Slow routine dock updates to once every five seconds. Input restores normal motion.": "Boştayken dock’u beş saniyede bir yenile. Etkileşimde normal harekete dön.",
+  "Idle after": "Boşta kalma süresi",
+  "Pause decorative motion and audio meters while Windows saves power.": "Windows güç tasarrufu yaparken efektleri ve ses göstergelerini duraklat.",
+  "Saver active": "Tasarruf etkin",
+  "Saver inactive": "Tasarruf kapalı",
+  "Displays": "Ekranlar",
+  "Lock pauses visuals. Unlock skips old alerts.": "Kilit ekranında hareket durur. Kilit açılınca eski uyarılar atlanır.",
+  "Wake to render": "Uyanma süresi"
 }

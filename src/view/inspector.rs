@@ -148,7 +148,7 @@ impl Bar {
                     .relative()
                     .justify_center()
                     .h(px(212.))
-                    .child(radar(shown, mapped, self.prefs.motion))
+                    .child(radar(shown, mapped, self.motion_allowed()))
                     .child(
                         col()
                             .relative()

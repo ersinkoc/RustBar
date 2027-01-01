@@ -184,7 +184,7 @@ impl Bar {
                     )),
             )
             .child(preview(d.form, a, b));
-        let hero = if self.prefs.motion {
+        let hero = if self.motion_allowed() {
             hero.with_animation(
                 (
                     "form-preview",

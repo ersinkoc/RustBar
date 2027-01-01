@@ -45,7 +45,7 @@ impl Bar {
         let live = call.is_some_and(sharing);
         let ink = if live { 0x74ffe0 } else { 0xbdadff };
         let scene = div().absolute().inset_0();
-        let scene = if self.prefs.motion {
+        let scene = if self.motion_allowed() {
             scene
                 .with_animation(
                     "call-waves",

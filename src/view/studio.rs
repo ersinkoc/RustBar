@@ -80,6 +80,7 @@ impl Bar {
             (7, "Developer", "\u{e943}"),
             (8, "Terminal", "\u{e756}"),
             (10, "Studio", "\u{e790}"),
+            (18, "Performance", "\u{e9d9}"),
             (2, "Customize", "\u{e713}"),
             (15, "Updates", "\u{e895}"),
         ] {
@@ -152,13 +153,13 @@ impl Bar {
                     .size_full()
                     .rounded(px(20.))
                     .object_fit(ObjectFit::Cover)
-                    .when(self.prefs.motion && self.tab == 5, |d| {
+                    .when(self.motion_allowed() && self.tab == 5, |d| {
                         let dx = (self.tools.light.x() / 600.).clamp(-1., 1.);
                         d.w(relative(1.05)).left(relative(-0.025 + dx * 0.02))
                     }),
             )
         }
-        if self.prefs.motion && self.prefs.wallpaper.is_none() {
+        if self.motion_allowed() && self.prefs.wallpaper.is_none() {
             scene = if self.prefs.orbit {
                 scene
                     .child(crate::art::sky())
@@ -173,7 +174,7 @@ impl Bar {
         }
         let (a, b, _) = self.colors();
         scene
-            .when(self.tab == 5 && self.prefs.motion, |r| {
+            .when(self.tab == 5 && self.motion_allowed(), |r| {
                 r.child(super::prism::glass(a, b, 0., self.tools.light.x()))
             })
             .child(
@@ -552,7 +553,7 @@ impl Bar {
         col()
             .size_full()
             .gap(px(13.))
-            .child(if self.prefs.motion {
+            .child(if self.motion_allowed() {
                 hero.with_animation(
                     "scene-entrance",
                     Animation::new(std::time::Duration::from_millis(450)).with_easing(ease_in_out),

@@ -15,6 +15,7 @@ try {
     try {
         $required=@('install.ps1','rustbar.exe','README.md','ROADMAP.md','docs/PERFORMANCE.md','scripts/report.py','docs/benchmarks/motion/motion.csv','scripts/roadmap.ps1','examples/catalog.json','examples/themes.json','examples/publisher.hex','sdk/Cargo.lock','sdk/Cargo.toml','sdk/src/lib.rs','sdk/starter/src/lib.rs','sdk/starter/Cargo.toml','sdk/pulse.wasm','sdk/build.ps1')
         $catalog=(Get-Content examples/catalog.json -Raw|ConvertFrom-Json).payload|ConvertFrom-Json
+        $required += @('docs/SMART-TIMING.md','scripts/smart-timing.py','docs/benchmarks/smart-0.3.41/runs.json.gz','docs/screenshots/performance.png')
         $required += @('docs/COLLECTION-TIMING.md','scripts/collection-timing.py','docs/benchmarks/collection-0.3.40/runs.json.gz','docs/screenshots/catalog-sdk.png','docs/screenshots/collection.png','docs/screenshots/collection-details.png','sdk/check-recipes.ps1','sdk/recipes/day_arc.rs','sdk/recipes/week_path.rs','sdk/recipes/load_gap.rs','docs/DAILY-COLLECTION.md')
         $required += @('docs/MARKETS-TIMING.md','scripts/markets-timing.py','docs/benchmarks/markets-0.3.39/runs.json.gz','docs/screenshots/markets.png')
         $required += @('docs/REMINDERS-TIMING.md','scripts/reminders-timing.py','docs/benchmarks/reminders-0.3.38/runs.json.gz','docs/screenshots/reminders.png')

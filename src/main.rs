@@ -18,6 +18,7 @@ mod extensions;
 mod feed;
 mod forms;
 mod frame_meter;
+mod fullscreen;
 mod groups;
 mod i18n;
 mod launcher;
@@ -47,6 +48,7 @@ mod screen_time;
 mod settings;
 mod shell;
 mod signals;
+mod smart;
 mod store;
 mod store_details;
 mod surfaces;
@@ -194,6 +196,34 @@ impl Bar {
                 .await;
         })
         .detach();
+        #[cfg(feature = "visual-tests")]
+        if std::env::args().any(|a| a == "--smart-wake") {
+            cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(Duration::from_secs(2)).await;
+                for _ in 0..8 {
+                    let _ = this
+                        .apply_tick(cx, |bar, cx| {
+                            bar.tools.smart.idle = true;
+                            bar.tools.smart.last_wake = None;
+                            bar.wake_dock(cx)
+                        })
+                        .await;
+                    cx.background_executor()
+                        .timer(Duration::from_millis(220))
+                        .await;
+                    let _ = this
+                        .apply_tick(cx, |bar, _| {
+                            eprintln!(
+                                "Smart wake us={}",
+                                bar.tools.smart.last_wake.expect("render after input")
+                            );
+                        })
+                        .await;
+                }
+                cx.update(|app| app.quit());
+            })
+            .detach();
+        }
         pull::install(id);
         signals::watch(cx);
         update::watch(cx);
@@ -243,13 +273,16 @@ impl Bar {
                                         Some(Instant::now() + Duration::from_secs(5))
                                 }
                             }
-                            s.poll_meeting(cx);
                             s.update_visibility(cx);
-                            animate = !s.tools.tucked && s.animate_levels();
+                            if !s.tools.fullscreen {
+                                s.poll_meeting(cx);
+                            }
+                            animate = !s.tools.tucked && !s.tools.fullscreen && s.animate_levels();
                             if let Some(meter) = &s.levels {
                                 meter.enable(animate);
                             }
-                            if animate || (s.expanded && s.tab == 8 && !s.tools.sessions.is_empty())
+                            if (animate && !s.tools.motion_pending)
+                                || (s.expanded && s.tab == 8 && !s.tools.sessions.is_empty())
                             {
                                 cx.notify()
                             }
@@ -264,6 +297,12 @@ impl Bar {
                     .apply_tick(cx, |bar, cx| {
                         // Media changes can fill every tick. Still service the auto-hide timer.
                         bar.update_visibility(cx);
+                        if bar.tools.fullscreen || !bar.motion_allowed() {
+                            animate = false;
+                            if let Some(meter) = &bar.levels {
+                                meter.enable(false)
+                            }
+                        }
                         if event == 3 {
                             if bar.takeover.is_some() {
                                 bar.change_mode()
@@ -421,8 +460,11 @@ impl Bar {
                         if bar.expanded && bar.tab == 14 && bar.workspace.gallery_filter == 4 {
                             bar.load_themes(cx)
                         }
-                        if bar.expanded && matches!(bar.tab, 4 | 14) {
-                            bar.tools.controls.refresh_power();
+                        let previous = bar.motion_allowed();
+                        bar.tools.controls.refresh_power();
+                        bar.tools.smart.reduced = smart::system_reduced();
+                        if previous != bar.motion_allowed() {
+                            cx.notify()
                         }
                         bar.tools.center.expire(Instant::now());
                         bar.poll_quota(cx);
@@ -517,7 +559,17 @@ impl Bar {
                         {
                             bar.place()
                         }
-                        cx.notify();
+                        // A spring callback already owns the next draw. Let that
+                        // frame consume the newest snapshot instead of drawing twice.
+                        if !bar.tools.fullscreen
+                            && (resized
+                                || changed
+                                || refresh_layout
+                                || (!bar.tools.motion_pending
+                                    && bar.tools.smart.due(Instant::now())))
+                        {
+                            cx.notify()
+                        }
                     })
                     .await
                     .is_err()
@@ -575,7 +627,9 @@ impl Bar {
                     let Ok((visible, open)) = this
                         .apply_tick(cx, |s, _| {
                             (
-                                (!s.expanded || matches!(s.tab, 4 | 14)) && !s.tools.tucked,
+                                (!s.expanded || matches!(s.tab, 4 | 14))
+                                    && !s.tools.tucked
+                                    && !s.tools.fullscreen,
                                 s.tools.island.page.is_some(),
                             )
                         })
@@ -1470,7 +1524,7 @@ impl Bar {
                                 || (s.tab == 13 && !s.tools.sample_windows.is_empty())
                                 || s.takeover.is_some()
                                 || s.tab == 7
-                                || matches!(s.tab, 4 | 5 | 6 | 10 | 14 | 15)
+                                || matches!(s.tab, 4 | 5 | 6 | 10 | 14 | 15 | 18)
                                 || (s.tab == 1
                                     && std::env::args().any(|a| {
                                         matches!(a.as_str(), "--sample-center" | "--native-center")
@@ -1518,6 +1572,8 @@ impl Bar {
                                 "target/quotas-preview.png"
                             } else if !s.expanded {
                                 "target/dock-preview.png"
+                            } else if s.tab == 18 {
+                                "target/performance-preview.png"
                             } else if s.tab == 4 && s.workspace.import.is_some() {
                                 "target/import-preview.png"
                             } else if s.tab == 4 {
@@ -1625,7 +1681,9 @@ impl Bar {
             screens: desktop::screens(),
             icons: prefs.pins.iter().map(|p| desktop::pin_icon(p)).collect(),
             prefs,
-            tab: if std::env::args().any(|a| matches!(a.as_str(), "--commands" | "--launcher")) {
+            tab: if std::env::args().any(|a| a == "--performance") {
+                18
+            } else if std::env::args().any(|a| matches!(a.as_str(), "--commands" | "--launcher")) {
                 3
             } else if std::env::args().any(|a| a == "--quick-controls" || a == "--quick-tray") {
                 12
@@ -1708,7 +1766,7 @@ impl Bar {
         }
         self.levels.is_some()
             && self.track.playing
-            && self.prefs.motion
+            && self.motion_allowed()
             && ((!self.expanded && self.prefs.widgets[2])
                 || (self.expanded
                     && (self.tab == 12 && self.tools.quick.open
@@ -1759,6 +1817,7 @@ impl Bar {
         _: &mut gpui::Window,
         cx: &mut gpui::Context<Self>,
     ) {
+        self.wake_dock(cx);
         let key = &event.keystroke;
         if let Some(page) = self.tools.island.page {
             match key.key.as_str() {
@@ -2274,6 +2333,7 @@ impl Bar {
         self.tools.meeting.close();
         self.tools.island = Default::default();
         self.expanded = !self.expanded;
+        self.tools.smart.wake();
         self.tools.tucked = false;
         self.tools.hide_since = None;
         self.tab = 5;
@@ -2337,6 +2397,39 @@ impl Bar {
     fn update_visibility(&mut self, cx: &mut gpui::Context<Self>) {
         #[cfg(feature = "visual-tests")]
         if crate::perf::fixed_hidden() {
+            return;
+        }
+        let screen = self.screens[self.dock_screen() % self.screens.len()];
+        let locked = shell::locked();
+        if locked != self.tools.smart.locked {
+            self.tools.smart.locked = locked;
+            self.sync_displays(cx);
+        }
+        let pause =
+            locked || (self.prefs.smart.fullscreen && !self.expanded && fullscreen::active(screen));
+        if pause != self.tools.fullscreen && fullscreen::set_hidden(self.id, pause) {
+            self.tools.fullscreen = pause;
+            self.tools.feed.reset(self.tools.feed.enabled);
+            self.tools.motion_priority = None;
+            self.tools.motion_pending = false;
+            self.tools.last_draw = None;
+            self.tools.hover = None;
+            self.tools.hide_since = None;
+            if pause {
+                if let Some(meter) = &self.levels {
+                    meter.enable(false);
+                }
+                self.last_notice = None;
+                if self.tools.island.transient.is_some() {
+                    self.close_island()
+                }
+            } else {
+                self.place();
+            }
+            cx.notify();
+        }
+        self.smart_tick(cx);
+        if self.tools.fullscreen {
             return;
         }
         let enabled = self.prefs.hide_mode != 0
@@ -2403,7 +2496,7 @@ impl Bar {
             .insert(0, (self.state.time.clone(), message));
         self.notifications.truncate(24);
         self.tools.notice_id = self.tools.notice_id.wrapping_add(1);
-        if self.tools.center.quiet() {
+        if self.tools.fullscreen || self.tools.center.quiet() {
             self.last_notice = None;
             return;
         }
@@ -2413,6 +2506,7 @@ impl Bar {
     }
     fn flash_activity(&mut self, activity: dynamics::Activity) {
         if self.prefs.island_popups
+            && !self.tools.fullscreen
             && !self.tools.center.quiet()
             && !self.expanded
             && !self.tools.tucked
@@ -2529,6 +2623,7 @@ fn main() {
                         | "--shelf"
                         | "--updates"
                         | "--work-sets"
+                        | "--performance"
                         | "--screen-time"
                         | "--worktrees"
                         | "--docker"

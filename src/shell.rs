@@ -5,6 +5,16 @@ use windows::Win32::{
     UI::{Shell::*, WindowsAndMessaging::*},
 };
 
+// Session notifications go to the existing UI-thread subclass.
+#[link(name = "wtsapi32")]
+unsafe extern "system" {
+    fn WTSRegisterSessionNotification(hwnd: HWND, flags: u32) -> i32;
+    fn WTSUnRegisterSessionNotification(hwnd: HWND) -> i32;
+}
+static LOCKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub fn locked() -> bool {
+    LOCKED.load(Ordering::Acquire)
+}
 static EVENT: AtomicU8 = AtomicU8::new(0);
 #[derive(Clone, Copy)]
 struct Placement {
@@ -28,6 +38,13 @@ unsafe extern "system" fn callback(
     _: usize,
     _: usize,
 ) -> LRESULT {
+    if m == WM_WTSSESSION_CHANGE {
+        match w.0 as u32 {
+            WTS_SESSION_LOCK => LOCKED.store(true, Ordering::Release),
+            WTS_SESSION_UNLOCK => LOCKED.store(false, Ordering::Release),
+            _ => {}
+        }
+    }
     if m == RESTORE {
         EVENT.store(3, Ordering::Relaxed);
         return LRESULT(0);
@@ -107,6 +124,8 @@ impl Tray {
             if SetWindowSubclass(data.hWnd, Some(callback), 1, 0).as_bool()
                 && host.is_some_and(|h| h.local(data.hWnd, icon, MESSAGE))
             {
+                // NOTIFY_FOR_THIS_SESSION
+                let _ = WTSRegisterSessionNotification(data.hWnd, 0);
                 Some(tray)
             } else {
                 None
@@ -117,6 +136,7 @@ impl Tray {
 impl Drop for Tray {
     fn drop(&mut self) {
         unsafe {
+            let _ = WTSUnRegisterSessionNotification(self.0.hWnd);
             let _ = RemoveWindowSubclass(self.0.hWnd, Some(callback), 1);
             let _ = DestroyIcon(self.0.hIcon);
         }

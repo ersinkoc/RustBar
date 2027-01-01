@@ -23,6 +23,7 @@ mod meeting;
 mod motion;
 mod overview;
 mod pacing;
+mod performance;
 mod planner;
 mod pocket;
 mod prism;
@@ -284,7 +285,7 @@ impl Bar {
                     .child(picture),
             )
             .on_mouse_move(cx.listener(move |s, event: &MouseMoveEvent, window, cx| {
-                if s.prefs.motion
+                if s.motion_allowed()
                     && s.tools
                         .lens
                         .point(slot, (f32::from(event.position.x) - center.get()) / 46.)
@@ -1186,7 +1187,7 @@ impl Bar {
                 .h(px(h))
                 .rounded_full()
                 .bg(rgb(if i < 3 { a } else { b }));
-            wave = if self.prefs.motion && self.track.playing {
+            wave = if self.motion_allowed() && self.track.playing {
                 wave.child(
                     bar.with_animation(
                         ("wave", i),
@@ -1648,6 +1649,21 @@ impl Bar {
                     })),
             );
         }
+        widgets = widgets.child(
+            button("smart-performance")
+                .h(px(64.))
+                .px(px(12.))
+                .gap(px(8.))
+                .bg(gradient(0x134344, 0x1e284a))
+                .child(glyph("\u{e9d9}").text_color(rgb(0x76efd2)))
+                .child(
+                    bold(self.tr("Smart performance"), 13., 0x91f3d9)
+                        .flex_1()
+                        .truncate(),
+                )
+                .child(glyph("\u{e76c}"))
+                .on_click(cx.listener(|bar, _, _, cx| bar.navigate(18, cx))),
+        );
         widgets = widgets.child(div().flex_1()).child(
             button("app-updates")
                 .h(px(42.))
@@ -1706,6 +1722,7 @@ impl Bar {
     }
     fn panel(&self, width: f32, cx: &mut Context<Self>) -> Div {
         let body = match self.tab {
+            18 => self.performance(cx),
             13 => self.overview(cx),
             16 => self.work_sets_panel(cx),
             17 => self.screen_time_panel(cx),
@@ -1763,7 +1780,7 @@ impl Bar {
             .items_stretch()
             .child(self.nav(cx, width < 1100.))
             .child(div().flex_1().min_w_0().overflow_hidden().p(px(pad)).child(
-                if self.prefs.motion {
+                if self.motion_allowed() {
                     let sign = if self.top { -1. } else { 1. };
                     body.with_animation(
                         ("page", self.tab),
@@ -1799,8 +1816,12 @@ fn card() -> Div {
 }
 impl Render for Bar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.tools.fullscreen {
+            return col().id("shell-root");
+        }
         #[cfg(feature = "visual-tests")]
         let started = Instant::now();
+        self.tools.smart.painted();
         let backdrop = if self.takeover.is_some() || !self.expanded {
             gpui::WindowBackgroundAppearance::Transparent
         } else {
@@ -1813,7 +1834,7 @@ impl Render for Bar {
         let width = f32::from(window.viewport_size().width);
         #[cfg(feature = "visual-tests")]
         let width = crate::perf::dashboard_scale().map_or(width, |s| 1360. - s * 320.);
-        let enabled = self.prefs.motion && !self.tools.tucked && !matches!(self.tab, 11 | 12);
+        let enabled = self.motion_allowed() && !self.tools.tucked && !matches!(self.tab, 11 | 12);
         let now = Instant::now();
         self.schedule_meter(window, cx);
         let visual = self
@@ -1843,7 +1864,7 @@ impl Render for Bar {
         } else {
             self.tools.motion_priority = None;
         }
-        if moving || (enabled && self.tools.feed.animating(now)) {
+        if enabled && (moving || self.tools.feed.animating(now)) {
             self.request_motion(window, cx)
         }
 
@@ -1963,7 +1984,8 @@ impl Render for Bar {
         let mut root = col()
             .id("shell-root")
             .on_mouse_move(cx.listener(move |s, e: &MouseMoveEvent, window, cx| {
-                if s.prefs.motion && (!s.expanded || s.tab == 5) {
+                s.wake_dock(cx);
+                if s.motion_allowed() && (!s.expanded || s.tab == 5) {
                     let x = f32::from(e.position.x) - width / 2.;
                     if (s.tools.light.target - x).abs() > 3. {
                         s.tools.light.target = x;
@@ -2025,7 +2047,7 @@ impl Render for Bar {
             } else {
                 usize::from(self.tools.agenda)
             };
-            root = if !self.prefs.motion {
+            root = if !self.motion_allowed() {
                 root.child(layer)
             } else {
                 root.overflow_hidden().child(layer.with_animation(

@@ -87,7 +87,7 @@ impl Bar {
             .inset_0()
             .rounded(px(16.))
             .overflow_hidden();
-        let Some(pic) = self.tools.scenes.get(4 + index % 4) else {
+        let Some(pic) = self.tools.scenes.get(index % 4) else {
             return scene;
         };
         scene
@@ -788,7 +788,7 @@ impl Bar {
                     });
             }
         }
-        let moving = self.prefs.motion;
+        let moving = self.motion_allowed();
         let x = self.tools.light.x();
         let light = self.colors().1;
         let art = div().absolute().inset_0();

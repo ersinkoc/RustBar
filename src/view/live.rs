@@ -386,7 +386,7 @@ impl Bar {
             .child(gauge(
                 percent,
                 SKY,
-                self.prefs.motion && current.is_some_and(|d| d.active()),
+                self.motion_allowed() && current.is_some_and(|d| d.active()),
                 false,
             ))
             .child(
@@ -517,7 +517,7 @@ impl Bar {
                     .child(gauge(
                         p.battery.map(u32::from),
                         color,
-                        p.charging && self.prefs.motion,
+                        p.charging && self.motion_allowed(),
                         true,
                     ))
                     .child(
@@ -547,7 +547,7 @@ impl Bar {
                         d.child(battery_cells(
                             p.battery,
                             p.charging,
-                            self.prefs.motion,
+                            self.motion_allowed(),
                             color,
                         ))
                     })
@@ -722,7 +722,7 @@ impl Bar {
                         .bg(gradient(super::motion::blend(BG, color, 0.28), BG))
                 })
                 .when(
-                    !self.prefs.motion
+                    !self.motion_allowed()
                         || !self.tools.island.wide
                         || slot < self.tools.island.artwork_ready,
                     |d| d.child(self.landscape_tile(page as usize, color)),
@@ -788,7 +788,7 @@ impl Bar {
                                 r.child(div().w(px(74.)).child(battery_cells(
                                     power.battery,
                                     power.charging,
-                                    self.prefs.motion,
+                                    self.motion_allowed(),
                                     color,
                                 )))
                             }),

@@ -87,7 +87,7 @@ impl Bar {
             .landscape()
             .h(px(155.))
             .flex_shrink_0()
-            .child(flight(self.prefs.motion))
+            .child(flight(self.motion_allowed()))
             .child(
                 col()
                     .relative()

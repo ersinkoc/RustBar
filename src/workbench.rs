@@ -60,6 +60,8 @@ pub struct Tools {
     pub motion_priority: Option<MotionPriority>,
     pub island: crate::dynamics::Island,
     pub tucked: bool,
+    pub smart: crate::smart::Runtime,
+    pub fullscreen: bool,
     pub hide_since: Option<std::time::Instant>,
     pub groups: crate::groups::Groups,
     pub pins: crate::groups::Pins,
@@ -136,8 +138,7 @@ pub struct Reply {
 /// Downsample bundled artwork once off the UI thread. The live deck shares
 /// these four textures instead of tessellating a background for every tile.
 pub fn island_scenes() -> Vec<Arc<RenderImage>> {
-    let mut panoramas = vec![];
-    let mut tiles = vec![];
+    let mut panoramas = Vec::with_capacity(4);
     for bytes in [
         include_bytes!("../assets/beacon.png").as_slice(),
         include_bytes!("../assets/coast.png").as_slice(),
@@ -147,17 +148,14 @@ pub fn island_scenes() -> Vec<Arc<RenderImage>> {
         let Ok(scene) = image::load_from_memory(bytes) else {
             return vec![];
         };
-        let make = |w, h| {
-            let mut pixels = scene.thumbnail(w, h).into_rgba8();
-            for p in pixels.pixels_mut() {
-                p.0.swap(0, 2)
-            }
-            Arc::new(RenderImage::new([image::Frame::new(pixels)]))
-        };
-        panoramas.push(make(960, 320));
-        tiles.push(make(512, 256));
+        // A live tile and the corresponding full page share an atlas
+        // entry. Avoid a second upload when switching between the two.
+        let mut pixels = scene.thumbnail(960, 320).into_rgba8();
+        for p in pixels.pixels_mut() {
+            p.0.swap(0, 2)
+        }
+        panoramas.push(Arc::new(RenderImage::new([image::Frame::new(pixels)])));
     }
-    panoramas.extend(tiles);
     panoramas
 }
 pub fn picture(data: &[u8]) -> Option<Arc<RenderImage>> {
@@ -390,7 +388,7 @@ impl Bar {
     }
     pub fn poll_feed(&mut self, cx: &mut Context<Self>) {
         let f = &mut self.tools.feed;
-        if !f.enabled {
+        if !f.enabled || self.tools.fullscreen {
             return;
         }
         if self.tools.center.quiet() || matches!(self.focus, crate::model::Focus::Running(_)) {
@@ -417,7 +415,7 @@ impl Bar {
                     s.tools.feed.update(
                         &rows,
                         &s.tools.center,
-                        matches!(s.focus, crate::model::Focus::Running(_)),
+                        s.tools.fullscreen || matches!(s.focus, crate::model::Focus::Running(_)),
                         std::time::Instant::now(),
                     );
                 } else {
@@ -525,7 +523,8 @@ impl Bar {
                         s.tools.feed.update(
                             &items,
                             &s.tools.center,
-                            matches!(s.focus, crate::model::Focus::Running(_)),
+                            s.tools.fullscreen
+                                || matches!(s.focus, crate::model::Focus::Running(_)),
                             std::time::Instant::now(),
                         );
                         s.tools.notices = items

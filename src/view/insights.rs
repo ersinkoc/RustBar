@@ -305,7 +305,7 @@ impl Bar {
                     .w_full()
                     .h(relative(height))
                     .bg(gradient(color, motion::blend(color, BG, 0.65)));
-                let mark = if self.prefs.motion {
+                let mark = if self.motion_allowed() {
                     mark.with_animation(
                         ("download-appear", i),
                         Animation::new(std::time::Duration::from_millis(220 + i as u64 * 9)),

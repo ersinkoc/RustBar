@@ -22,7 +22,7 @@ class Process(win.Structure):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--mode", choices=["visible", "hidden", "motion", "all", "portable", "displays", "missing-display", "meter", "transparency", "history", "meetings", "peek", "work-sets"], default="all")
+    parser.add_argument("--mode", choices=["visible", "hidden", "motion", "all", "portable", "displays", "missing-display", "meter", "transparency", "history", "meetings", "peek", "work-sets", "smart"], default="all")
     parser.add_argument("--reuse", action="store_true", help="Use target/rustbar-bench.exe")
     args = parser.parse_args()
     os.environ['RUSTBAR_PRIVATE_BENCH'] = '1'
@@ -44,7 +44,9 @@ def main():
         child = Process()
         reuse = " -Reuse" if args.reuse else ""
         log = f"private-{args.mode}.log"
-        if args.mode == "work-sets":
+        if args.mode == "smart":
+            task = "./scripts/test-smart.ps1"
+        elif args.mode == "work-sets":
             task = "cargo test --locked --release work_sets::native_round_trip -- --ignored --exact --nocapture"
         elif args.mode == "peek":
             task = "cargo test --locked --release pull::tests::native_peek_lifecycle -- --ignored --exact --nocapture"

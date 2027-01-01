@@ -234,7 +234,7 @@ impl Bar {
             .w_full()
             .child(bold(title, 23., TEXT).max_w_full().truncate())
             .child(label(artist, 14., color).max_w_full().truncate());
-        if self.prefs.motion {
+        if self.motion_allowed() {
             labels = col().child(labels.with_animation(
                 ("track-label", self.tools.track_id),
                 Animation::new(std::time::Duration::from_millis(330)).with_easing(ease_in_out),
@@ -279,7 +279,7 @@ impl Bar {
         } else {
             self.turntable(levels, color)
         };
-        let stage = if self.prefs.motion {
+        let stage = if self.motion_allowed() {
             stage
                 .with_animation(
                     (
@@ -399,7 +399,7 @@ impl Bar {
                         cx.notify()
                     })),
             );
-        if !self.prefs.motion {
+        if !self.motion_allowed() {
             return content.into_any_element();
         }
         content
