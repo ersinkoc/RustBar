@@ -1,0 +1,8 @@
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 80% 0%,#203f52,transparent 55%),#0b1020;color:#f5f8ff;font:16px/1.5 system-ui;min-height:100vh}
+main{width:min(100%,520px);margin:auto;padding:28px 18px 60px}header{font-weight:750;font-size:21px;margin-bottom:32px}span{color:#7df2d4}
+section{padding:22px;border:1px solid #ffffff20;background:linear-gradient(145deg,#293451bd,#171b32);border-radius:24px;margin:16px 0}
+h1,h2{margin:6px 0;letter-spacing:-.03em}p{color:#c6d3e8;overflow-wrap:anywhere;white-space:pre-wrap}small{color:#91f6db;letter-spacing:.14em;font-weight:700}
+button,input::file-selector-button{padding:13px 18px;font:inherit;font-weight:650;border:0;border-radius:20px;background:#8cead8;color:#091929;cursor:pointer;margin:6px 0}button:disabled{opacity:.5}#stop{background:#ffb1b8}
+strong{font:700 36px monospace;letter-spacing:.13em;display:block;color:#9beadd}textarea,input,progress{width:100%;margin:12px 0;accent-color:#82eed3}
+textarea{background:#0d1426;border:1px solid #ffffff22;border-radius:14px;color:inherit;font:inherit;min-height:100px;padding:12px}
+#files button,#queue div{display:block;width:100%;overflow-wrap:anywhere;text-align:left;background:#10192d;color:#ccdeff;padding:12px;border-radius:16px;margin:8px 0}#queue button{margin-left:8px;font-size:13px;padding:6px 12px}

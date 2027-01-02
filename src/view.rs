@@ -8,6 +8,7 @@ mod containers;
 mod designs;
 mod desks;
 mod displays;
+mod drop_panel;
 mod feed;
 mod forms;
 mod gallery;
@@ -400,6 +401,8 @@ impl Bar {
         } else {
             None
         };
+        let drop_on = grip && self.tools.drop_link.running();
+        let reserve = reserve + if drop_on { 74. } else { 0. };
         let awake = grip && self.tools.utilities.left() > 0;
         let reserve = reserve + if awake { 84. } else { 0. };
         let reserve = reserve + if meeting.is_some() { 96. } else { 0. };
@@ -712,6 +715,7 @@ impl Bar {
                 )
                 .when(grip, |r| r.child(self.pull_grip()))
                 .when(recent, |r| r.child(self.recent_chip(cx)))
+                .when(drop_on, |r| r.child(self.drop_chip(cx)))
                 .when(awake, |r| r.child(self.awake_chip(cx)))
                 .when_some(meeting, |r, text| r.child(self.meeting_chip(text, cx)))
                 .when(update, |r| r.child(self.update_badge(cx)))
@@ -843,6 +847,7 @@ impl Bar {
             )
             .when(grip, |r| r.child(self.pull_grip()))
             .when(recent, |r| r.child(self.recent_chip(cx)))
+            .when(drop_on, |r| r.child(self.drop_chip(cx)))
             .when(awake, |r| r.child(self.awake_chip(cx)))
             .when_some(meeting, |r, text| r.child(self.meeting_chip(text, cx)))
             .when(update, |r| r.child(self.update_badge(cx)))
@@ -1723,6 +1728,7 @@ impl Bar {
     fn panel(&self, width: f32, cx: &mut Context<Self>) -> Div {
         let body = match self.tab {
             18 => self.performance(cx),
+            19 => self.drop_panel(cx),
             13 => self.overview(cx),
             16 => self.work_sets_panel(cx),
             17 => self.screen_time_panel(cx),

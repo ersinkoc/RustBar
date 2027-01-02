@@ -55,8 +55,8 @@ impl Bar {
             .border_r_1()
             .border_color(rgb(LINE))
             .px(px(10.))
-            .py(px(14.))
-            .gap(px(3.))
+            .py(px(11.))
+            .gap(px(1.))
             .child(
                 row()
                     .h(px(40.))
@@ -74,6 +74,7 @@ impl Bar {
             (3, "Launcher", "\u{e721}"),
             (4, "Boards", "\u{e80a}"),
             (14, "Plugins", "\u{e74c}"),
+            (19, "Drop", "\u{e898}"),
             (6, "Shelf", "\u{e8b7}"),
             (1, "Activity", "\u{e7f4}"),
             (9, "System tray", "\u{e74c}"),
@@ -609,6 +610,9 @@ impl Bar {
                     .flex_shrink_0()
                     .child(
                         button(("file", i))
+                            .on_drag(super::drop_panel::ShelfFile(p.clone()), |file, _, _, cx| {
+                                cx.new(|_| file.clone())
+                            })
                             .flex_1()
                             .min_w_0()
                             .justify_start()
@@ -686,6 +690,28 @@ impl Bar {
                             .child(label(self.tr("Drop files or folders here"), 14., a)),
                     )
                     .child(files)
+                    .child(
+                        button("shelf-drop")
+                            .h(px(37.))
+                            .rounded(px(11.))
+                            .bg(gradient(0x134344, 0x1e284a))
+                            .child(bold(
+                                self.tr(if self.tools.drop_link.view.approved {
+                                    "Drag here to share"
+                                } else {
+                                    "RustBar Drop"
+                                }),
+                                13.,
+                                0x75edcf,
+                            ))
+                            .on_drop(cx.listener(
+                                |bar, file: &super::drop_panel::ShelfFile, _, cx| {
+                                    bar.tools.drop_link.offer(&file.0);
+                                    bar.navigate(19, cx)
+                                },
+                            ))
+                            .on_click(cx.listener(|bar, _, _, cx| bar.navigate(19, cx))),
+                    )
                     .children(
                         [
                             ("Camera", self.tools.signals.camera, "\u{e722}"),

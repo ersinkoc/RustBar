@@ -323,7 +323,16 @@ impl Bar {
     pub(super) fn activity_running(&self, page: Activity) -> bool {
         match page {
             Activity::Live | Activity::System => false,
-            Activity::Downloads => self.tools.downloads.items.iter().any(|d| d.active()),
+            Activity::Downloads => {
+                self.tools.downloads.items.iter().any(|d| d.active())
+                    || self
+                        .tools
+                        .drop_link
+                        .view
+                        .items
+                        .iter()
+                        .any(|i| i.state == "Transferring")
+            }
             Activity::Agents => self.tools.agents.iter().any(|a| !a.ended),
             Activity::Power => {
                 self.tools.controls.charging || self.tools.controls.battery.is_some_and(|v| v <= 20)
@@ -373,6 +382,12 @@ impl Bar {
         }
     }
     pub(super) fn transfer_panel(&self, cx: &mut Context<Self>) -> Div {
+        if self.tools.drop_link.running()
+            && !self.tools.drop_link.view.items.is_empty()
+            && !self.tools.downloads.items.iter().any(|d| d.active())
+        {
+            return self.drop_summary(cx);
+        }
         let data = &self.tools.downloads;
         let n = data.items.len();
         let i = self.tools.island.transfer.min(n.saturating_sub(1));
@@ -741,6 +756,18 @@ impl Bar {
                     cx.notify()
                 }));
             tile = match page {
+                Activity::Downloads
+                    if self.tools.drop_link.running()
+                        && !self.tools.drop_link.view.items.is_empty()
+                        && !downloads.iter().any(|d| d.active()) =>
+                {
+                    let view = &self.tools.drop_link.view;
+                    let (done, total) = view.progress();
+                    let percent = (done * 100 / total.max(1)) as u32;
+                    tile.child(bold(format!("{percent}%"), 21., TEXT))
+                        .child(label("RustBar Drop", 11., MINT).truncate())
+                        .child(meter(percent, SKY))
+                }
                 Activity::Downloads => tile
                     .child(
                         row()

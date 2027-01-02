@@ -1,6 +1,6 @@
 [package]
 name = "rustbar"
-version = "0.3.41"
+version = "0.3.42"
 edition = "2024"
 
 [dependencies]
@@ -26,11 +26,20 @@ ical = { version = "0.11.0", default-features = false, features = ["ical"] }
 jiff = "1.1.1"
 url = "2.5.9"
 unicode-segmentation = "1.14.0"
+qrcode = { version = "0.15.0", default-features = false }
+if-addrs = "0.16.0"
+getrandom = "0.4.4"
+httparse = "1.10.1"
+rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std"] }
+rcgen = { version = "0.14.12", default-features = false, features = ["crypto", "aws_lc_rs"] }
+percent-encoding = "2.3.2"
+tempfile = "3.27.0"
 
 [profile.dev]
 debug = 0
 
 [dev-dependencies]
+quircs = "0.10.3"
 wat = "1.264.0"
 windows-sys = { version = "0.101.0", features = ["Win32_System_StationsAndDesktops","Win32_Graphics_Gdi","Win32_Security"] }
 

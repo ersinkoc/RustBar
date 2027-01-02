@@ -1,11 +1,11 @@
 # RustBar roadmap
 
-This checklist tracks the Windows 11 desktop experience in the shared working tree. The baseline is **0.3.41**. See [release automation](docs/RELEASING.md) and the [English screenshots](README.md). Publication of a catalog does not establish that the matching application build has shipped.
+This checklist tracks the Windows 11 desktop experience in the shared working tree. The baseline is **0.3.42**. See [release automation](docs/RELEASING.md) and the [English screenshots](README.md). Publication of a catalog does not establish that the matching application build has shipped.
 
 ## Progress
 
 <!-- progress:start -->
-**164 completed · 23 open · 187 tracked**
+**173 completed · 24 open · 197 tracked**
 
 | Area | Done | Next | Verify | Blocked | Later | Research | Open |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -26,12 +26,15 @@ This checklist tracks the Windows 11 desktop experience in the shared working tr
 | [Daily widget catalog](#daily-widget-catalog) | 10 | 0 | 0 | 0 | 0 | 0 | 0 |
 | [Interactive website](#interactive-website) | 0 | 0 | 0 | 0 | 4 | 0 | 4 |
 | [Smart performance mode](#smart-performance-mode) | 4 | 0 | 2 | 0 | 0 | 0 | 2 |
-| **Total** | 164 | 1 | 7 | 9 | 5 | 1 | 23 |
+| [RustBar Drop](#rustbar-drop) | 9 | 0 | 1 | 0 | 0 | 0 | 1 |
+| **Total** | 173 | 1 | 8 | 9 | 5 | 1 | 24 |
 <!-- progress:end -->
 
 The table counts individual outcomes. A hardware check and a new installer each count once, so the totals measure scope rather than hours or release readiness. The proposed order below carries no deadline or version commitment.
 
 ## What to do next
+
+Verify [RustBar Drop](#rustbar-drop) on physical Android and iOS browsers.
 
 Verify game, video and mixed-DPI coverage for [Smart performance](#smart-performance-mode).
 
@@ -65,7 +68,7 @@ Verify LCH-02 in isolated browser profiles. Continue the existing verification q
 - [x] **VIS-10** Reuse the native Island surface during expansion, batch decorative paths and verify the click-through area at five DPI scales. See the [before/after trace](docs/ISLAND.md) and `desktop::island_region`.
 - [x] **VIS-11** Preserve transparent gaps in Island screenshots and recordings. The [English animation](docs/screenshots/island-motion.webp) passed pixel checks on 192 frames. The native region and PNG probes cover the exterior and dock gaps.
 - [x] **VIS-12** Separate worker wake delay, foreground dispatch and draw time. Move display enumeration to the background, reuse tray counts and share Island textures. The [60 Hz control](docs/TIMING.md) completed 1,440 scheduled draws with no misses.
-- [ ] **VIS-13** @Next Verify every frame at 120 Hz. [Audited all 12 prior delays and 15 unseen IDs](docs/SMART-TIMING.md). The shipping 0.3.41 binary recorded 22 and 8 late callbacks in separate series, with 7 and 10 unseen markers. Rejected the Games worker profile. Repeat under matched CPU load on a second Windows host.
+- [ ] **VIS-13** @Next Verify every frame at 120 Hz. [Reviewed the eight prior delays and ten unseen IDs](docs/DROP-TIMING.md). Removed the shared scheduling experiment. The shipping build measured 25 late callbacks in 2,874 and 16 unseen markers, versus 12 delays and 8 unseen on the paired 0.3.41 control. Repeat under matched CPU load and on a second Windows host.
 - [x] **VIS-40** Retain a compositor tick arriving before the UI waits. Test stale wakes, queued fallback and 2,048 concurrent ownership races. Compare both clock paths and preserve the original threshold.
 - [x] **VIS-41** Replayed all 35 late intervals and all 11 unobserved IDs from the 0.3.21 shipping comparison. Recorded return, wake, post, dequeue, paint and adjacent desktop timing.
 - [x] **VIS-38** Correlated a 120 Hz native pass with Windows thread scheduling, measured post completion and replaced the benchmark's shared trace lock. Replayed all 40 missing IDs from the final 0.3.20 comparisons against paint and adjacent desktop samples.
@@ -345,3 +348,20 @@ All three missing 0.3.19 markers reached paint. A missing marker does not establ
 - [x] **SPM-04** Added 15, 30 and 60 second idle thresholds and a five-second routine redraw interval. Measured eight injected wake requests through render entry on each of two builds. See [measurements](docs/SMART-TIMING.md).
 - [x] **SPM-05** Added an optional Windows battery saver policy for motion and audio meters. Tested preference combinations and the native no-battery state. The test PC has no battery.
 - [x] **SPM-06** Registered for session lock and unlock, suspended dock and strip rendering and reset the notification baseline. Tested both overlay modes with simulated Windows messages on a private desktop.
+
+## Local transfer
+
+### RustBar Drop
+
+0.3.42
+
+- [x] **DRP-01** Added explicit private IPv4 sessions with embedded browser assets. Disconnect, timeout, lock and exit stop the listener.
+- [x] **DRP-02** Added single-use two-minute QR invitations and tested a QR decode, pairing request and replay rejection over loopback.
+- [x] **DRP-03** Show the requesting browser platform and address, require desktop approval and support disconnect. Compare both six-digit codes.
+- [x] **DRP-04** Added TLS 1.3 and a fresh session certificate. Documented [browser verification and trust limits](docs/DROP.md). Tested with a certificate-pinned local client.
+- [x] **DRP-05** Receive into a selected NTFS folder through temporary files. Verified collision-safe finalization and cancellation cleanup.
+- [x] **DRP-06** Share only selected files for explicit browser downloads. Verified download bytes and removal of access.
+- [x] **DRP-07** Queue multiple items with per-file cancellation, failure indicators and browser retry. Tested partial cancellation and a successful retry.
+- [x] **DRP-08** Added explicit text and link sharing in both directions. No automatic clipboard reads or link launches.
+- [x] **DRP-09** Drag from Shelf to the Drop target and add completed incoming files to Shelf.
+- [ ] **DRP-10** @Verify Added individual and total progress to Activity Island and tested Edge mobile layouts. Verify QR trust, offline transfers and completion on physical Android and iOS devices.

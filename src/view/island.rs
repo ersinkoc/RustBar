@@ -168,7 +168,7 @@ impl Bar {
         );
         let page = if self.live_count_island() > 1 {
             Activity::Live
-        } else if self.tools.downloads.items.iter().any(|t| t.active()) {
+        } else if self.activity_running(Activity::Downloads) {
             Activity::Downloads
         } else if self.tools.agents.iter().any(|a| !a.ended) {
             Activity::Agents

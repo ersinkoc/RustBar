@@ -13,6 +13,7 @@ mod desks;
 mod desktop;
 mod docker;
 mod downloads;
+mod drop_link;
 mod dynamics;
 mod extensions;
 mod feed;
@@ -239,6 +240,7 @@ impl Bar {
                 if event == 0 && update.is_none() {
                     let _ = this
                         .apply_tick(cx, |s, cx| {
+                            s.drop_tick(cx);
                             if s.auto_tray
                                 && s.external_tray()
                                 && !s.tools.inspecting
@@ -295,6 +297,7 @@ impl Bar {
                 }
                 if this
                     .apply_tick(cx, |bar, cx| {
+                        bar.drop_tick(cx);
                         // Media changes can fill every tick. Still service the auto-hide timer.
                         bar.update_visibility(cx);
                         if bar.tools.fullscreen || !bar.motion_allowed() {
@@ -841,6 +844,13 @@ impl Bar {
                             s.tools.quota.enabled[1] = false;
                             s.tools.quota.failed[2] = true;
                         }
+                        cx.notify()
+                    });
+                }
+                if std::env::args().any(|a| a == "--sample-drop") {
+                    let _ = this.update_in(cx, |bar, _, cx| {
+                        bar.tools.drop_link =
+                            drop_link::sample(std::env::args().any(|a| a == "--drop-connected"));
                         cx.notify()
                     });
                 }
@@ -1524,7 +1534,7 @@ impl Bar {
                                 || (s.tab == 13 && !s.tools.sample_windows.is_empty())
                                 || s.takeover.is_some()
                                 || s.tab == 7
-                                || matches!(s.tab, 4 | 5 | 6 | 10 | 14 | 15 | 18)
+                                || matches!(s.tab, 4 | 5 | 6 | 10 | 14 | 15 | 18 | 19)
                                 || (s.tab == 1
                                     && std::env::args().any(|a| {
                                         matches!(a.as_str(), "--sample-center" | "--native-center")
@@ -1572,6 +1582,8 @@ impl Bar {
                                 "target/quotas-preview.png"
                             } else if !s.expanded {
                                 "target/dock-preview.png"
+                            } else if s.tab == 19 {
+                                "target/drop-preview.png"
                             } else if s.tab == 18 {
                                 "target/performance-preview.png"
                             } else if s.tab == 4 && s.workspace.import.is_some() {
@@ -1646,6 +1658,7 @@ impl Bar {
         keyboard.focus(window, cx);
         Self {
             tools: workbench::Tools {
+                drop_link: drop_link::Hub::new(std::env::args().any(|a| a == "--drop")),
                 screen_time: screen_time::Tracker::open(),
                 update: update::Status::new(),
                 overview_pid: std::env::args().find_map(|s| {
@@ -1681,7 +1694,9 @@ impl Bar {
             screens: desktop::screens(),
             icons: prefs.pins.iter().map(|p| desktop::pin_icon(p)).collect(),
             prefs,
-            tab: if std::env::args().any(|a| a == "--performance") {
+            tab: if std::env::args().any(|a| a == "--drop") {
+                19
+            } else if std::env::args().any(|a| a == "--performance") {
                 18
             } else if std::env::args().any(|a| matches!(a.as_str(), "--commands" | "--launcher")) {
                 3
@@ -2255,6 +2270,10 @@ impl Bar {
         self.tools.clip_epoch += 1;
         let resize = matches!(self.tab, 11 | 12) != matches!(index, 11 | 12);
         self.tab = index;
+        if index == 19 && !self.tools.drop_link.running() {
+            self.tools.drop_link.ips = drop_link::addresses();
+            self.tools.drop_link.selected = 0;
+        }
         self.tools.desks.rename = None;
         self.tools.desks.remove = None;
         self.tools.desks.next = None;
@@ -2623,6 +2642,7 @@ fn main() {
                         | "--shelf"
                         | "--updates"
                         | "--work-sets"
+                        | "--drop"
                         | "--performance"
                         | "--screen-time"
                         | "--worktrees"

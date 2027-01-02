@@ -14,6 +14,7 @@ use std::{
 
 #[derive(Default)]
 pub struct Tools {
+    pub drop_link: crate::drop_link::Hub,
     pub markets: crate::markets::Session,
     pub reminders: crate::reminders::Session,
     pub utilities: crate::utilities::Utilities,
@@ -771,6 +772,13 @@ impl Bar {
         .detach();
     }
     pub fn drop_paths(&mut self, paths: &ExternalPaths, cx: &mut Context<Self>) {
+        if self.expanded && self.tab == 19 {
+            for p in paths.paths().iter().take(32) {
+                self.tools.drop_link.offer(p)
+            }
+            cx.notify();
+            return;
+        }
         if !self.expanded && self.tools.island.wide && self.tools.island.pane == 6 {
             if let [path] = paths.paths()
                 && path

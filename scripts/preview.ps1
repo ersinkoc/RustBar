@@ -1,5 +1,5 @@
 # Render sample data in fresh profiles. This command never requests notification access.
-param([switch]$Reuse,[switch]$Dashboard,[switch]$Overview,[switch]$Launcher,[switch]$Player,[switch]$Island,[switch]$Updates,[switch]$Taskbar,[switch]$Worktrees,[switch]$Import,[switch]$Docker,[switch]$Store,[switch]$StoreBoards,[switch]$Actions,[switch]$Usage,[switch]$Shelf,[switch]$Feed,[switch]$Quotas,[switch]$Insights,[switch]$Designs,[switch]$Forms,[switch]$Desktop)
+param([switch]$Reuse,[switch]$Drop,[switch]$Dashboard,[switch]$Overview,[switch]$Launcher,[switch]$Player,[switch]$Island,[switch]$Updates,[switch]$Taskbar,[switch]$Worktrees,[switch]$Import,[switch]$Docker,[switch]$Store,[switch]$StoreBoards,[switch]$Actions,[switch]$Usage,[switch]$Shelf,[switch]$Feed,[switch]$Quotas,[switch]$Insights,[switch]$Designs,[switch]$Forms,[switch]$Desktop)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
 $previous=$env:LOCALAPPDATA
@@ -16,7 +16,7 @@ try {
     $dest=Join-Path $root 'target/previews'
     New-Item -ItemType Directory -Force $dest|Out-Null
     $checks=@{}
-    $scenes=if($Desktop){'performance','markets','reminders','utilities','awake','world','zones','planner','bill-editor','pulse','screen-time','time-week','time-privacy','work-sets','quick-controls','schedule','recent','batteries','pull-grip','recent-dock'}elseif($Forms){'shape-0','shape-1','shape-2','shape-3','shape-4','form-0','form-1','form-2','form-3','form-4'}elseif($Designs){'snippets','colors','designs','designs-classic','designs-creator','bar-0','bar-1','bar-2','bar-3','bar-4','bar-5','bar-6','bar-7','bar-8','bar-9'}elseif($Insights){'insights','insights-offline'}elseif($Quotas){'island-quotas','quotas-stale','quotas-off'}elseif($Feed){'ticker','badges','feed-center','feed-bar'}elseif($Shelf){'shelf','shelf-image','update-badge'}elseif($Usage){'usage'}elseif($Actions){'actions'}elseif($StoreBoards){'catalog-sdk','catalog-data','catalog-wasm'}elseif($Store){'collection','collection-details','store-details','publisher-proof'}elseif($Docker){'docker'}elseif($Import){'import'}elseif($Worktrees){'worktrees'}elseif($Taskbar){'taskbar','compact'}elseif($Updates){'updates'}elseif($Island){'island'}elseif($Player){'media','halo','horizon'}elseif($Launcher){'commands','fallback'}elseif($Overview){'overview'}elseif($Dashboard){'home','layout-100','layout-150','layout-200'}else{'reentry','home','remove','denied','disabled','missing','unsupported','themes','versions','media','commands','wallpaper','strip','island'}
+    $scenes=if($Drop){'drop','drop-connected'}elseif($Desktop){'performance','markets','reminders','utilities','awake','world','zones','planner','bill-editor','pulse','screen-time','time-week','time-privacy','work-sets','quick-controls','schedule','recent','batteries','pull-grip','recent-dock'}elseif($Forms){'shape-0','shape-1','shape-2','shape-3','shape-4','form-0','form-1','form-2','form-3','form-4'}elseif($Designs){'snippets','colors','designs','designs-classic','designs-creator','bar-0','bar-1','bar-2','bar-3','bar-4','bar-5','bar-6','bar-7','bar-8','bar-9'}elseif($Insights){'insights','insights-offline'}elseif($Quotas){'island-quotas','quotas-stale','quotas-off'}elseif($Feed){'ticker','badges','feed-center','feed-bar'}elseif($Shelf){'shelf','shelf-image','update-badge'}elseif($Usage){'usage'}elseif($Actions){'actions'}elseif($StoreBoards){'catalog-sdk','catalog-data','catalog-wasm'}elseif($Store){'collection','collection-details','store-details','publisher-proof'}elseif($Docker){'docker'}elseif($Import){'import'}elseif($Worktrees){'worktrees'}elseif($Taskbar){'taskbar','compact'}elseif($Updates){'updates'}elseif($Island){'island'}elseif($Player){'media','halo','horizon'}elseif($Launcher){'commands','fallback'}elseif($Overview){'overview'}elseif($Dashboard){'home','layout-100','layout-150','layout-200'}else{'reentry','home','remove','denied','disabled','missing','unsupported','themes','versions','media','commands','wallpaper','strip','island'}
     foreach($scene in $scenes){
         $env:LOCALAPPDATA=Join-Path $env:TEMP ("RustBar-Preview-"+[guid]::NewGuid().ToString("N"))
         $plugins=Join-Path $env:LOCALAPPDATA 'RustBar/plugins'
@@ -79,6 +79,7 @@ try {
             elseif($mode -in 'collection','collection-details'){$options+=@('--plugins','--sample-collection');if($mode -eq 'collection-details'){$options+='--sample-card'};$pic='gallery'}
             elseif($mode -eq 'publisher-proof'){$options+=@('--plugins','--sample-store','--sample-proof');$pic='gallery'}
             elseif($mode -eq 'store-details'){$options+=@('--plugins','--sample-store');$pic='gallery'}
+            elseif($Drop){$options+=@('--drop','--sample-drop');if($mode -eq 'drop-connected'){$options+='--drop-connected'};$pic='drop'}
             elseif($Desktop){
                 $options+='--sample-windows'
                 $pic='dock'
@@ -214,7 +215,7 @@ try {
         Write-Output "Passed $scene"
     }
     if($Forms){ & "$PSScriptRoot/check-forms.ps1" -Directory $dest }
-    if($Dashboard -or $Overview -or $Launcher -or $Player -or $Updates -or $Taskbar -or $Worktrees -or $Import -or $Docker -or $StoreBoards -or $Store -or $Actions -or $Desktop -or $Forms -or $Designs -or $Insights -or $Quotas -or $Feed -or $Shelf -or $Usage){return}
+    if($Drop -or $Dashboard -or $Overview -or $Launcher -or $Player -or $Updates -or $Taskbar -or $Worktrees -or $Import -or $Docker -or $StoreBoards -or $Store -or $Actions -or $Desktop -or $Forms -or $Designs -or $Insights -or $Quotas -or $Feed -or $Shelf -or $Usage){return}
     & "$PSScriptRoot/check-island-png.ps1" -Directory $dest
 } finally {
     $env:LOCALAPPDATA=$previous

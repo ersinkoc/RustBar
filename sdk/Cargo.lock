@@ -11,4 +11,4 @@ dependencies = [
 
 [[package]]
 name = "rustbar-sdk"
-version = "0.3.41"
+version = "0.3.42"

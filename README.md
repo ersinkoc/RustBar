@@ -120,7 +120,7 @@ On displays with at least 850 logical pixels of dock space, RustBar uses three r
 
 On displays with enough vertical space, the floating dock reserves a 424 logical pixel surface for the Island so the first expansion can reuse the same window. In floating mode, Windows clips the area outside the Island and the gaps between the three dock sections. Clicks in those gaps reach the desktop or window behind RustBar. The panel and controls keep their own colors. The English PNG previews and animated WebP preserve the transparent areas, so a viewer's background can show through.
 
-RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. The initial 0.3.7 run had 17 intervals longer than 12.5 ms in 12 seconds. See the [0.3.41 timing investigation](docs/SMART-TIMING.md) for newer results. These measurements track callbacks, not GPU presentation.
+RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. The initial 0.3.7 run had 17 intervals longer than 12.5 ms in 12 seconds. See the [0.3.42 timing investigation](docs/DROP-TIMING.md) for newer results. These measurements track callbacks, not GPU presentation.
 
 The compact view and expanded deck share a window surface. Only the visible panel and dock receive clicks. Drag the grip to resize. Power and download progress use segmented meters, with an independent animation for charging. Turn off **Motion** to keep the readouts without the moving highlights. See the [0.3.4 timing comparison](docs/ISLAND.md).
 
@@ -215,6 +215,23 @@ This integration uses the version-sensitive Windows shell interfaces in winvd. I
 Open **Overview** or use --overview for a six-window grid. Press the arrow keys to select, Page Up or Page Down to change pages, and Enter to focus the selected window. Choose an application name to filter the grid. Escape returns to all groups or collapses the panel. Windows supplies DWM thumbnails. Minimized windows may show a cached image and some applications restrict previews.
 
 **Customize → Auto-hide** applies to the floating dock. **Maximized** hides it when a maximized foreground window overlaps its center or a borderless foreground application covers the work area. **Always** hides it after about one second away. Move the pointer to the center handle to reveal it. Use --auto-hide or --show-dock at launch. Opening a panel or enabling full taskbar mode disables this handle behavior.
+
+### RustBar Drop
+
+Open **Drop** or start with `--drop`. Choose a private IPv4 address on a trusted
+network. To receive files, choose a local NTFS folder. Select **Start session**,
+scan the QR and verify the full certificate fingerprint on your phone. The
+session has a self-signed certificate. If the browser cannot authenticate it,
+stop. See the [trust and transfer guide](docs/DROP.md) before sharing.
+
+![Drop pairing screen with a nonfunctional sample QR](docs/screenshots/drop.png)
+
+Choose **Request pairing** on the phone and check both six-digit codes before
+approving on the PC. Select files or drag them into Drop. You can also drag a
+Shelf item onto **Drag here to share**. The phone chooses what to download.
+Received files appear on Shelf. Text and links require explicit actions.
+
+![Paired device showing a sample queue and text sharing](docs/screenshots/drop-connected.png)
 
 ### Smart performance
 
