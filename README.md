@@ -1,6 +1,6 @@
 # RustBar
 
-[![Windows verification](https://github.com/ersinkoc/RustBar/actions/workflows/windows.yml/badge.svg)](https://github.com/ersinkoc/RustBar/actions/workflows/windows.yml) · [Releases](https://github.com/ersinkoc/RustBar/releases) · [Roadmap](ROADMAP.md) · [Performance](docs/PERFORMANCE.md)
+[![Windows verification](https://github.com/ersinkoc/RustBar/actions/workflows/windows.yml/badge.svg)](https://github.com/ersinkoc/RustBar/actions/workflows/windows.yml) · [Releases](https://github.com/ersinkoc/RustBar/releases) · [Roadmap](ROADMAP.md) · [Performance](docs/PERFORMANCE.md) · [Architecture decisions](docs/adr/README.md)
 
 **A floating dock and desktop dashboard for Windows 11.** Switch windows, track a download and start a focus timer from one Rust and GPUI application. RustBar runs from a portable folder without installing a service or changing startup settings.
 
@@ -120,7 +120,7 @@ On displays with at least 850 logical pixels of dock space, RustBar uses three r
 
 On displays with enough vertical space, the floating dock reserves a 424 logical pixel surface for the Island so the first expansion can reuse the same window. In floating mode, Windows clips the area outside the Island and the gaps between the three dock sections. Clicks in those gaps reach the desktop or window behind RustBar. The panel and controls keep their own colors. The English PNG previews and animated WebP preserve the transparent areas, so a viewer's background can show through.
 
-RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. The initial 0.3.7 run had 17 intervals longer than 12.5 ms in 12 seconds. See the [0.3.42 timing investigation](docs/DROP-TIMING.md) for newer results. These measurements track callbacks, not GPU presentation.
+RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. The initial 0.3.7 run had 17 intervals longer than 12.5 ms in 12 seconds. See the [0.3.43 timing investigation](docs/MATERIALS-TIMING.md) for newer results. These measurements track callbacks, not GPU presentation.
 
 The compact view and expanded deck share a window surface. Only the visible panel and dock receive clicks. Drag the grip to resize. Power and download progress use segmented meters, with an independent animation for charging. Turn off **Motion** to keep the readouts without the moving highlights. See the [0.3.4 timing comparison](docs/ISLAND.md).
 
@@ -750,6 +750,12 @@ With history access available, **Wait 60 seconds** checks the two applications' 
 Use **Activity → Test chats** with an incoming notification containing the exact message “RustBar test”. The filter accepts a single matching marker per application under recognized English or Turkish WhatsApp self-chat and Telegram Saved Messages labels. The Windows timestamp remains part of the card identity and is excluded from the conversation title. Names alone cannot prove ownership. Inspect the recipient in the normal reply editor before sending the prepared draft. No test scan sends anything. Some apps suppress notifications for self-messages or use their own popups. A missing notification leaves the test unverified.
 
 ## Personalization
+
+Open **Customize → Surface → Material studio** or start with `--materials`. Select a swatch to apply it immediately. Mica, Acrylic and Solid retain their saved indices. Frosted Glass, Liquid Glass, Crystal and Smoked Glass combine translucent color with the Windows blur backdrop in the expanded panel. The floating dock uses tinted edges over a transparent window. Full taskbar mode keeps its opaque base.
+
+Choose Fine, Regular or Bold edges and enable Prismatic edges for a split highlight. Turning Motion off centers the light. The studio uses a generated color field for comparison. These materials do not sample or refract the desktop.
+
+![Material studio with seven surfaces and edge lighting](docs/screenshots/materials.png)
 
 <img align="right" width="270" src="docs/screenshots/media.png" alt="Vinyl player with sample artwork and output visualization">
 

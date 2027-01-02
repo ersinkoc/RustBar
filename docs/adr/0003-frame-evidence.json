@@ -1,0 +1,42 @@
+{
+  "format": "wrongstack-adr",
+  "version": 1,
+  "proposal": {
+    "title": "Measure callback delays separately from output markers",
+    "context": "In the prior run eight callbacks exceeded 12.5 ms. All ten unobserved marker IDs reached paint. A paint event alone cannot establish what appeared on the monitor.",
+    "decision": "Track callback intervals, paint IDs and decoded output separately. Compare the candidate and baseline at the same refresh rate. Preserve raw runs and replay the report before closing VIS-13.",
+    "alternatives": [
+      "A median hides isolated stalls.",
+      "Counting missing markers as dropped frames conflates decoder gaps with rendering failures."
+    ],
+    "consequences": [
+      "A change can improve callback timing while increasing unobserved IDs.",
+      "Physical scanout remains unverified without independent measurement."
+    ],
+    "constraints": [
+      "Report denominators and missing IDs.",
+      "Keep experimental scheduling results separate from shipping binaries."
+    ],
+    "scope": [
+      "scripts/drop-timing.py",
+      "docs/DROP-TIMING.md",
+      "docs/benchmarks/drop-0.3.42",
+      "src/workbench.rs"
+    ],
+    "revisitWhen": "Independent scanout evidence becomes available or the sampling method changes.",
+    "checks": [
+      {
+        "id": "cadence",
+        "path": "scripts/drop-timing.py",
+        "kind": "contains_text",
+        "text": "8 < median(r[\"blanks\"]) < 9"
+      },
+      {
+        "id": "variants",
+        "path": "scripts/drop-timing.py",
+        "kind": "contains_text",
+        "text": "assert len(runs) == 24"
+      }
+    ]
+  }
+}

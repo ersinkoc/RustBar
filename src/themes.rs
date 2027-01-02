@@ -99,7 +99,7 @@ impl Style {
         p.form = self.form % crate::forms::NAMES.len();
         p.choose_scene(self.scene % 6);
         p.theme = self.palette % 6;
-        p.material = self.material % 3;
+        p.material = self.material % 7;
         p.density = self.density % 3;
         p.accent = self.accent;
         p.wallpaper = self.wallpaper;

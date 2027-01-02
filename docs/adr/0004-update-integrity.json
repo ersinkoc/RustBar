@@ -1,0 +1,48 @@
+{
+  "format": "wrongstack-adr",
+  "version": 1,
+  "proposal": {
+    "title": "Verify the release and retain a checked rollback path",
+    "context": "Downloads can be interrupted. A process holding the executable open can delay replacement.",
+    "decision": "Verify signed update metadata and match the executable size and SHA-256 before switching. Validate the previous executable against its recorded hash before rollback. Exercise both directions in an isolated profile.",
+    "alternatives": [
+      "Version strings alone cannot identify the downloaded bytes.",
+      "Discarding the previous executable removes local recovery."
+    ],
+    "consequences": [
+      "Updates need temporary storage and a previous installation receipt.",
+      "Key rotation requires coordinated deployment."
+    ],
+    "constraints": [
+      "Reject changes to signed metadata or executable contents.",
+      "Keep mismatched rollback artifacts out of the switch path."
+    ],
+    "scope": [
+      "src/update.rs",
+      "scripts/test-update.ps1",
+      "packaging/sign-update.ps1",
+      "docs/RELEASING.md"
+    ],
+    "revisitWhen": "The signing key changes or a new installer takes over executable replacement.",
+    "checks": [
+      {
+        "id": "ready",
+        "path": "src/update.rs",
+        "kind": "contains_text",
+        "text": "verify(&metadata(&dir.join(\"ready.json\"))?, KEY)?"
+      },
+      {
+        "id": "digest",
+        "path": "src/update.rs",
+        "kind": "contains_text",
+        "text": "s == r.sha256"
+      },
+      {
+        "id": "previous",
+        "path": "src/update.rs",
+        "kind": "contains_text",
+        "text": "hash(&dir.join(\"previous.exe\"))? != old.sha256"
+      }
+    ]
+  }
+}

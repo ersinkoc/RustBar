@@ -55,6 +55,8 @@ pub struct Settings {
     #[serde(skip)]
     pub(crate) slots: Vec<usize>,
     pub material: usize,
+    pub rim: usize,
+    pub dispersion: bool,
     pub theme: usize,
     pub pack: Option<crate::themes::Theme>,
     pub previous_style: Option<crate::themes::Style>,
@@ -125,6 +127,8 @@ impl Default for Settings {
             preferred_slot: None,
             slots: vec![],
             material: 0,
+            rim: 1,
+            dispersion: false,
             theme: 5,
             pack: None,
             previous_style: None,
@@ -361,7 +365,8 @@ impl Settings {
         for b in &mut s.boards {
             b.normalize()
         }
-        s.material %= 3;
+        s.material %= 7;
+        s.rim = s.rim.min(2);
         s.pins.retain(|p| {
             crate::packaged::id(p).is_some()
                 || (std::path::Path::new(p).is_absolute()
@@ -388,7 +393,7 @@ impl Settings {
         use gpui::WindowBackgroundAppearance::*;
         match self.material {
             0 => MicaBackdrop,
-            1 => Blurred,
+            1 | 3..=6 => Blurred,
             _ => Opaque,
         }
     }
@@ -454,6 +459,37 @@ fn legacy_display_slots_survive_reordering_and_disconnect() {
     s.select_display(1);
     s.bind_ids(&[c, b, a]);
     assert_eq!(s.screen, 0);
+}
+#[test]
+fn glass_settings_round_trip_and_keep_legacy_defaults() {
+    use gpui::WindowBackgroundAppearance::*;
+    for (material, expected) in [
+        MicaBackdrop,
+        Blurred,
+        Opaque,
+        Blurred,
+        Blurred,
+        Blurred,
+        Blurred,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let old: Settings = serde_json::from_str(&format!(r#"{{"material":{material}}}"#)).unwrap();
+        assert_eq!(old.rim, 1);
+        assert!(!old.dispersion);
+        let value = Settings {
+            rim: 2,
+            dispersion: true,
+            ..old
+        };
+        let saved: Settings = serde_json::from_slice(&serde_json::to_vec(&value).unwrap()).unwrap();
+        assert_eq!(
+            (saved.material, saved.rim, saved.dispersion),
+            (material, 2, true)
+        );
+        assert!(saved.appearance() == expected);
+    }
 }
 #[test]
 fn older_settings_keep_defaults() {

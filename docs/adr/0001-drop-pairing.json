@@ -1,0 +1,50 @@
+{
+  "format": "wrongstack-adr",
+  "version": 1,
+  "proposal": {
+    "title": "Require PC approval for each Drop session",
+    "context": "A QR image can be copied. A phone browser may also be unable to inspect a temporary certificate.",
+    "decision": "Start a listener on the selected private IPv4 address only on request. Use TLS 1.3 and a fresh session certificate. Put a single-use invitation in the URL fragment. Require certificate fingerprint verification on the phone and matching six-digit codes before PC approval.",
+    "alternatives": [
+      "An always-on listener increases exposure while idle.",
+      "QR-only approval allows a copied invitation to authorize a device."
+    ],
+    "consequences": [
+      "The user repeats pairing for every session.",
+      "Some browsers cannot verify the certificate. Physical Android and iOS interoperability remains open under DRP-10."
+    ],
+    "constraints": [
+      "Expire unused invitations after two minutes and approved sessions after fifteen minutes.",
+      "Stop on lock or disconnect.",
+      "Stop pairing if the fingerprint cannot be verified."
+    ],
+    "scope": [
+      "src/drop_link/server.rs",
+      "src/drop_link/tests.rs",
+      "src/drop_link.rs",
+      "assets/drop",
+      "docs/DROP.md"
+    ],
+    "revisitWhen": "Mobile browser tests block fingerprint verification or persistent device identities are proposed.",
+    "checks": [
+      {
+        "id": "tls",
+        "path": "src/drop_link/server.rs",
+        "kind": "contains_text",
+        "text": "&[&rustls::version::TLS13]"
+      },
+      {
+        "id": "consume",
+        "path": "src/drop_link/server.rs",
+        "kind": "contains_text",
+        "text": "d.invite = None;"
+      },
+      {
+        "id": "approval",
+        "path": "src/drop_link/tests.rs",
+        "kind": "contains_text",
+        "text": "fn qr_approval_transfer_collision_and_shutdown()"
+      }
+    ]
+  }
+}

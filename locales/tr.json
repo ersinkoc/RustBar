@@ -1081,5 +1081,20 @@
   "No private IPv4 address": "Özel IPv4 adresi yok",
   "Could not start Drop": "Drop başlatılamadı",
   "Choose a regular file up to 256 MiB after pairing": "Eşleştirme sonrası en çok 256 MiB boyutunda normal dosya seç",
-  "Transferring": "Aktarılıyor"
+  "Transferring": "Aktarılıyor",
+  "Material studio": "Malzeme stüdyosu",
+  "Frosted Glass": "Buzlu Cam",
+  "Liquid Glass": "Sıvı Cam",
+  "Crystal": "Kristal",
+  "Smoked Glass": "Füme Cam",
+  "Edge thickness": "Kenar kalınlığı",
+  "Prismatic edges": "Prizmatik kenarlar",
+  "Fine": "İnce",
+  "Bold": "Kalın",
+  "Surface library": "Yüzey kitaplığı",
+  "Choose a surface to apply it immediately.": "Anında uygulamak için yüzey seçin.",
+  "Light follows the pointer": "Işık imleci takip eder",
+  "Fixed lighting": "Sabit aydınlatma",
+  "Glass controls": "Cam denetimleri",
+  "Select a glass surface to adjust the edges.": "Kenarları ayarlamak için bir cam yüzey seçin."
 }

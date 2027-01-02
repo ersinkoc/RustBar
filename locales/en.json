@@ -1081,5 +1081,20 @@
   "No private IPv4 address": "No private IPv4 address",
   "Could not start Drop": "Could not start Drop",
   "Choose a regular file up to 256 MiB after pairing": "Choose a regular file up to 256 MiB after pairing",
-  "Transferring": "Transferring"
+  "Transferring": "Transferring",
+  "Material studio": "Material studio",
+  "Frosted Glass": "Frosted Glass",
+  "Liquid Glass": "Liquid Glass",
+  "Crystal": "Crystal",
+  "Smoked Glass": "Smoked Glass",
+  "Edge thickness": "Edge thickness",
+  "Prismatic edges": "Prismatic edges",
+  "Fine": "Fine",
+  "Bold": "Bold",
+  "Surface library": "Surface library",
+  "Choose a surface to apply it immediately.": "Choose a surface to apply it immediately.",
+  "Light follows the pointer": "Light follows the pointer",
+  "Fixed lighting": "Fixed lighting",
+  "Glass controls": "Glass controls",
+  "Select a glass surface to adjust the edges.": "Select a glass surface to adjust the edges."
 }

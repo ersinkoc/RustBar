@@ -1,0 +1,48 @@
+{
+  "format": "wrongstack-adr",
+  "version": 1,
+  "proposal": {
+    "title": "Publish inbound files only after a complete transfer",
+    "context": "A phone controls the suggested name and can disconnect during a write. The destination may already contain a file of that name.",
+    "decision": "Default to send only. Require a dedicated receive folder. Stream to a temporary file in that folder, sync it, attach Windows zone metadata and publish without replacing an existing file. Recheck cancellation and session state before publication.",
+    "alternatives": [
+      "Writing directly to the target exposes partial content.",
+      "Replacing the target silently loses existing data."
+    ],
+    "consequences": [
+      "Conflicts receive a numbered prefix.",
+      "Unsupported zone metadata prevents completion."
+    ],
+    "constraints": [
+      "Limit each file to 256 MiB and declared inbound data to 1 GiB per session.",
+      "Discard cancelled partial files.",
+      "Treat received content as untrusted."
+    ],
+    "scope": [
+      "src/drop_link/server.rs",
+      "src/drop_link/tests.rs",
+      "docs/DROP.md"
+    ],
+    "revisitWhen": "Support for non-NTFS destinations, resumable uploads or larger files is requested.",
+    "checks": [
+      {
+        "id": "zone",
+        "path": "src/drop_link/server.rs",
+        "kind": "contains_text",
+        "text": "ZoneId=3"
+      },
+      {
+        "id": "collision",
+        "path": "src/drop_link/server.rs",
+        "kind": "contains_text",
+        "text": "temp.persist_noclobber(&target)"
+      },
+      {
+        "id": "cancel",
+        "path": "src/drop_link/tests.rs",
+        "kind": "contains_text",
+        "text": "fn cancel_during_receive_discards_partial_file()"
+      }
+    ]
+  }
+}

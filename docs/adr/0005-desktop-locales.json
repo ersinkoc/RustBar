@@ -1,0 +1,47 @@
+{
+  "format": "wrongstack-adr",
+  "version": 1,
+  "proposal": {
+    "title": "Keep English and Turkish desktop catalogs aligned",
+    "context": "Desktop language preferences use catalog indices. Reordering languages could silently change a saved selection.",
+    "decision": "Keep English first and Turkish second. Embed both desktop catalogs, compare their keys in tests and maintain distinct weekday abbreviations. Use English for release screenshots and documentation.",
+    "alternatives": [
+      "Independent translation keys allow missing strings.",
+      "Loading remote catalogs makes the initial UI depend on connectivity."
+    ],
+    "consequences": [
+      "Translations ship with application updates.",
+      "The separate Drop browser client still uses English."
+    ],
+    "constraints": [
+      "Preserve saved language indices.",
+      "Keep every translated value nonempty."
+    ],
+    "scope": [
+      "src/i18n.rs",
+      "locales/en.json",
+      "locales/tr.json"
+    ],
+    "revisitWhen": "A third language is added or the browser client shares desktop translations.",
+    "checks": [
+      {
+        "id": "keys",
+        "path": "src/i18n.rs",
+        "kind": "contains_text",
+        "text": "LANGUAGES[0].keys().eq(LANGUAGES[1].keys())"
+      },
+      {
+        "id": "values",
+        "path": "src/i18n.rs",
+        "kind": "contains_text",
+        "text": "!v.is_empty()"
+      },
+      {
+        "id": "weekday",
+        "path": "src/i18n.rs",
+        "kind": "contains_text",
+        "text": "fn weekday_abbreviations_are_distinct()"
+      }
+    ]
+  }
+}

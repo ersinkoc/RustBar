@@ -1534,6 +1534,7 @@ impl Bar {
                                 || (s.tab == 13 && !s.tools.sample_windows.is_empty())
                                 || s.takeover.is_some()
                                 || s.tab == 7
+                                || (s.tab == 2 && s.tools.materials)
                                 || matches!(s.tab, 4 | 5 | 6 | 10 | 14 | 15 | 18 | 19)
                                 || (s.tab == 1
                                     && std::env::args().any(|a| {
@@ -1582,6 +1583,8 @@ impl Bar {
                                 "target/quotas-preview.png"
                             } else if !s.expanded {
                                 "target/dock-preview.png"
+                            } else if s.tab == 2 && s.tools.materials {
+                                "target/materials-preview.png"
                             } else if s.tab == 19 {
                                 "target/drop-preview.png"
                             } else if s.tab == 18 {
@@ -2642,6 +2645,7 @@ fn main() {
                         | "--shelf"
                         | "--updates"
                         | "--work-sets"
+                        | "--materials"
                         | "--drop"
                         | "--performance"
                         | "--screen-time"
@@ -2758,7 +2762,15 @@ fn main() {
                         bar.tab = 10;
                         bar.open_forms(cx)
                     }
-                    if onboarding || std::env::args().any(|a| a == "--designs") {
+                    if std::env::args().any(|a| a == "--materials") {
+                        bar.tab = 2;
+                        bar.tools.materials = true;
+                        #[cfg(feature = "visual-tests")]
+                        if std::env::args().any(|a| a == "--visual-test") {
+                            bar.prefs.material = 4;
+                            bar.prefs.dispersion = true;
+                        }
+                    } else if onboarding || std::env::args().any(|a| a == "--designs") {
                         bar.tab = 10;
                         bar.designs(cx)
                     }

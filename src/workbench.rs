@@ -14,6 +14,7 @@ use std::{
 
 #[derive(Default)]
 pub struct Tools {
+    pub materials: bool,
     pub drop_link: crate::drop_link::Hub,
     pub markets: crate::markets::Session,
     pub reminders: crate::reminders::Session,

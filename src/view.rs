@@ -20,6 +20,7 @@ mod launch;
 mod library;
 mod live;
 mod markets;
+mod materials;
 mod meeting;
 mod motion;
 mod overview;
@@ -821,6 +822,12 @@ impl Bar {
                     .child(prism::horizon(a, b, self.tools.light.x()))
             })
             .when(self.takeover.is_none(), |dock| {
+                if self.prefs.material >= 3 {
+                    return dock
+                        .rounded(px(16.))
+                        .bg(rgba(materials::INK[self.prefs.material]))
+                        .child(self.rim(16.));
+                }
                 dock.rounded(px(16.)).bg(rgba(if self.prefs.material == 2 {
                     0x101521ff
                 } else {
@@ -1531,7 +1538,23 @@ impl Bar {
         .enumerate()
         {
             let mut options = row().gap(px(4.));
-            for (i, key) in values.iter().enumerate() {
+            if index == 1 {
+                options = options.child(
+                    button("material-picker")
+                        .h(px(33.))
+                        .px(px(12.))
+                        .bg(rgb(tint))
+                        .gap(px(8.))
+                        .child(bold(self.tr(materials::NAMES[current]), 12., a))
+                        .child(label(self.tr("Material studio"), 12., TEXT))
+                        .child(glyph("\u{e76c}"))
+                        .on_click(cx.listener(|s, _, _, cx| {
+                            s.tools.materials = true;
+                            cx.notify()
+                        })),
+                );
+            }
+            for (i, key) in values.iter().enumerate().filter(|_| index != 1) {
                 options = options.child(
                     button(("choice", index * 6 + i))
                         .h(px(33.))
@@ -1733,6 +1756,7 @@ impl Bar {
             16 => self.work_sets_panel(cx),
             17 => self.screen_time_panel(cx),
             1 => self.inbox(cx),
+            2 if self.tools.materials => self.material_lab(cx),
             2 => self.settings(cx),
             3 => self.launcher(width, cx),
             4 => self.board(width, cx),
@@ -1991,7 +2015,12 @@ impl Render for Bar {
             .id("shell-root")
             .on_mouse_move(cx.listener(move |s, e: &MouseMoveEvent, window, cx| {
                 s.wake_dock(cx);
-                if s.motion_allowed() && (!s.expanded || s.tab == 5) {
+                if s.motion_allowed()
+                    && (!s.expanded
+                        || s.tab == 5
+                        || s.tools.materials && s.tab == 2
+                        || s.prefs.material >= 3)
+                {
                     let x = f32::from(e.position.x) - width / 2.;
                     if (s.tools.light.target - x).abs() > 3. {
                         s.tools.light.target = x;
@@ -2017,7 +2046,9 @@ impl Render for Bar {
                 self.takeover.is_none() || matches!(self.tab, 11 | 12) && self.expanded,
                 |d| d.border_1().border_color(rgba(0)),
             );
-        let surface = rgba(if self.prefs.material == 2 {
+        let surface = rgba(if self.prefs.material >= 3 {
+            materials::INK[self.prefs.material]
+        } else if self.prefs.material == 2 {
             0x0c0f19ff
         } else if self.prefs.orbit {
             0x0d0c20ed
@@ -2085,6 +2116,8 @@ impl Render for Bar {
                         .overflow_hidden()
                         .flex()
                         .flex_col()
+                        .relative()
+                        .when(self.prefs.material >= 3, |p| p.child(self.rim(21.)))
                         .child(self.panel(width.min(1220.), cx)),
                 );
             let line = div().h(px(if self.takeover.is_some() { 0. } else { 1. }));
