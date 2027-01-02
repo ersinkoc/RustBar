@@ -20,6 +20,7 @@ mod feed;
 mod forms;
 mod frame_meter;
 mod fullscreen;
+mod glass;
 mod groups;
 mod i18n;
 mod launcher;
@@ -2769,6 +2770,11 @@ fn main() {
                         if std::env::args().any(|a| a == "--visual-test") {
                             bar.prefs.material = 4;
                             bar.prefs.dispersion = true;
+                            if std::env::args().any(|a| a == "--clear-glass") {
+                                bar.prefs.glass.blur = 0;
+                                bar.prefs.glass.shade = 0;
+                                bar.prefs.glass.bend = 2;
+                            }
                         }
                     } else if onboarding || std::env::args().any(|a| a == "--designs") {
                         bar.tab = 10;

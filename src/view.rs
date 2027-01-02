@@ -825,8 +825,13 @@ impl Bar {
                 if self.prefs.material >= 3 {
                     return dock
                         .rounded(px(16.))
-                        .bg(rgba(materials::INK[self.prefs.material]))
-                        .child(self.rim(16.));
+                        .bg(rgba(self.glass_color()))
+                        .when(self.tools.glass.enabled, |d| {
+                            d.when_some(self.tools.glass.dock(), |d, img| {
+                                d.child(materials::layer(img, 16.))
+                            })
+                        })
+                        .when(self.tools.glass.enabled, |d| d.child(self.rim(16.)));
                 }
                 dock.rounded(px(16.)).bg(rgba(if self.prefs.material == 2 {
                     0x101521ff
@@ -1852,7 +1857,8 @@ impl Render for Bar {
         #[cfg(feature = "visual-tests")]
         let started = Instant::now();
         self.tools.smart.painted();
-        let backdrop = if self.takeover.is_some() || !self.expanded {
+        self.update_glass(cx);
+        let backdrop = if self.takeover.is_some() || !self.expanded || self.prefs.material >= 3 {
             gpui::WindowBackgroundAppearance::Transparent
         } else {
             self.prefs.appearance()
@@ -2047,7 +2053,7 @@ impl Render for Bar {
                 |d| d.border_1().border_color(rgba(0)),
             );
         let surface = rgba(if self.prefs.material >= 3 {
-            materials::INK[self.prefs.material]
+            self.glass_color()
         } else if self.prefs.material == 2 {
             0x0c0f19ff
         } else if self.prefs.orbit {
@@ -2065,7 +2071,15 @@ impl Render for Bar {
             self.preview.borrow_mut().clear()
         }
         if self.expanded && matches!(self.tab, 11 | 12) {
-            root = root.bg(surface).rounded(px(21.));
+            root = root.bg(surface).rounded(px(21.)).relative().when(
+                self.prefs.material >= 3 && self.tools.glass.enabled,
+                |p| {
+                    p.when_some(self.tools.glass.panel(), |d, image| {
+                        d.child(materials::layer(image, 21.))
+                    })
+                    .child(self.rim(21.))
+                },
+            );
             let layer = if self.tab == 12 && self.tools.quick.open {
                 self.quick_center(cx)
             } else if self.tab == 12 {
@@ -2117,7 +2131,12 @@ impl Render for Bar {
                         .flex()
                         .flex_col()
                         .relative()
-                        .when(self.prefs.material >= 3, |p| p.child(self.rim(21.)))
+                        .when(self.prefs.material >= 3 && self.tools.glass.enabled, |p| {
+                            p.when_some(self.tools.glass.panel(), |p, img| {
+                                p.child(materials::layer(img, 21.))
+                            })
+                            .child(self.rim(21.))
+                        })
                         .child(self.panel(width.min(1220.), cx)),
                 );
             let line = div().h(px(if self.takeover.is_some() { 0. } else { 1. }));

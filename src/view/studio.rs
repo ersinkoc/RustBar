@@ -573,7 +573,7 @@ impl Bar {
             )
             .child(cards)
     }
-    fn select_scene(&mut self, n: usize, cx: &mut Context<Self>) {
+    pub(super) fn select_scene(&mut self, n: usize, cx: &mut Context<Self>) {
         self.prefs.choose_scene(n);
         self.save();
         cx.spawn(async move |this, cx| {

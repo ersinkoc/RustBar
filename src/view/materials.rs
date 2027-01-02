@@ -21,10 +21,27 @@ fn glint(w: f32, offset: f32, thickness: usize) -> (f32, f32, f32) {
     let x = (w * 0.5 + offset - span * 0.5).clamp(22., 22. + inner - span);
     (x, span, [1., 2., 3.][thickness.min(2)])
 }
+pub(super) fn layer(source: std::sync::Arc<RenderImage>, radius: f32) -> impl IntoElement {
+    img(source)
+        .absolute()
+        .inset_0()
+        .size_full()
+        .rounded(px(radius))
+        .object_fit(gpui::ObjectFit::Fill)
+}
 impl Bar {
+    pub(super) fn glass_color(&self) -> u32 {
+        if !self.tools.glass.enabled {
+            0x101521ff
+        } else if self.tools.glass.panel().is_some() {
+            0
+        } else {
+            INK[self.prefs.material]
+        }
+    }
     pub(super) fn rim(&self, r: f32) -> impl IntoElement + use<> {
         let i = self.prefs.material;
-        let c = LIGHT[i];
+        let c = self.tools.glass.accent(LIGHT[i]);
         let split = self.prefs.dispersion;
         let t = self.prefs.rim;
         let offset = if self.motion_allowed() {
@@ -85,7 +102,7 @@ impl Bar {
     }
     pub(super) fn material_lab(&self, cx: &mut Context<Self>) -> Div {
         let i = self.prefs.material;
-        let light = LIGHT[i];
+        let light = self.tools.glass.accent(LIGHT[i]);
         let mut list = card().w(relative(0.31)).justify_between().child(bold(
             self.tr("Surface library"),
             16.,
@@ -136,6 +153,29 @@ impl Bar {
                     })),
             );
         }
+        let glass = i >= 3;
+        let mut scenes = row().gap(px(5.));
+        for (n, c) in [0xf6a074, 0x71ebcf, 0x73caff, 0x8997fc, 0xc0e6ea, 0xe29cff]
+            .into_iter()
+            .enumerate()
+        {
+            scenes = scenes.child(
+                button(("backdrop", n))
+                    .size(px(24.))
+                    .rounded_full()
+                    .when(
+                        self.prefs.wallpaper.is_none() && self.prefs.scene() == n,
+                        |d| d.border_1().border_color(rgb(c)),
+                    )
+                    .child(div().size(px(14.)).rounded_full().bg(gradient(c, 0x282455)))
+                    .on_click(cx.listener(move |bar, _, _, cx| bar.select_scene(n, cx))),
+            );
+        }
+        let source = if glass {
+            self.tools.glass.sample()
+        } else {
+            self.tools.hero.clone()
+        };
         let stage = col()
             .relative()
             .flex_1()
@@ -145,110 +185,109 @@ impl Bar {
             .rounded(px(20.))
             .overflow_hidden()
             .bg(gradient(0x121938, 0x3f2474))
-            .child(
-                canvas(
-                    |_, _, _| (),
-                    move |bounds, _, window, _| {
-                        let w = f32::from(bounds.size.width);
-                        let h = f32::from(bounds.size.height);
-                        for (u, v, size_factor, color) in [
-                            (0.14, 0.28, 0.46, 0x4d83ff),
-                            (0.87, 0.85, 0.55, light),
-                            (0.82, 0.08, 0.27, 0xd66dfc),
-                        ] {
-                            let d = h * size_factor;
-                            for n in 0..12 {
-                                let radius = d * (1.15 - n as f32 * 0.06);
-                                window.paint_quad(
-                                    fill(
-                                        Bounds::new(
-                                            bounds.origin
-                                                + point(px(w * u - radius), px(h * v - radius)),
-                                            size(px(radius * 2.), px(radius * 2.)),
-                                        ),
-                                        rgba((color << 8) | 23),
-                                    )
-                                    .corner_radii(px(radius)),
-                                );
-                            }
-                        }
-                    },
-                )
-                .absolute()
-                .inset_0(),
-            )
+            .when_some(source, |d, image| d.child(layer(image, 20.)))
             .child(
                 col()
                     .relative()
-                    .rounded(px(23.))
+                    .rounded(px(25.))
                     .w(relative(0.74))
-                    .h(px(142.))
+                    .h(relative(0.56))
                     .items_center()
                     .justify_center()
-                    .gap(px(10.))
+                    .gap(px(6.))
                     .border_1()
-                    .border_color(rgba((light << 8) | 98))
-                    .bg(rgba(INK[i]))
-                    .when(i >= 3, |d| d.child(self.rim(23.)))
-                    .child(glyph("\u{e790}").text_size(px(23.)).text_color(rgb(light)))
-                    .child(bold(self.tr(NAMES[i]), 29., TEXT))
+                    .border_color(rgba((light << 8) | 155))
+                    .when(!glass, |d| d.bg(rgba(INK[i])))
+                    .when(glass, |d| d.child(self.rim(25.)))
+                    .child(glyph("\u{e790}").text_size(px(20.)).text_color(rgb(light)))
+                    .child(bold(self.tr(NAMES[i]), 26., TEXT))
                     .child(label(
-                        self.tr(if self.motion_allowed() && i >= 3 {
+                        self.tr(if glass && !self.tools.glass.enabled {
+                            "Windows transparency is off"
+                        } else if self.motion_allowed() && glass {
                             "Light follows the pointer"
                         } else {
                             "Fixed lighting"
                         }),
                         12.,
-                        0xdfdffb,
+                        TEXT,
                     )),
+            )
+            .child(
+                row()
+                    .absolute()
+                    .bottom(px(9.))
+                    .gap(px(9.))
+                    .rounded_full()
+                    .bg(rgba(0x090f22d8))
+                    .px(px(11.))
+                    .h(px(32.))
+                    .child(label(self.tr("Scene"), 11., TEXT))
+                    .child(scenes),
             );
-        let mut controls = card()
-            .gap(px(10.))
-            .child(bold(self.tr("Glass controls"), 15., TEXT));
-        if i >= 3 {
-            let mut options = row().gap(px(5.));
-            for (k, name) in ["Fine", "Regular", "Bold"].iter().enumerate() {
-                options = options.child(
-                    button(("rim", k))
-                        .px(px(9.))
-                        .h(px(29.))
-                        .when(k == self.prefs.rim, |d| d.bg(rgb(ACTIVE)))
-                        .child(label(self.tr(name), 12., TEXT))
-                        .on_click(cx.listener(move |s, _, _, cx| {
-                            s.prefs.rim = k;
-                            s.save();
-                            cx.notify()
-                        })),
-                );
-            }
-            controls = controls
+        let mut controls = card().gap(px(10.)).child(
+            row()
+                .justify_between()
+                .child(bold(self.tr("Glass optics"), 15., TEXT))
                 .child(
                     row()
-                        .justify_between()
-                        .child(label(self.tr("Edge thickness"), 13., TEXT))
-                        .child(options),
-                )
-                .child(
-                    row()
-                        .justify_between()
-                        .child(label(self.tr("Prismatic edges"), 13., TEXT))
-                        .child(
-                            button("dispersion")
-                                .px(px(14.))
-                                .h(px(28.))
-                                .bg(rgb(ACTIVE))
-                                .child(bold(
-                                    self.tr(if self.prefs.dispersion { "On" } else { "Off" }),
-                                    12.,
-                                    light,
-                                ))
-                                .on_click(cx.listener(|s, _, _, cx| {
-                                    s.prefs.dispersion = !s.prefs.dispersion;
+                        .gap(px(8.))
+                        .child(div().size(px(11.)).rounded_full().bg(rgb(light)))
+                        .child(label(format!("#{light:06X}"), 11., light)),
+                ),
+        );
+        if glass {
+            let g = self.prefs.glass;
+            let fields = [
+                ("Refraction", g.bend, &["Off", "Soft", "Strong"][..]),
+                ("Blur", g.blur, &["Clear", "Soft", "Deep"][..]),
+                ("Tint", usize::from(g.adaptive), &["Fixed", "Adaptive"][..]),
+                ("Opacity", g.shade, &["Low", "Regular", "High"][..]),
+                ("Edge", self.prefs.rim, &["Fine", "Regular", "Bold"][..]),
+                (
+                    "Prism",
+                    usize::from(self.prefs.dispersion),
+                    &["Off", "On"][..],
+                ),
+            ];
+            for group in 0..3 {
+                let mut strip = row().gap(px(16.));
+                for j in [group * 2, group * 2 + 1] {
+                    let (name, current, values) = fields[j];
+                    let mut options = row().rounded(px(10.)).bg(rgb(BG)).p(px(2.));
+                    for (k, key) in values.iter().enumerate() {
+                        options = options.child(
+                            button(("optics", j * 3 + k))
+                                .px(px(8.))
+                                .h(px(26.))
+                                .when(current == k, |d| d.bg(rgb(light)))
+                                .child(bold(self.tr(key), 11., if current == k { BG } else { DIM }))
+                                .on_click(cx.listener(move |s, _, _, cx| {
+                                    let g = &mut s.prefs.glass;
+                                    match j {
+                                        0 => g.bend = k,
+                                        1 => g.blur = k,
+                                        2 => g.adaptive = k == 1,
+                                        3 => g.shade = k,
+                                        4 => s.prefs.rim = k,
+                                        _ => s.prefs.dispersion = k == 1,
+                                    }
                                     s.save();
                                     cx.notify()
                                 })),
-                        ),
-                );
+                        );
+                    }
+                    strip = strip.child(
+                        row()
+                            .flex_1()
+                            .justify_between()
+                            .gap(px(4.))
+                            .child(label(self.tr(name), 12., TEXT))
+                            .child(options),
+                    );
+                }
+                controls = controls.child(strip);
+            }
         } else {
             controls = controls.child(label(
                 self.tr("Select a glass surface to adjust the edges."),

@@ -1,0 +1,9 @@
+adaptive clock
+Meter intervals=719 late=2 peak_ns=28612400 p95_ns=16892300 hz=60
+Completed meter stopped sampling
+queue clock
+Meter intervals=719 late=3 peak_ns=28819100 p95_ns=17011200 hz=60
+Completed meter stopped sampling
+event clock
+Meter intervals=719 late=2 peak_ns=25477200 p95_ns=16843200 hz=60
+Completed meter stopped sampling

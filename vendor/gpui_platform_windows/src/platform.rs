@@ -1626,10 +1626,25 @@ impl WindowsPlatformInner {
         // RustBar: yield between runnable batches within a 120 Hz frame.
         const MAIN_TASK_TIMEOUT_US: u128 = 500;
 
+        // A compositor signal can become ready inside a foreground batch.
+        // Yield at a runnable boundary without stealing the event from the
+        // outer pump. Always run at least one task for forward progress.
+        let clock = self.raw_window_handles.upgrade().and_then(|windows| {
+            let tracked = windows.read();
+            match tracked.as_slice() {
+                [window] => window.clock_wait.clone(),
+                _ => None,
+            }
+        });
+        let mut main_receiver = self.main_receiver.clone();
+        let mut progressed = false;
         let start = std::time::Instant::now();
         'tasks: loop {
             'timeout_loop: loop {
-                if start.elapsed().as_micros() >= MAIN_TASK_TIMEOUT_US {
+                let frame_due = progressed && clock.as_ref().is_some_and(|w| w.ready.load(Ordering::Acquire));
+                if frame_due || start.elapsed().as_micros() >= MAIN_TASK_TIMEOUT_US {
+                    #[cfg(feature = "test-support")]
+                    if frame_due { crate::frame_probe::record("batch-yield"); }
                     log::debug!("foreground task timeout reached");
                     // we spent our budget on gpui tasks, we likely have a lot of work queued so drain system events first to stay responsive
                     // then quit out of foreground work to allow us to process other gpui events first before returning back to foreground task work
@@ -1680,9 +1695,11 @@ impl WindowsPlatformInner {
                     }
                     break 'tasks;
                 }
-                let mut main_receiver = self.main_receiver.clone();
                 match main_receiver.try_pop() {
-                    Ok(Some(runnable)) => WindowsDispatcher::execute_runnable(runnable),
+                    Ok(Some(runnable)) => {
+                        progressed = true;
+                        WindowsDispatcher::execute_runnable(runnable);
+                    }
                     _ => break 'timeout_loop,
                 }
             }
@@ -1690,9 +1707,9 @@ impl WindowsPlatformInner {
             // Someone could enqueue a Runnable here. The flag is still true, so they will not PostMessage.
             // We need to check for those Runnables after we clear the flag.
             self.dispatcher.wake_posted.store(false, Ordering::Release);
-            let mut main_receiver = self.main_receiver.clone();
             match main_receiver.try_pop() {
                 Ok(Some(runnable)) => {
+                    progressed = true;
                     self.dispatcher.wake_posted.store(true, Ordering::Release);
 
                     WindowsDispatcher::execute_runnable(runnable);

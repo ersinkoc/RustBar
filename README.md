@@ -120,7 +120,7 @@ On displays with at least 850 logical pixels of dock space, RustBar uses three r
 
 On displays with enough vertical space, the floating dock reserves a 424 logical pixel surface for the Island so the first expansion can reuse the same window. In floating mode, Windows clips the area outside the Island and the gaps between the three dock sections. Clicks in those gaps reach the desktop or window behind RustBar. The panel and controls keep their own colors. The English PNG previews and animated WebP preserve the transparent areas, so a viewer's background can show through.
 
-RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. The initial 0.3.7 run had 17 intervals longer than 12.5 ms in 12 seconds. See the [0.3.43 timing investigation](docs/MATERIALS-TIMING.md) for newer results. These measurements track callbacks, not GPU presentation.
+RustBar follows the display clock during motion even when another app has focus. On a 4K 120 Hz display, removing the inactive window cap increased GPUI callbacks from 29.75 to 119.25 per second. The initial 0.3.7 run had 17 intervals longer than 12.5 ms in 12 seconds. See the [0.3.44 timing investigation](docs/GLASS-TIMING.md) for newer results. These measurements track callbacks, not GPU presentation.
 
 The compact view and expanded deck share a window surface. Only the visible panel and dock receive clicks. Drag the grip to resize. Power and download progress use segmented meters, with an independent animation for charging. Turn off **Motion** to keep the readouts without the moving highlights. See the [0.3.4 timing comparison](docs/ISLAND.md).
 
@@ -751,11 +751,23 @@ Use **Activity → Test chats** with an incoming notification containing the exa
 
 ## Personalization
 
-Open **Customize → Surface → Material studio** or start with `--materials`. Select a swatch to apply it immediately. Mica, Acrylic and Solid retain their saved indices. Frosted Glass, Liquid Glass, Crystal and Smoked Glass combine translucent color with the Windows blur backdrop in the expanded panel. The floating dock uses tinted edges over a transparent window. Full taskbar mode keeps its opaque base.
+Open **Customize → Surface → Material studio** or start with `--materials`. Select Frosted Glass, Liquid Glass, Crystal or Smoked Glass to enable the optics controls. Each choice takes effect immediately. Mica, Acrylic and Solid retain their saved indices.
 
-Choose Fine, Regular or Bold edges and enable Prismatic edges for a split highlight. Turning Motion off centers the light. The studio uses a generated color field for comparison. These materials do not sample or refract the desktop.
+![Strong refraction and a clear Coast scene in Material studio](docs/screenshots/glass-clear.png)
 
-![Material studio with seven surfaces and edge lighting](docs/screenshots/materials.png)
+| Control | Effect |
+| --- | --- |
+| Refraction | Off keeps straight lines. Soft and Strong bend the scene through the curved bevel. |
+| Blur | Clear, Soft and Deep change the filter radius independently of the color and opacity. |
+| Tint | Fixed uses the material palette. Adaptive samples the active landscape and updates the highlight swatch. |
+| Opacity | Low, Regular and High control the backing and the amount of visible scene detail. |
+| Edge and Prism | Change highlight width and split color channels near the rim. Turn Motion off for stationary lighting. |
+
+The scene selector changes the active RustBar landscape and its palette. Selecting a built-in scene replaces a custom wallpaper selection. The original file stays on disk. Use Studio to select it again. The lens samples the RustBar landscape, including a custom image, without capturing other windows. A background task prepares textures when settings or the source change. Moving the pointer reuses these textures.
+
+When Windows transparency is disabled, the floating dock and panel use a solid base. The studio sample remains available. Full taskbar mode keeps its opaque strip. The Coast screenshot above uses the transparency-enabled test fixture. The preview below shows the fallback.
+
+![Soft refraction on Twilight with Windows transparency disabled](docs/screenshots/materials.png)
 
 <img align="right" width="270" src="docs/screenshots/media.png" alt="Vinyl player with sample artwork and output visualization">
 

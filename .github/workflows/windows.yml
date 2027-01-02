@@ -109,6 +109,7 @@ jobs:
       - run: python -X utf8 scripts/smart-timing.py
       - run: python -X utf8 scripts/drop-timing.py
       - run: python -X utf8 scripts/materials-timing.py
+      - run: python -X utf8 scripts/glass-timing.py
       - run: python -X utf8 scripts/check-adr.py
       - run: node --check assets/drop/client.js
       - run: ./scripts/check-forms.ps1

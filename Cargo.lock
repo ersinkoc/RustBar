@@ -4733,7 +4733,7 @@ dependencies = [
 
 [[package]]
 name = "rustbar"
-version = "0.3.43"
+version = "0.3.44"
 dependencies = [
  "async-channel",
  "getrandom 0.4.4",

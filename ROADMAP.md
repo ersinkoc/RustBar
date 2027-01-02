@@ -1,11 +1,11 @@
 # RustBar roadmap
 
-This checklist tracks the Windows 11 desktop experience in the shared working tree. The baseline is **0.3.43**. See [release automation](docs/RELEASING.md) and the [English screenshots](README.md). Publication of a catalog does not establish that the matching application build has shipped.
+This checklist tracks the Windows 11 desktop experience in the shared working tree. The baseline is **0.3.44**. See [release automation](docs/RELEASING.md) and the [English screenshots](README.md). Publication of a catalog does not establish that the matching application build has shipped.
 
 ## Progress
 
 <!-- progress:start -->
-**177 completed · 28 open · 205 tracked**
+**180 completed · 25 open · 205 tracked**
 
 | Area | Done | Next | Verify | Blocked | Later | Research | Open |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -27,8 +27,8 @@ This checklist tracks the Windows 11 desktop experience in the shared working tr
 | [Interactive website](#interactive-website) | 0 | 0 | 0 | 0 | 4 | 0 | 4 |
 | [Smart performance mode](#smart-performance-mode) | 4 | 0 | 2 | 0 | 0 | 0 | 2 |
 | [RustBar Drop](#rustbar-drop) | 9 | 0 | 1 | 0 | 0 | 0 | 1 |
-| [Liquid Glass materials](#liquid-glass-materials) | 4 | 0 | 0 | 0 | 4 | 0 | 4 |
-| **Total** | 177 | 1 | 8 | 9 | 9 | 1 | 28 |
+| [Liquid Glass materials](#liquid-glass-materials) | 7 | 0 | 0 | 0 | 1 | 0 | 1 |
+| **Total** | 180 | 1 | 8 | 9 | 6 | 1 | 25 |
 <!-- progress:end -->
 
 The table counts individual outcomes. A hardware check and a new installer each count once, so the totals measure scope rather than hours or release readiness. The proposed order below carries no deadline or version commitment.
@@ -69,7 +69,7 @@ Verify LCH-02 in isolated browser profiles. Continue the existing verification q
 - [x] **VIS-10** Reuse the native Island surface during expansion, batch decorative paths and verify the click-through area at five DPI scales. See the [before/after trace](docs/ISLAND.md) and `desktop::island_region`.
 - [x] **VIS-11** Preserve transparent gaps in Island screenshots and recordings. The [English animation](docs/screenshots/island-motion.webp) passed pixel checks on 192 frames. The native region and PNG probes cover the exterior and dock gaps.
 - [x] **VIS-12** Separate worker wake delay, foreground dispatch and draw time. Move display enumeration to the background, reuse tray counts and share Island textures. The [60 Hz control](docs/TIMING.md) completed 1,440 scheduled draws with no misses.
-- [ ] **VIS-13** @Next Verify every frame at 120 Hz. [Reviewed the prior 25 delays and 16 unseen IDs](docs/MATERIALS-TIMING.md). Removed both scheduling experiments. The release candidate had 9 late intervals and 9 unseen markers, versus 7 and 4 for the paired 0.3.42 control. Repeat under matched load and on another Windows host.
+- [ ] **VIS-13** @Next Verify every frame at 120 Hz. [Audited all nine late intervals and nine unseen IDs](docs/GLASS-TIMING.md). The paired 4K run measured 27 late intervals and 19 unseen markers on 0.3.44 versus 25 and 10 on 0.3.43. Investigate the 49.77 ms interval at ID 436 and repeat under matched load.
 - [x] **VIS-40** Retain a compositor tick arriving before the UI waits. Test stale wakes, queued fallback and 2,048 concurrent ownership races. Compare both clock paths and preserve the original threshold.
 - [x] **VIS-41** Replayed all 35 late intervals and all 11 unobserved IDs from the 0.3.21 shipping comparison. Recorded return, wake, post, dequeue, paint and adjacent desktop timing.
 - [x] **VIS-38** Correlated a 120 Hz native pass with Windows thread scheduling, measured post completion and replaced the benchmark's shared trace lock. Replayed all 40 missing IDs from the final 0.3.20 comparisons against paint and adjacent desktop samples.
@@ -372,10 +372,10 @@ All three missing 0.3.19 markers reached paint. A missing marker does not establ
 Material studio starts in 0.3.43.
 
 - [x] **GLS-01** Added seven swatches and a live [Material studio](docs/screenshots/materials.png) in Customize. Kept the original three saved surface indices.
-- [ ] **GLS-02** @Later Prototype background refraction at curved edges on a changing backdrop.
+- [x] **GLS-02** Implemented scene-space refraction with a rounded bevel, bilinear sampling and a live [Coast preview](docs/screenshots/glass-clear.png). The source is the selected RustBar scene or custom wallpaper.
 - [x] **GLS-03** Added three edge widths and checked straight edge bounds at 100%, 125%, 150% and 200% in geometry tests.
 - [x] **GLS-04** Added optional two-color edge highlights to the four glass finishes.
 - [x] **GLS-05** Follow the pointer with spring-based edge lighting. Center it when motion is disabled.
-- [ ] **GLS-06** @Later Derive adaptive tint from the backdrop while preserving label contrast.
-- [ ] **GLS-07** @Later Adjust frosted blur independently of tint and opacity. Fall back when Windows transparency is disabled.
+- [x] **GLS-06** Added adaptive scene tint and a fixed palette option. Tested bright backgrounds and color changes with contrasting inputs.
+- [x] **GLS-07** Separated Clear, Soft and Deep blur from tint and opacity. Verified the opaque Windows fallback and the enabled preview in a disposable profile.
 - [ ] **GLS-08** @Later Measure GPU cost and frame timing at 4K and 120 Hz against the current renderer. Provide a lower-cost fallback.

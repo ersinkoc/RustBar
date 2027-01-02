@@ -57,6 +57,7 @@ pub struct Settings {
     pub material: usize,
     pub rim: usize,
     pub dispersion: bool,
+    pub glass: crate::glass::Options,
     pub theme: usize,
     pub pack: Option<crate::themes::Theme>,
     pub previous_style: Option<crate::themes::Style>,
@@ -129,6 +130,7 @@ impl Default for Settings {
             material: 0,
             rim: 1,
             dispersion: false,
+            glass: Default::default(),
             theme: 5,
             pack: None,
             previous_style: None,
@@ -367,6 +369,7 @@ impl Settings {
         }
         s.material %= 7;
         s.rim = s.rim.min(2);
+        s.glass.normalize();
         s.pins.retain(|p| {
             crate::packaged::id(p).is_some()
                 || (std::path::Path::new(p).is_absolute()
